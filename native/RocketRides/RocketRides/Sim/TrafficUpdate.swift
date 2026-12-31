@@ -209,6 +209,11 @@ extension Traffic {
             return abs(m.laneS) < clearance
         }
     }
+    /// Stopped at its line with a left next on its route.
+    private func standingLeft(_ car: Car) -> Bool {
+        car.v < 0.05 && car.state == "drive" && !car.route.isEmpty && car.lane.length - car.s < STOP_SETBACK + 0.1
+            && exitToward(net, car.lane, car.route[0])?.hand == "left"
+    }
     func leftYieldBlocked(_ car: Car) -> Bool {
         if car.boost && priorityCovers(car.i, car.j) {
             return cars.contains { other in
@@ -219,6 +224,9 @@ extension Traffic {
         let oncoming = facing.flatMap { approaching[$0.id] } ?? []
         return oncoming.contains { other in
             if other.holdsLine && other.v < 0.05 { return false }
+            // Two routed lefts facing each other would yield for good: the first in the fleet's order goes.
+            if standingLeft(other), standingLeft(car),
+               let mine = cars.firstIndex(where: { $0 === car }), let theirs = cars.firstIndex(where: { $0 === other }), mine < theirs { return false }
             let otherDist = other.lane.length - other.s
             return otherDist >= 0 && otherDist < YIELD_RANGE
         }
@@ -1113,7 +1121,7 @@ extension Traffic {
                     guard let s = rigSpot(car, rig) else { continue }
                     let (level, slope) = skirtAt(s, rig, (car.len ?? CAR_LEN) / 2)
                     if level <= 0 { continue }
-                    let skirt = SKIRT + (car.robo && car.len != nil ? SKIRT_WIDE : 0)
+                    let skirt = rig.skirt + (car.robo && car.len != nil ? SKIRT_WIDE : 0)
                     let over = skirt * level * (1 - car.pass)
                     car.x -= sin(car.yaw) * over
                     car.z -= cos(car.yaw) * over
@@ -1268,6 +1276,7 @@ extension Traffic {
             var flip = 0.0
             var rampY = 0.0
             var rampPitch = 0.0
+            var rampLean = 0.0
             if car.hopFrom != nil {
                 let big = car.hopBig == true
                 let bridge = car.hopKind == "bridge"
@@ -1374,6 +1383,13 @@ extension Traffic {
                     // wheels, like the leaf, so it goes in as `rampPitch` and skips the sagitta lift.
                     let at = rampPose(car)
                     if at.up { rampY = at.y; rampPitch = at.pitch } else { airY = at.y; airPitch = at.pitch }
+                    // The truck is half up on the kerb, so its deck leans: with it on the way up, level again soon after.
+                    if let r = car.rampUp, r.roll != 0 {
+                        let up = car.travelled - car.hopFrom!
+                        let on = at.up ? min(1, up / max(1e-3, r.run * 0.45)) : 1 - min(1, at.u / RAMP_PITCH_BLEND)
+                        rampLean = -r.roll * on
+                        rampY += (KERB_H / 2) * on
+                    }
                     barrel = airRollAt(turns: plan.turns, spin: plan.spin, at.u)
                 } else if big, let plan = car.airPlan {
                     airY = airHeightAt(plan, u)
@@ -1411,7 +1427,7 @@ extension Traffic {
             if car.isTaxi {
                 var position = SIMD3(car.x, ROAD_Y + bob + lift + airY + mount + car.kerbLift + deckY + ride, car.z)
                 // The kerb lean after the sagitta lift (traffic.js): kerbLift is already the wheels' mean.
-                var q = quatYXZ(roll + car.kerbRoll + car.overRoll, car.yaw, shownPitch + car.kerbPitch + car.overPitch)
+                var q = quatYXZ(roll + rampLean + car.kerbRoll + car.overRoll, car.yaw, shownPitch + car.kerbPitch + car.overPitch)
                 let pivot = SIMD3<Double>(0, BARREL_PIVOT, 0)
                 if barrel != 0 {
                     let up = applyQuaternion(pivot, q)
@@ -1448,7 +1464,7 @@ extension Traffic {
             }
             car.posePosition = pos
             car.poseQuaternion = quat
-            var matrix = compose(pos, quat, SIMD3(1, 1, 1))
+            var matrix = compose(pos, quat, SIMD3(repeating: CAR_SCALE))
             if let wear = car.wear { wear.matrix = matrix }
             if car.skin != nil && !(car.skinRoot.map { drawnRoots.contains(ObjectIdentifier($0)) } ?? false) { unrootedSkinCount += 1 }
             if car.guest {

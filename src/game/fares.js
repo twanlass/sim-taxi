@@ -2103,8 +2103,9 @@ export function createFareSystem(rng, scene, {
   const hues = new Map();
   // What stands over them: a special rider's glyph, one head for anybody else in a timed shift, and
   // null for the pie (or the VIP's question mark, or the bank's "!").
+  const headsWorn = () => Boolean(PLAIN_HEADS && race() && waves()?.timed);
   const pinOf = (fare) => markOf(fare)
-    ?? (PLAIN_HEADS && race() && waves()?.timed && !fare.vip && !fare.quest ? PLAIN_MARK : null);
+    ?? (headsWorn() && !fare.vip && !fare.quest ? PLAIN_MARK : null);
   const hueOf = (hex) => { if (!hues.has(hex)) hues.set(hex, new THREE.Color(hex)); return hues.get(hex); };
   // Aboard in a timed shift there is no clock to wear, so the line, the disc it runs to and the arrow keep the
   // colour of the head or glyph that stood over the rider on the kerb (Tyler, 2026-12-26: "should we match it to
@@ -2883,7 +2884,10 @@ export function createFareSystem(rng, scene, {
         // they run, and a side re-read every frame could swap doors mid-stride. The door point
         // itself *is* re-read every frame, for the same reason the taxi's position is.
         if (fare.boarding !== undefined && !fare.scripted && passenger.standing?.board) {
-          fare.boarding += dt;
+          // Not while the taxi is in the air: the ride has begun, but a rider sprinting across the road
+          // after a car flying past overhead read as a rider floating (and did, slowed down in a
+          // highlight clip). They set off from the kerb when it lands.
+          if (taxiCar.hopFrom == null) fare.boarding += dt;
           const t = Math.min(1, fare.boarding / BOARD_SECONDS);
           const kerb = fare.boardingFrom;
           fare.boardingSide ??= taxiSideToward(taxiCar, kerb.x, kerb.z);
@@ -3485,6 +3489,8 @@ export function createFareSystem(rng, scene, {
     steal,
     /** Arcade's rider race is on — see RACE_WAITING. */
     racing: () => race(),
+    /** An ordinary rider wears a head and not the pie, so whoever is in a robo-taxi does too. */
+    headsWorn,
     robotDropoff,
     robotLose,
     robotSpill,

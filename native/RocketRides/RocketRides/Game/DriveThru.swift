@@ -53,6 +53,8 @@ let GAS_RUSH_DWELL = 0.45
 final class DriveThru {
     /// How fast the lot runs for the taxi, and for whoever is in front of it (drivethru.js `rush`).
     struct Rush { let cap, lane, exit, accel, brake, behind, ahead: Double }
+    /// An event's own visit: its pace, and the one stop it makes, at the last window.
+    struct Visit { let rush: Rush, dwell: Double }
     /// The player's place in the lot: `invited` (expected at the mouth), `inlot`, `out`.
     final class Ticket {
         let car: Car
@@ -61,7 +63,9 @@ final class DriveThru {
         var served = false
         var missed = false
         let free: Bool
-        init(car: Car, free: Bool) { self.car = car; self.free = free }
+        /// An event's visit (`admit`, `express`), in place of the lot's own pace.
+        var visit: Visit?
+        init(car: Car, free: Bool, visit: Visit? = nil) { self.car = car; self.free = free; self.visit = visit }
     }
     final class Entry {
         let car: Car
@@ -101,6 +105,10 @@ final class DriveThru {
     private(set) var served = 0
     private(set) var clock = 0.0
     private(set) var ticket: Ticket? = nil
+    /// drivethru.js `haste`: the pace for the taxi's visit, its own where it brought one.
+    private var haste: Rush? { ticket?.visit?.rush ?? rush }
+    /// Take no more ambient cars while on: the lunch rush is offered, and the taxi is wanted in here.
+    var held = false
 
     /// main.js L1700 (burger: defaults, rng `run + 311`) and L1750 (gas: `enterChance: 0.2`,
     /// `dwells: Dwells(ambient: [4.0], taxi: [2.4])`, `serveOnArrival: true`, rng `run + 319`).
@@ -162,7 +170,7 @@ final class DriveThru {
     }
     private func cruiseAt(_ s: Double, _ way: LotWay, _ taxi: Bool) -> Double {
         // An ambient car in a hurry still pulls out at its own pace: it is landing among cars at theirs.
-        if let rush, ticket != nil, taxi || s < way.holdS { return s < way.holdS ? rush.lane : rush.exit }
+        if let rush = haste, ticket != nil, taxi || s < way.holdS { return s < way.holdS ? rush.lane : rush.exit }
         if s < way.enterS { return ENTRY_V }
         if s < way.holdS { return LANE_V }
         return EXIT_V
@@ -174,7 +182,7 @@ final class DriveThru {
     }
     private func take(_ car: Car, _ s0: Double, _ forTicket: Ticket? = nil, _ along: LotWay? = nil) {
         let way = along ?? main
-        let v = min(car.v, forTicket != nil ? rush?.cap ?? ENTRY_CAP : ENTRY_CAP)
+        let v = min(car.v, forTicket != nil ? haste?.cap ?? ENTRY_CAP : ENTRY_CAP)
         let pose = poseAt(s0, way)
         stageCar(car, pose.x, pose.z, pose.yaw)
         car.v = v
@@ -228,9 +236,9 @@ final class DriveThru {
                 ticket = nil
             }
         }
-        if ticket != nil { decided.removeAll() }
+        if ticket != nil || held { decided.removeAll() }
         for car in cars() {
-            if ticket != nil { break }
+            if ticket != nil || held { break }
             let key = ObjectIdentifier(car)
             if !eligible(car) {
                 decided[key] = nil
@@ -254,6 +262,7 @@ final class DriveThru {
             let way = entry.way
             let stops = way.stops
             let taxi = entry.ticket != nil
+            let rush = haste
             let hurry = ticket != nil ? rush : nil
             let brake = hurry?.brake ?? LOT_BRAKE
             let accel = hurry?.accel ?? LOT_ACCEL
@@ -282,7 +291,7 @@ final class DriveThru {
             entry.v = cap < entry.v ? max(cap, entry.v - brake * dt) : min(cap, entry.v + accel * dt)
             entry.s = min(limit, entry.s + entry.v * dt)
             if entry.next < stops.count && entry.s >= stops[entry.next] - 0.06 && entry.v < 0.25 {
-                if serveOnArrival, let t = entry.ticket, entry.next == stops.count - 1 { t.served = true }
+                if let t = entry.ticket, serveOnArrival || t.visit != nil, entry.next == stops.count - 1 { t.served = true }
                 entry.wait += dt
                 if entry.wait >= entry.dwell {
                     entry.next += 1
@@ -336,6 +345,37 @@ final class DriveThru {
         if let t = ticket, t.stage == "inlot" { return t }
         let t = Ticket(car: car, free: free)
         ticket = t
+        return t
+    }
+    /// Straight to the last window, for as long as the visit says.
+    private func hurry(_ entry: Entry) {
+        entry.next = max(entry.next, stops.count - 1)
+        if entry.next == stops.count - 1 { entry.dwell = entry.ticket!.visit!.dwell }
+    }
+    /// Put the taxi in the lot from wherever it is, just off the road: the lunch rush's cut
+    /// (OffDuty.swift), made under black. Whoever is still in the lane is moved along to make room,
+    /// which nobody can see.
+    func admit(_ car: Car, _ visit: Visit) -> Ticket {
+        if let t = ticket, t.stage == "inlot" { return express(visit) }
+        let t = Ticket(car: car, free: false, visit: visit)
+        t.approached = true
+        ticket = t
+        let s0 = main.enterS - KERB_BEFORE
+        var floor = s0 + GAP
+        for entry in queue.reversed() {
+            entry.s = min(main.path.total, max(entry.s, floor))
+            floor += GAP
+        }
+        take(car, s0, t)
+        hurry(queue[queue.count - 1])
+        return t
+    }
+    /// The taxi is in already, having driven in: the rest of its visit goes at `visit`'s pace.
+    @discardableResult func express(_ visit: Visit) -> Ticket {
+        let t = ticket!
+        t.visit = visit
+        t.served = false
+        for entry in queue where entry.ticket === t { hurry(entry) }
         return t
     }
     func dismissTaxi() {

@@ -43,7 +43,7 @@ ramp along `d` — they are the world, not the fare game.
 
 | World knob | `d = 0` | `d = 1` | |
 |---|---|---|---|
-| `carCount` | 12 | 22 | Ambient traffic. Pushed into `sim/traffic.js`. 16 to 30 under `?city=big`: these are densities, scaled by the street length. |
+| `carCount` | 12 | 22 | Ambient traffic. Pushed into `sim/traffic.js`. 16 to 30 under `?city=big`: these are densities, scaled by the street length. Arcade's timed shifts stay at the first number, cops and robo-taxis counted ([gameplay.md](gameplay.md#the-shift-plan)). |
 | `policeCooldown` | 16–30s | 8–14s | Between patrols. Pushed into `game/patrol.js`. |
 
 `?d=0..1` pins the curve. The ⚙️ panel has a slider for the same handle, and four more for the two
@@ -185,8 +185,9 @@ matrix and colour per slot and nothing on screen. `traffic.setCarCount()` adds a
 call, appends it so existing instance indices stay stable, and gives up quietly when the draw finds
 nowhere legal — a saturated network just tries again next frame.
 
-**It only ever grows.** Removing a car would mean deleting one out of the middle of the instance
-buffer while the player watches. Arrivals land at least 50 units from the taxi; on a desktop the
+**Outside Arcade's shifts it only ever grows.** In a timed shift the count gives up room to the cops and
+robo-taxis the shift brings, so cars also leave, out of sight
+([traffic.md](traffic.md#making-room-for-a-shift)). Arrivals land at least 50 units from the taxi; on a desktop the
 whole city is in frame so nothing can truly spawn off-camera, but that does put it where the player
 is not looking.
 

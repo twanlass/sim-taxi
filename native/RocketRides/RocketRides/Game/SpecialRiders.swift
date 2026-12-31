@@ -8,18 +8,18 @@ import Foundation
 //   celeb   two black cars of photographers come after the taxi (Game/Paparazzi.swift); lose them
 //           and they tip half as much again on top of the fare.
 //
-// Arcade's timed shifts only, from shift SPECIAL_FROM_SHIFT, never two on the board, never the same
-// kind twice running, off a stream of their own so handing them out moves nobody else's spawn.
+// Arcade's timed shifts only, in the shifts the plan gives them (Game/Waves.swift `ShiftPlan`), never two
+// on the board, never the same kind twice running and all three before one comes round again, off a stream of their own so handing them out moves nobody else's spawn.
 // `-special group|thrill|celeb` forces a kind from shift 1 (the web's `?special=`), and `-special off`
 // or `-specialriders classic` turns them off.
 
 enum SpecialKind: String, CaseIterable { case group, thrill, celeb }
 
-let SPECIAL_FROM_SHIFT = 3
+let SPECIAL_FROM_SHIFT = ShiftPlan.firstShift(.vips)
 /// Seconds into a shift before its special rider may turn up.
 let SPECIAL_AFTER = 15.0
-/// Special riders shift `n` hands out: one, and one more every three shifts, up to three.
-func perShift(_ shift: Int) -> Int { shift < SPECIAL_FROM_SHIFT ? 0 : min(3, 1 + (shift - SPECIAL_FROM_SHIFT) / 3) }
+/// Special riders shift `n` hands out at most (`ShiftPlan`): the next only once the last is off the board.
+func perShift(_ shift: Int) -> Int { ShiftPlan.planned(.vips, shift) }
 
 /// palette.js `specialGroup2`, `specialGroup3`, `specialThrill`, `specialCeleb`, `paparazziBody`, `paparazziFlash`.
 enum SpecialPalette {
@@ -63,7 +63,7 @@ let CELEB_TIP = 1.5
 
 /// The spawn policy: `createSpecialRiders`.
 final class SpecialRiders {
-    struct State { var shift = 0, given = 0; var last: SpecialKind? = nil }
+    struct State { var shift = 0, given = 0; var last: SpecialKind? = nil; var dealt: [SpecialKind] = [] }
     private(set) var state = State()
     private let rng: Rng
     private let forced: SpecialKind?
@@ -81,12 +81,15 @@ final class SpecialRiders {
         guard !off, !first, let wave, wave.timed, let left = wave.state.shiftLeft else { return nil }
         if board.contains(where: { $0.special != nil }) { return nil }
         let shift = wave.state.wave
-        if shift != state.shift { state.shift = shift; state.given = 0 }
+        if shift != state.shift { state.shift = shift; state.given = 0; state.dealt = [] }
         if forced == nil {
             if state.given >= perShift(shift) { return nil }
             if shiftClockFor(shift) - left < SPECIAL_AFTER { return nil }
         }
-        let kind = forced ?? rng.pick(SpecialKind.allCases.filter { $0 != state.last })
+        let other = SpecialKind.allCases.filter { $0 != state.last }
+        let fresh = other.filter { !state.dealt.contains($0) }
+        let kind = forced ?? rng.pick(fresh.isEmpty ? other : fresh)
+        state.dealt.append(kind)
         state.given += 1
         state.last = kind
         return kind
@@ -111,6 +114,8 @@ final class FareParty {
     private(set) var friends: [Friend] = []
     private(set) var count = 0
     private var out: ArraySlice<Friend> { friends.prefix(count) }
+    /// Who each of them is.
+    var looks: [PersonLook] { out.compactMap { $0.figure.lookNow } }
 
     /// `n` friends at a kerb corner; `sx`, `sz` are the signs of its offset from the junction. The
     /// first steps along one kerb, the second along the other. `look` says who each of them is; left

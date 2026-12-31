@@ -777,9 +777,14 @@ final class StoryWire {
     /// The camera's claims (L9721-9824) that are the story's: the bust's pull-in (`endSpot`), the
     /// faceoff and the race's finale. True: the camera is taken this frame.
     /// Something else has moved the camera in or out: back to where the player had it once that lets go.
-    func rememberZoom() { if raceZoomHome == nil { raceZoomHome = camera.state.zoom } }
+    @discardableResult func rememberZoom() -> Double {
+        let home = raceZoomHome ?? camera.state.zoom
+        raceZoomHome = home
+        return home
+    }
     func frameCamera(_ dt: Double) -> Bool {
-        if let home = raceZoomHome, raceShot == nil, raceWatch == nil, bustSpot == nil {
+        if let home = raceZoomHome, raceShot == nil, raceWatch == nil, bustSpot == nil,
+           !(game.offDuty?.lunch?.ordering() ?? false) {
             camera.easeZoom(home, dt, game.aspect)
             if abs(camera.state.zoom - home) < 0.05 { raceZoomHome = nil }
         }
@@ -1169,6 +1174,7 @@ final class StoryWire {
             c.group.position = SIMD3(Float(cruiser.position.x), Float(cruiser.position.y), Float(cruiser.position.z))
             let q = cruiser.quaternion
             c.group.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
+            c.group.scale = SIMD3(repeating: Float(CAR_SCALE))
             for w in c.wheels { w.setEuler(0, cruiser.wheelAngle, 0) }
             c.red?.visible = cruiser.redVisible
             c.blue?.visible = cruiser.blueVisible

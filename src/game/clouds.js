@@ -40,6 +40,10 @@ import { createCloudGeometry } from '../geometry/cloud.js';
 // `worldAt()` solves for the world position that draws it there. Altitude falls out as a free
 // parameter rather than being an input: see `ALTITUDE`.
 
+/** `?clouds=classic` — fly them. The default since 2026-12-30 is a sky without them (see main.js). */
+export const CLOUDS_CLASSIC = typeof location !== 'undefined'
+  && new URLSearchParams(location.search).get('clouds') === 'classic';
+
 const _p = new THREE.Vector3();
 
 /**

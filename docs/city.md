@@ -91,6 +91,102 @@ Every feature that only makes sense on it — those, plus the L's turn west — 
 The extra row is the one asymmetry, and it is **water** — see [river.md](river.md). Land is still a
 square (25 blocks); the extra row is what stops the river costing the map a street or a landmark.
 
+## Buildings placed by hand
+
+`BLOCK_SWAPS` in `city/blockswaps.js` puts a chosen structure on a chosen block of one city: on seed
+296, E3 is the mission church. Blocks are named by column A to E (`bi`) and row 1 to 6 (`bj`). The
+block's own lots are still drawn and then thrown away, the way the roadside block's are, so a swap
+moves nothing else. Only an ordinary built block can take one; `planSwaps` throws on any other.
+
+Two blocks can trade buildings (`BLOCK_TRADES`; Tyler, 2026-12-30: "Swap these two buildings (this way the cop car at
+the donut shop is visible)"). On 296 B3 and C3 do: the donut shop was behind the L train on C3, with its cruiser out of
+sight, and the three buildings with the helipad were on B3. Each lot is still built where it was, into the scratch
+array, and then again on the other block off a copy of the same draws (`rng.fork`), stretched to fit it (`tradedLot`), so
+nothing else in the city moves. `DONUT_BLOCKS` names the block the donut shop is on, since the pick by hash went
+elsewhere once the buildings had moved.
+
+A street can be bent by hand too. `ROAD_SWEEPS` in the same file names it, and `city/sweep.js` builds it:
+on 296 the street between A6 and B6 leaves its line and sweeps 45° (`angle`) into the south ring road, 9.65 units
+further along than it was. A6's park grows out to the new kerb, and B6 is rebuilt as two smaller lots. The
+grid indices are the ones they always were, as at the Y. The tight turn round the park's point is no turn
+(`tight` in `legalExits`), so coming down the curve is left only; by 30° or less there is room for the right as well. It has to go to `createLayout` as
+`sweeps`, since the road network is baked in there. Its mouth has a zebra and a stop line of its own
+(`streetMarkings`, city/markings.js).
+
+The river can be bent by hand as well (`RIVER_BENDS`, [river.md](river.md#the-bend-past-the-west-ring-road-handmapclassic)).
+
+A loading bay is cut into the land beside the same road, south of the river (`LAY_BYS`; `city/layby.js`; Tyler, 2026-12-30:
+"lets add a little loading zone here"): the kerb swings 5 units out and back over 37, painted green along the straight,
+and the walk goes round behind it and straight on south into the fog. Its asphalt is the slab's own (`bendNotch`, ground.js),
+the fog has a clearing round it (`FOG_LINES`), and the taxi drives in at road height (`inBay`). No lane goes in, so
+the traffic drives past.
+
+Two lots stand outside the west ring road on 296 (`EDGE_LOTS`; Tyler, 2026-12-30): the police station
+(`city/policestation.js`) across from the gas station, at the end of the bend's land, which stops on the line of A2's
+kerb (`bendLand`, grid.js), and the factory with three sheds round it across from A1 and A2, on a kerbed yard of its
+own with pavements 2 deep, as the city's are. An alley runs between the two, shut off by a chain link fence
+(`city/chainlink.js`; Tyler, 2026-12-30: "add a lil chainlink fence between the buildings") that the taxi cannot get through. The station is an old New York precinct house, brick over
+three stone arches with Cloud City's flag flying on its roof (`city/cityflag.js`), and a stone garage beside it with two tall blue doors; its lamps glow, its flag moves and its two parked cruisers are models of their own, so those are not in the
+city's mesh (`createPoliceYard`). The sheds come from the industrial kit (`city/lots/kits.js`). The buildings are merged into the city's mesh, so they
+rise with it and the taxi hits them. No road reaches them, so nobody hails or is dropped off there. The fog of war
+comes in to the backs of both (`FOG_LINES`, [below](#the-fog-line)), and their roofs stand up out of it.
+
+`?handmap=classic` turns off everything placed by hand; `?handmap=trades` keeps only the traded blocks. The
+[native app](native.md#the-map-shaped-by-hand-port-of-1185) has all of it, baked.
+
+### Shaping the bends in Edit mode
+
+`?dev`, Edit (`I`), **Shape the map** (Tyler, 2026-12-30: "can you give me a tool to adjust the bend /
+curve?"; `game/mapshape.js`, dev server only). The river has three handles, for where it starts to turn, how
+steeply its middle runs and how far down it goes, a pair of small white ones on the banks at each of those
+for how wide it is there, and the street has one, for where it meets the ring. The
+sliders say the same things and one more: how round the river's turns are.
+
+A drag moves an outline. **Rebuild** reloads the page to build the city in that shape and puts the camera
+back: the roads, the trees, the collision and the boats are all made from these numbers at boot. The unsaved
+numbers wait in localStorage (`SHAPE_STASH`), read only under `?dev` on the dev server. **Save** writes them
+into `city/blockswaps.js` and "Reset all to source" drops them.
+
+The river is held clear of the ring road, wide enough for a barge (9.5 at least) and round enough for both
+its turns (`fitBend`, sandbar.js), so moving one slider can move another. The street goes from 10° to 46°: at 48 cars cut 1.7 units across the
+junction to the next corner (`SWEEP_LIMITS`).
+
+### The fog line
+
+**Fog line**, beside Shape the map (Tyler, 2026-12-30: "can you make a tool so I can edit the fog boundary line?";
+`game/fogshape.js`, dev server only). The fog of war keeps to a loop of points round the whole city (`FOG_LINES`,
+`city/blockswaps.js`) and the tool drags them: press on the line to put one in, right-click or Alt-click to take one
+out, ⌘Z to undo, **Whole map** to fit it on screen. The fog moves under the drag. The trees and the grass keep out of
+the fog as it was when the city was built, so **Rebuild** replants them. Every drop is kept in `SHAPE_STASH`, and
+**Save** writes the loop into the source. How the bank is measured from it is in
+[rendering.md](rendering.md#the-fog-of-war--gameedgefogjs).
+
+**The taxi's wall goes with the line**, 5 units past it (`FOG_PAST`, game/freedrive.js; Tyler, 2026-12-30: "does
+collision follow the fog line?"), read off the same map as the shaders, so it moves under the drag too. The roads are open
+whatever the line does, and nothing stops it being dragged in over one: the first wisps are 7 units inside it.
+
+### Placing destructibles
+
+**Destructibles**, beside the Fog line (Tyler, 2026-12-31: "Add support to our ?dev editor to place destructibles";
+`game/propplace.js`, dev server only). Pick a hydrant, a wood fence, a mailbox, a hot dog cart, a newspaper box, a sandwich
+board, a café table or a bench and click the map: the thing itself is there at once, and Play drives into it. The white
+dots are the ones the generator stood and the orange ones were put down by hand. Drag a dot to move it, **R** turns it,
+right-click or Delete takes it away, ⌘Z undoes, and a dashed dot is one taken away, which a click puts back. A
+fence has a white grip at each end for its length.
+
+A hydrant, a mailbox, a newspaper box and a cart let go near a kerb stand at it and face the road (`kerbSpot`; Shift
+holds that off). Nothing goes on a road, since the traffic would drive through it, or in the water or a wall. The
+outline goes amber where a building or a tree is in front of the spot.
+
+**Save** writes `PLACED_PROPS` (`city/blockswaps.js`): `add` is what was put down and `gone` what the generator stood and
+a hand took away, so moving one of its own is a row in each. Both go over the planners' answers (`createPlacedProps`,
+`city/placedprops.js`) and not into them, so one hydrant put down moves none of the others. The numbers wait in
+`SHAPE_STASH` until then. **Rebuild** is only for the people on the pavement, whose walks are planned round everything at boot.
+Opening the tool stands up whatever the run had knocked over.
+
+The [native app](native.md) has what is saved after its next bake. `tools/worldstate.mjs` reads the first three street props
+off the kit as the generator's cart and two mailboxes, and stops if one of those was moved or taken away.
+
 ## Direction encoding
 
 Directions are `0..3` meaning `+X, +Z, -X, -Z`. The ordering is chosen so that:
@@ -918,6 +1014,14 @@ all. So `createCityEntry` grew an `objects` list: a handful of transforms scaled
 same easeOutBack over the same delay, so the sign comes up with the building under it instead of
 hanging in the air over a hole in the ground.
 
+### The kitchen vent
+
+A square steel shaft at the roof's back corner with a duct running into it (`ventParts`; Tyler, 2026-12-30: "burger shop
+needs a little metal vent shaft w/ some burger smoke coming out the top"). It is part of the shell. The smoke is the
+manholes' [steam](#manhole-covers) on a smaller quad stood on the shaft's mouth, `burgerSmoke` instead of white, leaning on the
+same wind (`createVentSmoke`, `game/manholesteam.js`): the same shader program and one more draw call. It grows with
+the building in the entrance, on the CPU. The native app draws it too (`VentSmoke`, [native.md](native.md#the-burger-joints-smoke-the-second-storey-and-no-clouds)).
+
 ## The graveyard
 
 `city/graveyard.js`. **A double block** since 2026-10-13: two blocks side by side along X and the
@@ -1162,14 +1266,29 @@ picking needs the city's road network, which the bench does not have).
 ## The rooftop billboard
 
 Up to two flat roofs per city carry an advertising hoarding (`city/billboard.js`), one per ad: the
-robo-taxis' teaser (**MONDAY.** under a teal band with a little robo-taxi pod and "ROBO-TAXIS
-ARRIVE") and **Dub Burger**, the city's own drive-through advertising itself (its turning sign's
-burger on the building's red, and "We take cash or Bitcoin," the speaker's line). Each stands on dark bottle-green steel (galvanised grey matched the roof and vanished)
-with raking braces, a catwalk and three lamps, which bloom as `window` and throw a faint additive
-beam each up onto the paper. The building is untouched; `chooseBillboardSite` picks roofs after the
+robo-taxi company's, **AUTO MATE**, and an action movie's, **NO BRAKES 2**. Each stands on dark bottle-green steel
+(galvanised grey matched the roof and vanished) with raking braces, and lights itself. The building is untouched; `chooseBillboardSite` picks roofs after the
 vet clinic, by rule and hash, so no draw moves. `?billboard=classic` leaves both off.
 
-**The posters** are vector art painted on a canvas in Space Grotesk 700 (`city/billboardart.js`),
+**AUTO MATE** (`city/roboboard.js`) has one of the company's own cars parked on the word: the street's
+Blade (`fleetParts`, geometry/robofleet.js) at 1.7 its size and 0.42 its depth, its roof out over the
+top of the board and its nose past the right end, lit by the sun like any car. The face is dark, since a glow does
+not read off white paper at noon, with a cyan tube round it (blooms as `pod`, with the car's lamps), the face and word blooming as
+`window`, and an additive pool of the same cyan on the roof. `?robotaxiad=classic` brings back the
+paper poster it replaced: MONDAY under a teal band, from when Story mode opened the game and the robo-taxis arrived on a Monday.
+
+**NO BRAKES 2** (`city/movieboard.js`), "Only in theaters," has its hero standing on the top edge in front of
+an explosion, not looking back at it. The blast is four layers of lobes: the two red ones are baked-shaded
+unlit colour with the hero (the board faces away from the sun, and lit by it they went grey), the orange and the
+core glow with the tube as `pod`. It keeps inside the board's width with nothing flying out, Tyler's
+call. `?moviead=classic` brings back **Dub Burger**, the poster it replaced: the drive-through already
+advertises itself from its own roof.
+
+The two share a face, a tube and a roof glow (`city/glowboard.js`), all geometry and vertex colour, five meshes a
+board and no canvas, so the headless tools and the native bake see the whole of them.
+
+**The old posters**, one behind each classic toggle, have a catwalk and three lamps, which bloom as `window` and throw a faint additive
+beam each up onto the paper. They are vector art painted on a canvas in Space Grotesk 700 (`city/billboardart.js`),
 used as the paper's map and, at 0.22, its emissive map, so a poster reads a step brighter than its
 roof. The lamps' light on the paper is painted into the canvas (a warm fan under each lamp) rather
 than lit, because a real light would re-resolve every program in the city. At play zoom a world
@@ -1182,9 +1301,9 @@ street it would be read at 45° and lose a third of its width. The widest decks 
 of board, never under 5.6), the posts draw in where a deck is narrow and the ends cantilever up to
 0.5 past the lip, and a ray from each corner of the face has to reach the camera past every other
 tower (`clearOf`, shared with the vet). The second board has to stand 30 units from the first, so
-the two never share a view. Over 30 seeds every city gets the robo-taxi board and 19 get Dub Burger
-as well. The steel and the poster go into the sightline field, so no fare is placed on a corner a
-board hides. Shots `billboard`/`billboard-far` frame the first, `billboard-burger`/`billboard-burger-far`
+the two never share a view. Over 30 seeds every city gets the robo-taxi board and 19 get the movie
+as well. The steel and what stands on the board go into the sightline field, so no fare is placed on a corner a
+board hides. Shots `billboard`/`billboard-far` frame the first, `billboard-movie`/`billboard-movie-far`
 the second.
 
 ## Graffiti
@@ -1247,9 +1366,9 @@ the quads with no art on them.
 
 ## The construction crane
 
-One mid-rise per city is adding floors (`city/crane.js`): its flat roof grows a bare concrete storey,
-columns and a slab in raw grey concrete a step darker than any finished wall, with the next storey's
-column stubs and rebar on top. A dusty-mustard tower crane stands up through the middle swinging a
+One mid-rise per city is adding floors (`city/crane.js`): its flat roof grows two bare concrete storeys (`STOREYS`; one
+until 2026-12-30), each columns and a slab in raw grey concrete a step darker than any finished wall, with the next
+storey's column stubs and rebar on top. A dusty-mustard tower crane stands up through the middle swinging a
 red-oxide steel beam about. Pure background; not tappable. `?crane=classic` leaves the roof a roof.
 
 **Four bars and a few struts.** The mast and the jib are each four main bars (0.17) tied by a ring of
@@ -1270,8 +1389,10 @@ The jib's underside sits 3.4 over the tallest thing in the circle it sweeps: eve
 plus 2.6 for its furniture, the bank's dome, the billboards, and the L train's car roofs (8.35).
 The lowest crane wins, because under this camera every unit of height hides 1.09 units of ground
 up-screen. The outer ring of blocks is penalised, since that is where the neighbours are lowest and the
-first cut kept choosing the fog. Every one of 40 seeds gets a crane, with the jib at 10 to 14.4.
-It stays out of the sightline field: a member under a unit across can cover a slice of a 3.5-unit kerb mark, never the whole of one.
+first cut kept choosing the fog. Every one of 40 seeds gets a crane. The roof is chosen as if one storey were going on
+it, so the second moved no crane; the jib goes up with it only where the building itself is the tallest thing under the jib.
+The mast and jib stay out of the sightline field: a member under a unit across can cover a slice of a 3.5-unit kerb mark, never the whole of one.
+The storeys go in (`solid`), because a slab is as wide as the roof: the second one hid a corner outright on one city in 41.
 
 **The motion is transforms, not geometry.** The storey and mast are one static mesh, stamped into
 the entrance wave. The slewing top (jib, counter-jib, head, cab), the trolley, the rope (a unit box
@@ -1544,7 +1665,7 @@ This is the one generation step that can silently break the game, so the probe a
 no vehicle is ever inside a park's bounds, **and** all 5,184 `(approach, destination)` pairs remain
 routable. Closing the wrong pair of roads could strand a corner of the city with no error at all.
 
-Now that the city seed is random each load ([architecture.md](architecture.md#seeding)),
+Because a city seed can be rolled (`?seed=random`, [architecture.md](architecture.md#seeding)),
 `main.js` runs `isCityConnected()` (grid.js) after every `createLayout` and rerolls the seed if
 the directed state graph isn't strongly connected. Two BFS passes on 144 nodes — cheap, and it
 never gets to spend time meshing a broken city.
@@ -2048,6 +2169,16 @@ prop goes over, and a spray of letters or hot dogs. The letters flutter down (pa
 dogs drop and bounce once. Everything lies there for a few seconds and sinks away, and a fresh prop
 comes back up 35s later once the taxi is out of the way.
 
+**A big hit** (Tyler, 2026-12-31: "throw up more mail, more dust"; game/bighits.js, `?bighits=classic` for
+the old one). The prop is knocked clear over the taxi: up, tumbling, down ahead of it, one more hop, and it
+stops at the front of a building rather than on top of one (`solidAt`). A post box throws 64 letters off the
+hit and pours 26 more along its flight, both 1.7 times life size, because at play zoom real ones were lost in the dust;
+a cart does the same with 30 and 10 hot dogs, a newspaper box with 40 and 16 papers. There is a burst of dust off the hit, a slow cloud that hangs over the
+spot, and a puff at each landing with the bump sound. The steel ones, post box and newspaper box, strike sparks on both bounces (`onLand`, game/sparks.js). All of it scales with `hitForce`, the taxi's speed over 16 u/s
+held between 0.35 and 1.25. The mail has to go up: the taxi covers the box within a tenth of a second.
+The same switch covers the trees ([gameplay.md](gameplay.md#steering)), the fences, the hydrants, the
+graveyard and the roadworks, and costs no speed or HP anywhere. No new sounds or models.
+
 **Where.** City seed (`seed + 211`). The cart works a **park's walk** and the post boxes stand on
 **built blocks** (Tyler: "place the hot dog cart around a park, and then the mailbox can be near
 anywhere"); the cart is placed first, since parks are few, and falls back to a built block in a
@@ -2099,7 +2230,8 @@ nothing else in the city moves for them. The two trees at the alley's mouths wer
 What the taxi's box touches flies, half of it off the bumper and half out to the side it was struck on
 (thrown at the car's own speed they passed through its doors all the way across); 45% of the boards snap
 and leave a stub. Boards within 1.35 of the gap are pulled over and stay leaning. They lie where they
-land for the run, except in the road, where they shrink away after 5s. Play again rebuilds it.
+land for the run, except in the road, where they shrink away after 5s. Since the big hits (2026-12-31,
+`?bighits=classic`) they go higher and wider with a wall of dust. Play again rebuilds it.
 
 **What it costs and pays.** No speed and no HP, the post box's terms: a fence that slowed the car would be
 a wall to go round. The first hit on each run lands **Knock Knock** (+0.5). Joystick mode only, like
@@ -2121,8 +2253,8 @@ hid a hydrant completely in the first build. Neighbors walk round them. Up to th
 [river's banks](river.md#the-sandbar-and-the-curving-banks-sandbarclassic).
 
 **The hit.** Any touch of the drawn taxi above 1 u/s, so an overtake that peeks up on to the pavement counts
-as well as Joystick mode. No speed and no HP. **Water Works** (+0.5). The hydrant goes up over the roof and
-bowls off up the street; one that stops in the road shrinks away after 6s. Neighbors within 4.5 run from it
+as well as Joystick mode. No speed and no HP. **Water Works** (+0.5). The hydrant goes up over the roof (higher, with
+dust and a first surge of water above the column, unless `?bighits=classic`) and bowls off up the street; one that stops in the road shrinks away after 6s. Neighbors within 4.5 run from it
 (`startle` in `game/scatter.js`, the same run they make from the taxi).
 
 **The water.** 9s at full pressure, then 2.6s of coughing down to nothing. Every drop is ballistic from the

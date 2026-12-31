@@ -8,7 +8,7 @@ import { FADED_SHELL } from '../game/vanish.js';
 import { PALETTE, color } from '../palette.js';
 import { KERB_H, roundedRectShape } from '../city/ground.js';
 import {
-  WHEEL_R, CHASSIS_LIFT, SILL_Y, wheelAnchors, wheelGeometry, wheelGeometries, archedBodyGeometries,
+  CAR_SCALE, WHEEL_R, CHASSIS_LIFT, SILL_Y, wheelAnchors, wheelGeometry, wheelGeometries, archedBodyGeometries,
 } from '../geometry/wheels.js';
 import {
   lightPodGeometry, brakeLightAnchors, turnSignalAnchors, turnSignalShapes, LIGHT_PODS,
@@ -38,7 +38,7 @@ import { cityNetwork } from '../city/roadnet.js';
 export { ringAxisAt, isUnsignalised };
 // Wheels and ride height live in geometry/wheels.js — see the note there on why they are not in
 // this file. Passed straight through so callers have one import for "a vehicle".
-export { WHEEL_R, CHASSIS_LIFT, wheelAnchors, wheelGeometry, wheelGeometries };
+export { CAR_SCALE, WHEEL_R, CHASSIS_LIFT, wheelAnchors, wheelGeometry, wheelGeometries };
 
 // --- Signals ----------------------------------------------------------------
 
@@ -678,12 +678,12 @@ export function planRampAir(v, y0, window = null, spin = 1) {
  * Send `car` up a parked ramp: `run` is the road from here to the lip, `lip` and `y0` the ramp's own
  * length and height, `th` its angle. The whole flight is planned here, since the speed is held up it.
  */
-export function launchRamp(car, { v, run, lip, y0, th, window, spin }) {
+export function launchRamp(car, { v, run, lip, y0, th, window, spin, roll = 0 }) {
   if (car.hopFrom != null) return;
   launchHop(car, true, { v });
   car.hopKind = 'ramp';
   car.airPlan = planRampAir(v, y0, window, spin);
-  car.rampUp = { run, lip, y0, th };
+  car.rampUp = { run, lip, y0, th, roll };
   car.hopLen = run + car.airPlan.len;
 }
 
@@ -1961,12 +1961,12 @@ export const SKIRT = 1.5;
 // The robo-taxi fleet is 2.44 wide (geometry/robofleet.js), so it goes over this much further: 0.1 off
 // the truck, 0.8 over the line, and still 0.2 clear of another of its kind coming the other way.
 const SKIRT_WIDE = 0.35;
-const skirtOf = (car) => SKIRT + (car.robo && car.len ? SKIRT_WIDE : 0);
+const skirtOf = (car, rig) => (rig.skirt ?? SKIRT) + (car.robo && car.len ? SKIRT_WIDE : 0);
 const SKIRT_IN = 6.5;          // road taken to move over...
 const SKIRT_OUT = 5;           // ...and to come back
 let parkedRigs = [];
 
-/** `[{ lane, s0, s1 }]`: a lane id and where along it the thing starts and ends, cones and all. */
+/** `[{ lane, s0, s1, skirt }]`: a lane id, where along it the thing starts and ends, cones and all, and how far to move over. */
 export function setParkedRigs(rigs) {
   parkedRigs = rigs;
 }
@@ -5334,17 +5334,75 @@ export function createTraffic(
   /**
    * Grow the ambient traffic toward `n` total vehicles, taxi included.
    *
-   * **It only ever grows.** Difficulty ramps one way, and removing a car would mean deleting one
-   * out of the middle of the instance buffer while the player watches — every index after it
-   * shifts, and the car itself vanishes from a road it was visibly driving down.
+   * It only ever grows. Arcade's shifts, which take ordinary cars off the road for the cops and
+   * robo-taxis they bring, go through `fitCarCount` below.
    *
    * Adds at most one car per call and gives up quietly when the draw can't find a legal spot, so
    * a saturated network just tries again on the next frame rather than looping.
    */
   function setCarCount(n) {
     const want = Math.max(cars.length, Math.min(MAX_CARS, Math.round(n)));
-    if (cars.length >= want) return;
+    if (cars.length < want) addCar();
+  }
 
+  /**
+   * Take the *ordinary* traffic toward `n`, taxi included and police and guests left out, one car a
+   * call: up the way `setCarCount` goes, and down by retiring the car furthest from the taxi.
+   */
+  function fitCarCount(n) {
+    let have = 0;
+    for (const car of cars) if (!car.police && !car.guest) have += 1;
+    const want = Math.max(1, Math.min(MAX_CARS, Math.round(n)));
+    if (have < want) addCar();
+    else if (have > want) retireCar();
+  }
+
+  /**
+   * Take one ordinary car off the road, out of sight: SPAWN_CLEARANCE from the taxi, the distance
+   * cars arrive at. Only one that is plainly driving down a lane, so nothing a game module has in
+   * hand (staged at the drive-through, wrecked, routed, mid-pass) goes from under it. Never a truck:
+   * the flatbed is one. False when none qualifies, and the caller asks again next frame.
+   *
+   * The hole it leaves in the instance buffer is filled by the last ordinary car and that car's slot
+   * by the last cop, which keeps the police a contiguous block at the tail; `policeCars` turns with
+   * them, the other way round from `addCar`. Each slot is collapsed as it is vacated: a live car is
+   * written again this frame, and a wrecked one is drawn by its shell and never is, so moved in on top
+   * of somebody else's matrices it would leave a parked ghost of them there for the rest of the run.
+   */
+  function retireCar() {
+    let car = null;
+    let far = SPAWN_CLEARANCE;
+    const end = ambient.length - policeCars.length;
+    for (let k = 0; k < end; k++) {
+      const c = ambient[k];
+      if (c.state !== 'drive' || c.crashed || c.staged || c.flat || c.skin || c.passing || c.knock || c.route?.length) continue;
+      const d = Math.hypot(c.x - taxi.x, c.z - taxi.z);
+      if (d > far) { far = d; car = c; }
+    }
+    if (!car) return false;
+    const fill = (from, to) => {
+      if (from === to) return;
+      const moved = ambient[from];
+      ambient[to] = moved;
+      moved.instanceIndex = to;
+      paint(moved, to);
+    };
+    const last = ambient[end - 1];
+    collapseInstances(car);
+    if (last !== car) collapseInstances(last);
+    fill(end - 1, car.instanceIndex);
+    if (policeCars.length) {
+      fill(ambient.length - 1, end - 1);
+      policeCars.unshift(policeCars.pop());
+    }
+    ambient.pop();
+    car.instanceIndex = -1;
+    cars.splice(cars.indexOf(car), 1);
+    countPolice();
+    return true;
+  }
+
+  function addCar() {
     const before = cars.length;
     spawnCars(rng, 1, cars, ({ lane, s }) => {
       // A closed lane has no traffic *because* nothing turns into it, and a car materialising
@@ -5431,8 +5489,8 @@ export function createTraffic(
   // and are taken off the road again at the end.
   //
   // **They live at the tail of `ambient`, which is what makes taking them off cheap.** Removing a
-  // car out of the *middle* of an instance buffer is the thing `setCarCount` refuses to do — every
-  // index after it shifts and the car vanishes off a road it was visibly driving down. At the tail
+  // car out of the *middle* of an instance buffer takes surgery (`retireCar`): the hole has to be
+  // filled and whatever fills it repainted. At the tail
   // there is no index after it: the count comes down, the matrices beyond it are never read, and
   // nothing else moves. Keeping them contiguous is why `setCarCount` slots a new density car in at
   // the head of the police block rather than behind it.
@@ -5879,6 +5937,8 @@ export function createTraffic(
   const barrelPivot = new THREE.Vector3();
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3(1, 1, 1);
+  // The body's, which everything bolted to a car composes through (geometry/wheels.js `CAR_SCALE`).
+  const carScl = new THREE.Vector3(CAR_SCALE, CAR_SCALE, CAR_SCALE);
   const euler = new THREE.Euler();
   const ZERO_SCALE = new THREE.Vector3(0, 0, 0);
   const headColor = new THREE.Color();
@@ -6078,8 +6138,6 @@ export function createTraffic(
       driver.castShadow = true;
       driver.receiveShadow = true;
       shell.add(driver);
-      interiorMesh.setMatrixAt(car.instanceIndex, ZERO_MATRIX);
-      interiorMesh.instanceMatrix.needsUpdate = true;
     }
     if (car.police && !car.isTruck) {
       // (The police car of geometry/copcar.js has its white roof in its body.)
@@ -6100,7 +6158,21 @@ export function createTraffic(
     }
     scene.add(shell);
 
-    // Collapse everything the copy replaces — body instance and both wheel instances.
+    collapseInstances(car);
+    return shell;
+  }
+
+  /** Take a fleet car's instances off the screen at its index: body, wheels, bumpers and every lamp. */
+  function collapseInstances(car) {
+    const bodyInst = bodyMeshFor(car);
+    const wheelInst = wheelMeshFor(car);
+    const front = car.isTruck ? TRUCK_FRONT : FRONT;
+    const bumperInst = car.isTruck ? truckBumperMesh : bumperMesh;
+    if (!car.isTruck) {
+      interiorMesh.setMatrixAt(car.instanceIndex, ZERO_MATRIX);
+      interiorMesh.instanceMatrix.needsUpdate = true;
+    }
+    // Everything the copy replaces — body instance and both wheel instances.
     matrix.compose(pos.set(car.x, ROAD_Y, car.z), quat.identity(), ZERO_SCALE);
     bodyInst.setMatrixAt(car.instanceIndex, matrix);
     for (let w = 0; w < front.length; w++) {
@@ -6152,7 +6224,6 @@ export function createTraffic(
       truckBoxMesh.setMatrixAt(car.instanceIndex, matrix);
       truckBoxMesh.instanceMatrix.needsUpdate = true;
     }
-    return shell;
   }
 
   // **Every part `wreckShell` can build, once, for the boot's warm-up to draw** (game/warmup.js).
@@ -6908,6 +6979,10 @@ export function createTraffic(
       });
     };
 
+    /** Stopped at its line with a left next on its route. */
+    const standingLeft = (car) => car.v < 0.05 && car.state === 'drive' && Boolean(car.route?.length)
+      && car.lane.length - car.s < STOP_SETBACK + 0.1 && exitToward(net, car.lane, car.route[0])?.hand === 'left';
+
     /** Left turns yield to oncoming traffic close to the same intersection. */
     const leftYieldBlocked = (car) => {
       if (car.boost && priorityCovers(car.i, car.j)) {
@@ -6926,6 +7001,11 @@ export function createTraffic(
         // taker, and the two cars stood side by side at its start (`holdsLine`, game/race.js).
         // Yielding to the rival deadlocked every left across it for the whole half-minute offer.
         if (other.holdsLine && other.v < 0.05) return false;
+        // Two cars facing each other at a stand, each turning left on a route, each yielding to the
+        // other for good. An unrouted car re-rolls its turn out of it; a routed one never does, and two
+        // robo-taxis stood at one junction for 136 s and more with a street queued behind each (two of
+        // them in tools/probe.mjs's `shift robos` run). The first in the fleet's order goes.
+        if (standingLeft(other) && standingLeft(car) && cars.indexOf(car) < cars.indexOf(other)) return false;
         const otherDist = other.lane.length - other.s;
         return otherDist >= 0 && otherDist < YIELD_RANGE;
       });
@@ -9022,7 +9102,7 @@ export function createTraffic(
           if (s === null) continue;
           const { level, slope } = skirtAt(s, rig, (car.len ?? CAR_LEN) / 2);
           if (level <= 0) continue;
-          const skirt = skirtOf(car);
+          const skirt = skirtOf(car, rig);
           const over = skirt * level * (1 - (car.pass ?? 0));
           car.x -= Math.sin(car.yaw) * over;
           car.z -= Math.cos(car.yaw) * over;
@@ -9300,6 +9380,7 @@ export function createTraffic(
       // road under the car does not share, and the leaf does share it.
       let rampY = 0;
       let rampPitch = 0;
+      let rampLean = 0;
       if (car.hopFrom != null) {
         const big = car.hopBig === true;
         const bridge = car.hopKind === 'bridge';
@@ -9429,6 +9510,12 @@ export function createTraffic(
           // wheels, like the leaf, so it goes in as `rampPitch` and skips the sagitta lift.
           const at = rampPose(car);
           if (at.up) { rampY = at.y; rampPitch = at.pitch; } else { airY = at.y; airPitch = at.pitch; }
+          // The truck is half up on the kerb, so its deck leans: with it on the way up, level again soon after.
+          const { run, roll: lean } = car.rampUp;
+          const up = car.travelled - car.hopFrom;
+          const on = at.up ? Math.min(1, up / Math.max(1e-3, run * 0.45)) : 1 - Math.min(1, at.u / RAMP_PITCH_BLEND);
+          rampLean = -lean * on;
+          rampY += (KERB_H / 2) * (lean ? on : 0);
           barrel = airRollAt(car.airPlan, at.u);
         } else if (big && car.airPlan) {
           // A projectile (see AIR_G): the parabola, the body pointed part-way along its velocity,
@@ -9519,7 +9606,7 @@ export function createTraffic(
         // `roll`/`shownPitch` before it: it is the road under the wheels tilting, like `deckPitch`,
         // and `kerbLift` is already the mean of the four wheels' heights, so lifting by its sagitta
         // too would float the low side off the road.
-        taxiGroup.rotation.set(roll + (car.kerbRoll || 0) + (car.over?.roll ?? 0), car.yaw,
+        taxiGroup.rotation.set(roll + rampLean + (car.kerbRoll || 0) + (car.over?.roll ?? 0), car.yaw,
           shownPitch + (car.kerbPitch || 0) + (car.over?.pitch ?? 0),
           BODY_EULER_ORDER);
         if (barrel !== 0) {
@@ -9570,7 +9657,7 @@ export function createTraffic(
         pos.set(car.x + car.toss.x, ROAD_Y + car.toss.y, car.z + car.toss.z);
         quat.copy(car.toss.q);
       }
-      matrix.compose(pos, quat, scl);
+      matrix.compose(pos, quat, carScl);
       // A car the taxi has dented keeps its body pose for game/cardamage.js, which hangs its lids
       // and lamp housings off it. Before the skin below zeroes `matrix`: the cruiser is drawn by
       // its own group, and its lids still want the pose.
@@ -9646,7 +9733,7 @@ export function createTraffic(
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
     setTaxiGlove, setTaxiSeat, seatFrame, taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setFez, setBobbles, setTaxiCoat, setTaxiWash, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
-    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, updateTaxiPaint, setCarCount, mesh,
+    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, updateTaxiPaint, setCarCount, fitCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
     /**

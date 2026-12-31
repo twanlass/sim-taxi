@@ -139,14 +139,23 @@ struct InstanceSet {
     var colors: [Float] = []
     /// A particle pool's per-instance alpha (the web's `aAlpha`); empty for a mesh without one.
     var alphas: [Float] = []
+    // A guest vehicle (a robo-taxi, the garbage truck, the fire engine) holds slot -1. A write there is a
+    // no-op, as the web's typed arrays have it: in Swift a negative index ends the app.
     mutating func put(_ slot: Int, _ m: M4) {
+        guard slot >= 0 else { return }
         let need = (slot + 1) * 16
         if matrices.count < need { matrices += [Float](repeating: 0, count: need - matrices.count) }
         matrices.withUnsafeMutableBufferPointer { p in
             for k in 0..<16 { p[slot * 16 + k] = Float(m[k]) }
         }
     }
+    /// `n` slots' matrices and paint from one place onto another, whichever of the two it holds.
+    mutating func copy(_ from: Int, _ to: Int, _ n: Int) {
+        for k in 0..<n * 16 where (from * 16 + k) < matrices.count && (to * 16 + k) < matrices.count { matrices[to * 16 + k] = matrices[from * 16 + k] }
+        for k in 0..<n * 3 where (from * 3 + k) < colors.count && (to * 3 + k) < colors.count { colors[to * 3 + k] = colors[from * 3 + k] }
+    }
     mutating func paint(_ slot: Int, _ c: SIMD3<Double>) {
+        guard slot >= 0 else { return }
         let need = (slot + 1) * 3
         if colors.count < need { colors += [Float](repeating: 1, count: need - colors.count) }
         colors[slot * 3] = Float(c.x); colors[slot * 3 + 1] = Float(c.y); colors[slot * 3 + 2] = Float(c.z)
@@ -342,6 +351,16 @@ extension Traffic {
             put(.carPoliceCab, car.instanceIndex, zeroMatrix)
         }
     }
+    /// Everything drawn at one car's slot, copied onto another's (`retireCar`).
+    func copySlot(_ from: Int, _ to: Int) {
+        let per: [(Mesh, Int)] = [
+            (.cars, 1), (.carConvertible, 1), (.carWestfalia, 1), (.carConvertibleInterior, 1), (.carPolice, 1),
+            (.carWheels, frontCount), (.carPoliceWheels, frontCount), (.carBumpers, 2), (.carSirenHousing, 1), (.carPoliceCab, 1),
+            (.carBrakeLights, LIGHT_PODS), (.carTurnSignalsLeft, LIGHT_PODS), (.carTurnSignalsRight, LIGHT_PODS),
+            (.carHeadlights, LIGHT_PODS), (.carHeadlightCones, LIGHT_PODS), (.carSirenRed, LIGHT_PODS), (.carSirenBlue, LIGHT_PODS),
+        ]
+        for (mesh, n) in per { buffers[mesh.rawValue].copy(from * n, to * n, n) }
+    }
     /// What wreckShell does to the wreck's own instances: collapsed where it stood.
     func collapseWreck(_ car: Car) {
         // A guest (the racer, the garbage truck, the fire engine, the plow) has no slot: -1. The web's
@@ -432,7 +451,7 @@ extension Traffic {
             self.rig = rig
             buildBuffers()
             for car in cars where !car.isTaxi && !car.crashed && !car.guest {
-                writeAmbient(car, car.skin != nil ? zeroMatrix : compose(car.posePosition, car.poseQuaternion, one))
+                writeAmbient(car, car.skin != nil ? zeroMatrix : compose(car.posePosition, car.poseQuaternion, SIMD3(repeating: CAR_SCALE)))
             }
             writeBars(stats.time)
         }
@@ -447,7 +466,7 @@ extension InstanceSet {
     /// `cast: false` keeps the slot out of the shadow pass: the renderer reads a negative alpha as
     /// that (Shaders.metal `vs_shadow`) and draws its magnitude.
     mutating func fade(_ slot: Int, _ alpha: Double, cast: Bool = true) {
-        guard slot < count else { return }
+        guard slot >= 0, slot < count else { return }
         if alphas.count < count { alphas += [Float](repeating: 1, count: count - alphas.count) }
         alphas[slot] = Float(cast ? alpha : -alpha)
     }

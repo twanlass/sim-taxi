@@ -80,7 +80,7 @@ if (process.argv.includes('--diff')) {
 
 const THREE = await import('three');
 const { makeRng } = await import('../src/util/rng.js');
-const { createLayout } = await import('../src/city/layout.js');
+const { nativeLayout } = await import('./nativelayout.mjs');
 const grid = await import('../src/city/grid.js');
 const river = await import('../src/city/river.js');
 const { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt } = await import('../src/sim/traffic.js');
@@ -101,7 +101,7 @@ const out = arg('out', 'world-web.jsonl');
 /** The wake's 256 instances are a lot of numbers: all of them every `wakeEvery` samples, a sum on the rest. */
 const wakeEvery = Number(arg('wake-every', '15'));
 
-const layout = createLayout(makeRng(seed));
+const layout = nativeLayout(seed);
 const scene = new THREE.Scene();
 const traffic = createTraffic(makeRng(run + 44), scene, 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
 const events = [];
@@ -128,6 +128,7 @@ const streetProps = createStreetProps(scene, [...baked.streetProps.plan.filter((
   rng: makeRng(run + 212),
   dust: { burst: (x, z, yaw, count, power) => events.push({ kind: 'dust', x, z, yaw, count, power }) },
 });
+streetProps.onLand((e) => events.push({ kind: 'propland', prop: e.kind, x: e.x, y: e.y, z: e.z, yaw: e.yaw, k: e.k, first: e.first }));
 streetProps.onSmash((e) => events.push({ kind: 'smash', prop: e.kind, x: e.x, z: e.z }));
 const hydrants = createHydrants(scene, baked.hydrants, { rng: makeRng(run + 829) });
 hydrants.onSmash((e) => events.push({ kind: 'hydrant', x: e.x, z: e.z, v: e.v }));

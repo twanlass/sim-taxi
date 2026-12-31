@@ -217,6 +217,7 @@ final class FreeCollider {
 
     private func edge(_ x: Double, _ z: Double) -> Double {
         if er <= 0 { return min(x - x0, x1 - x, z - z0, z1 - z) }
+        if FogLine.drawn { return FogLine.AT + FogLine.PAST - FogLine.read(x, z) }
         let qx = abs(x - ecx) - (ehx - er)
         let qz = abs(z - ecz) - (ehz - er)
         return er - jsHypot(max(qx, 0), max(qz, 0)) - min(max(qx, qz), 0)
@@ -327,7 +328,7 @@ final class FreeCollider {
         return river <= rim ? "river" : "edge"
     }
 
-    func onRoad(_ x: Double, _ z: Double) -> Bool { road(x, z) >= 0 || Sandbar.onCutCorner(x, z) }
+    func onRoad(_ x: Double, _ z: Double) -> Bool { road(x, z) >= 0 || Sandbar.onCutCorner(x, z) || LayBy.contains(x, z) }
     /// How far inside a road corridor (x, z) is; negative outside it.
     func roadDepth(_ x: Double, _ z: Double) -> Double { road(x, z) }
     func inside(_ x: Double, _ z: Double) -> Bool { distance(x, z) >= 0 }

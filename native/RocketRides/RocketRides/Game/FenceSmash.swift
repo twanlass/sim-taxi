@@ -188,7 +188,7 @@ final class FenceSmash {
             run.pieces[i].pos = V3(home.x, between(0.3, 1.1), home.z)
             let a = between(0, 6), b = between(0, 6), c = between(0, 6)
             run.pieces[i].q = quatEuler(a, b, c)
-            throwPiece(run, i, t, carry: (0.15, 0.8), up: (3, 10), side: (-5, 5), spin: (10, 22), life: SPLINTER_LIFE + rng.next())
+            throwPiece(run, i, t, carry: (0.15, 0.9), up: (6, 16), side: (-7, 7), spin: (10, 22), life: SPLINTER_LIFE + rng.next())
         }
     }
 
@@ -221,11 +221,11 @@ final class FenceSmash {
                 // car's own speed they hung about its doors, passing through the body all the way across.
                 let off = (p.home.x - dx) * -travel.dz + (p.home.z - dz) * travel.dx
                 let out = jsSign(off) != 0 ? jsSign(off) : 1
-                if rng.next() < 0.5 { throwPiece(run, i, travel, carry: (1.1, 1.4), up: (6, 11), side: (out * 0.5, out * 3), spin: (6, 15)) }
-                else { throwPiece(run, i, travel, carry: (0.3, 0.8), up: (4, 9), side: (out * 4, out * 8), spin: (6, 15)) }
+                if rng.next() < 0.5 { throwPiece(run, i, travel, carry: (1.1, 1.5), up: (9, 16), side: (out * 0.5, out * 4), spin: (9, 20)) }
+                else { throwPiece(run, i, travel, carry: (0.3, 0.8), up: (7, 13), side: (out * 5, out * 11), spin: (9, 20)) }
             } else {
                 // The frame is heavier and stays lower, so the boards are what you see go up.
-                throwPiece(run, i, travel, carry: (0.4, 0.8), up: (2, 5), side: (-1.8, 1.8), spin: (3, 8))
+                throwPiece(run, i, travel, carry: (0.5, 1), up: (4, 9), side: (-3, 3), spin: (5, 12))
             }
         }
         // And what is left standing either side of it is pulled over after the car.

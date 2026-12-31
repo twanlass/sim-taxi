@@ -342,7 +342,7 @@ final class PartsRig {
     var beaconHat: String? { has("siren") && !has("eject") && !beaconBeside ? HAT_IDS.first { has($0) } : nil }
     /// What a hat on the roof stands on: the roof, or the clamps of the ski rack (geometry/skirack.js `SKIS.over`).
     var hatFloor: Double { has("skis") ? 0.35 : 0.02 }
-    /// With a goose or a mirror ball on the roof it is a smaller light over the driver's door (geometry/beacon.js `BEACON_BESIDE`).
+    /// With a goose or a mirror ball on the roof it is a smaller light over the driver's door (geometry/roofsiren.js `BEACON_BESIDE`).
     /// So it is with the ski rack, on the far side from the skis, until a hat covers the roof.
     var beaconBeside: Bool { has("siren") && (has("goose") || has("disco") || (has("skis") && (has("eject") || !HAT_IDS.contains { has($0) }))) }
     var beaconSize: Double { beaconBeside ? 0.68 : beaconHat == "mohawk" ? 0.62 : 1 }

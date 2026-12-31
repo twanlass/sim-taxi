@@ -5,12 +5,12 @@
 // switched off in the middle, and bursts with every option main.js passes thrown in on top.
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
-import { createLayout } from '../../src/city/layout.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { createLeaves } from '../../src/game/leaves.js';
 import { foliageCity } from '../ambientstate/foliagecity.js';
 
 export default function run(t) {
-  const layout = createLayout(makeRng(t.SEED));
+  const layout = nativeLayout(t.SEED);
   const { parkCrowns, leafPlots } = foliageCity({ seed: t.SEED, layout });
   const cell = { on: false, x: 0, z: 0, r: 14, dirX: 0.8, dirZ: -0.6 };
   const squall = {

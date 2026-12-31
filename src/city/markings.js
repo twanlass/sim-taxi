@@ -35,9 +35,10 @@
 import * as THREE from 'three';
 import { color } from '../palette.js';
 import { cityNetwork } from './roadnet.js';
+import { bayPlan } from './layby.js';
 import {
   GRID_I, GRID_J, HALF_ROAD, MEDIAN_W, lineX, lineZ, halfRoadX, halfRoadZ,
-  HARBOR, coastWest, coastEast, isArterialZ, isRiverGap, riverBanks, medianRuns, BANK_CORNER,
+  HARBOR, riverBend, coastWest, coastEast, isArterialZ, isRiverGap, riverBanks, medianRuns, BANK_CORNER,
 } from './grid.js';
 
 export const MARKINGS_CLASSIC = typeof location !== 'undefined'
@@ -114,6 +115,10 @@ const FONT = {
   A: ['111', '101', '111', '101', '101'],
   X: ['101', '101', '010', '101', '101'],
   I: ['111', '010', '010', '010', '111'],
+  L: ['100', '100', '100', '100', '111'],
+  D: ['110', '101', '101', '101', '110'],
+  N: ['110', '101', '101', '101', '101'],
+  G: ['111', '100', '101', '101', '111'],
 };
 
 /** A deterministic 0..1 hash of a world point, so wear doesn't move when an unrelated draw changes. */
@@ -297,8 +302,8 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
   };
 
   /** A worn axis-aligned rectangle in world space. */
-  const worldRect = (x0, x1, z0, z1, col, h = y) => {
-    wornPatch((u, v) => ({ x: x0 + u * (x1 - x0), z: z0 + v * (z1 - z0) }), x1 - x0, z1 - z0, col, h);
+  const worldRect = (x0, x1, z0, z1, col, h = y, wear = 1) => {
+    wornPatch((u, v) => ({ x: x0 + u * (x1 - x0), z: z0 + v * (z1 - z0) }), x1 - x0, z1 - z0, col, h, wear);
   };
 
   const zebra = (lane, edgeS, dir, bike) => {
@@ -417,6 +422,23 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
     && !stopLanes.has(l) && l.length >= WORD_MIN_LANE);
   const bikeBoxLane = boxPool.length ? rng.pick(boxPool) : null;
 
+  // The mouth of a hand-bent street (city/sweep.js), whatever the pick above came to: a crossing from the
+  // park's point to the far kerb and a line behind it, so the street reads as ending there (Tyler,
+  // 2026-12-30). Laid whole off the arriving lane's frame: the two lanes of a bend end at different angles,
+  // and a half off each came out broken at the centreline.
+  for (const plan of (blocks?.bends ?? []).filter((b) => b.kind === 'sweep')) {
+    const lane = live.find((l) => l.edge.segment === plan.segs.arms[0] && l.to === `${plan.i},${plan.j}`);
+    const { halfWidth } = lane.edge;
+    const f = frameAt(lane, lane.length - (ZEBRA_NEAR + ZEBRA_FAR) / 2);
+    const long = ZEBRA_FAR - ZEBRA_NEAR;
+    for (let b = STRIPE_PITCH / 2; b + STRIPE_W / 2 <= halfWidth - 0.15; b += STRIPE_PITCH) {
+      for (const mid of [-b, b]) {
+        wornPatch((u, v) => f((u - 0.5) * long, mid + (v - 0.5) * STRIPE_W), long, STRIPE_W, white, y);
+      }
+    }
+    rect(lane, lane.length - STOP_FAR, lane.length - STOP_NEAR, 0.12, halfWidth - 0.15, line);
+  }
+
   // --- Laying them --------------------------------------------------------------------------
   for (const lane of live) {
     const { bike } = gridOf(lane);
@@ -482,7 +504,8 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
       // East only without the harbor (`?city=big`), whose quays stand past the east ring road; the
       // 5 x 5 island's east end was missed when the west one was done (Tyler, 2026-11-29).
       const COAST_AIR = 0.3;
-      const coastW = coastWest() + COAST_AIR;
+      // With the river bent past the west ring road the land beside it starts at that road's kerb.
+      const coastW = (riverBend() ? lineX(0) - halfRoadZ(0) : coastWest()) + COAST_AIR;
       const coastE = coastEast() - COAST_AIR;
       const runEnd = (node) => {
         if (!isBank) return null;
@@ -769,6 +792,21 @@ export function streetMarkings(rng, y, blocks = null, kerbH = 0.35) {
       const park = rng.pick(parks);
       const side = rng.chance(0.5) ? 'x1' : 'z1';
       if (!blocks.bends.some((b) => b.bentEdge(park) === side)) paintRun(park.bounds, side, ...straight(park.bounds, side), red);
+    }
+
+    // The loading bay beside the west ring road (city/layby.js): its kerb green, as loading is all over town, a broken
+    // line where the road's own kerb would run, a line across each end and the word, read from this camera as TAXI is.
+    const bay = bayPlan();
+    if (bay) {
+      const [a0, a1, back] = [bay.z0 + bay.flare, bay.z1 - bay.flare, bay.x - bay.depth];
+      paintRun({ x1: back }, 'x1', a0, a1, green);
+      for (let z = a0; z + 1 <= a1 + 0.01; z += 2.05) worldRect(bay.x - 0.07, bay.x + 0.07, z, z + 1, white);
+      for (const z of [a0, a1]) worldRect(back + 0.25, bay.x - 0.5, z - 0.07, z + 0.07, white);
+      // Faded evenly: a stroke is one cell of the wear, and with any lost the word read LCADINC.
+      const faded = white.clone().lerp(asphalt, 0.15);
+      const [pz, px] = [0.4, 0.34];
+      const [foot, start] = [(back + bay.x) / 2 + 2.5 * px, (a0 + a1) / 2 + 13.5 * pz];
+      lettering('LOADING', (u0, u1, yb, yt) => worldRect(foot - yt * px, foot - yb * px, start - u1 * pz, start - u0 * pz, faded, y, 0));
     }
   }
 

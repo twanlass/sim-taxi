@@ -17,7 +17,9 @@ import simd
 
 enum BoatsK {
     /// Where a boat is put on the river and where it is taken off: far enough past the coast to be in the fade.
-    static func OFF_MAP(_ sign: Double = -1) -> Double { River.coastFor(sign) + 26 }
+    static func OFF_MAP(_ sign: Double = -1) -> Double { endFor(sign) + 26 }
+    /// Where the river leaves the picture on x's side: the coast, or past the bend, whose land runs on beyond it.
+    static func endFor(_ x: Double) -> Double { max(River.coastFor(x), x < 0 ? Sandbar.bendReach() : 0) }
     static let BARGE_SPEED = 2.6
     static let TUG_SPEED = 3.4
     static let TUG_WAIT = [30.0, 50.0]
@@ -87,7 +89,8 @@ final class Boat {
     /// Round the sandbar, the hull pointing the way it is going.
     fileprivate func steer() {
         drawnZ = z + Sandbar.boatSwing(x)
-        yaw = dir * .pi / 2 - atan((Sandbar.boatSwing(x + 1) - Sandbar.boatSwing(x - 1)) / 2)
+        let bend = Sandbar.boatSlope(x)
+        yaw = dir * .pi / 2 - atan(bend != 0 ? bend : (Sandbar.boatSwing(x + 1) - Sandbar.boatSwing(x - 1)) / 2)
     }
     /// Which of the kit's three specimens it is a copy of.
     var specimen: Int { kind == "tug" ? 0 : load == "crates" ? 2 : 1 }
@@ -117,7 +120,7 @@ final class Boats {
 
     /// Out past the coast the boat fades as the ground does.
     static func fadeAt(_ x: Double) -> Double {
-        let out = abs(x) - River.coastFor(x)
+        let out = abs(x) - K.endFor(x)
         if out <= 0 { return 1 }
         let t = min(1, out / EDGE_FADE)
         return 1 - t * t * (3 - 2 * t)
@@ -210,7 +213,8 @@ final class Boats {
         for k in 0..<order.count {
             let boat = order[k]
             boat.before = boat.x
-            boat.x += boat.dir * boat.speed * dt
+            // Its speed is along the river, which round the bend is mostly not along x.
+            boat.x += (boat.dir * boat.speed * dt) / jsHypot(1, Sandbar.boatSlope(boat.x))
             if boat.kind == "tug", let gate, let drawbridge {
                 let toGate = (gate - boat.x) * boat.dir
                 if !boat.asked && toGate <= K.ASK_AHEAD && toGate > 0 { boat.asked = true }
@@ -244,7 +248,7 @@ final class Boats {
             // boats.js L398: `boat.gulls.update(dt, gullsClear(boat), boat.gullLift)`.
             if boat.gulls == nil, let seed = boat.gullSeed { boat.gulls = GullFlock(rng: Rng(seed), perches: boat.perches) }
             boat.gulls?.update(dt, clear: gullsClear(boat), liftAt: { self.gullLift(boat, $0) })
-            wake.follow(boat, abs(boat.x - before))
+            wake.follow(boat, abs(boat.x - before) * jsHypot(1, Sandbar.boatSlope(boat.x)))
             if abs(boat.x) > K.OFF_MAP(boat.x) {
                 boats.remove(at: k)
                 retired.append(boat)

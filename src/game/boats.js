@@ -8,7 +8,7 @@ import {
 import {
   waterEdges, waterHeightAt, bridgeSpan, bridgeLines, drawbridgeLine, BARGE_AIR, TUG_AIR, coastFor,
 } from '../city/river.js';
-import { boatSwing } from '../city/sandbar.js';
+import { boatSlope, boatSwing, bendReach } from '../city/sandbar.js';
 import { createGullFlock, MOVE_SECONDS, MOVE_REACH, LIFT_RAMP } from './gulls.js';
 import { OPEN_SECONDS } from './drawbridge.js';
 import { createWake } from './wake.js';
@@ -24,10 +24,13 @@ import { EDGE_FADE } from '../city/ground.js';
 // Run seed, not city seed, for the reason the flyover and the police runs are: which span lifts is
 // a fact about the map and has to stay learnable, but *when* is the situation.
 
-/** How far off each end of the map a boat is spawned and retired. Out past the fade skirt. */
+/** Where the river leaves the picture on x's side: the coast, or past the bend, whose land runs on beyond it. */
+const endFor = (x) => Math.max(coastFor(x), x < 0 ? bendReach() : 0);
+
+// How far off each end of the map a boat is spawned and retired: out past the fade skirt.
 // Per side, since the harbor moved the east coast out (`coastFor`, city/river.js): `sign` is the
 // end of the map the boat is at.
-const OFF_MAP = (sign = -1) => coastFor(sign) + 26;
+const OFF_MAP = (sign = -1) => endFor(sign) + 26;
 
 // --- Coming and going -------------------------------------------------------
 //
@@ -41,7 +44,7 @@ const OFF_MAP = (sign = -1) => coastFor(sign) + 26;
 // the asphalt is. Nothing here needs to know where the water's own alpha gets to, because the two
 // are the same ramp measured from the same line.
 const fadeAt = (x) => {
-  const out = Math.abs(x) - coastFor(x);
+  const out = Math.abs(x) - endFor(x);
   if (out <= 0) return 1;
   const t = Math.min(1, out / EDGE_FADE);
   return 1 - t * t * (3 - 2 * t);      // the smoothstep `asphaltFade` and the water both use
@@ -345,7 +348,8 @@ export function createBoats(scene, rng, drawbridge) {
     for (let k = 0; k < order.length; k++) {
       const boat = order[k];
       boat.before = boat.x;
-      boat.x += boat.dir * boat.speed * dt;
+      // Its speed is along the river, which round the bend is mostly not along x.
+      boat.x += (boat.dir * boat.speed * dt) / Math.hypot(1, boatSlope(boat.x));
       if (boat.kind === 'tug' && gate !== null && drawbridge) {
         const toGate = (gate - boat.x) * boat.dir;
         if (!boat.asked && toGate <= ASK_AHEAD && toGate > 0) boat.asked = true;
@@ -388,7 +392,8 @@ export function createBoats(scene, rng, drawbridge) {
       boat.mesh.position.x = boat.x;
       // Round the sandbar by its south channel, the hull pointing the way it is going.
       boat.mesh.position.z = boat.z + boatSwing(boat.x);
-      boat.mesh.rotation.y = boat.dir * Math.PI / 2 - Math.atan((boatSwing(boat.x + 1) - boatSwing(boat.x - 1)) / 2);
+      const slope = boatSlope(boat.x) || (boatSwing(boat.x + 1) - boatSwing(boat.x - 1)) / 2;
+      boat.mesh.rotation.y = boat.dir * Math.PI / 2 - Math.atan(slope);
       // Ride the surface, which is not flat any more: the channel shoals up to meet the ground
       // through each mouth (`waterHeightAt`), and a hull pinned to `WATER_Y` would sail into the
       // shallows with the river closing over it.
@@ -405,7 +410,7 @@ export function createBoats(scene, rng, drawbridge) {
       // that has not come up spends nothing and lies there with the water flat behind it. That used
       // to be a `moved / would-have-moved` term multiplied into the wake's opacity; keyed to
       // distance it is not a special case any more, it is just what the emitter does.
-      wake.follow(boat, Math.abs(boat.x - before));
+      wake.follow(boat, Math.abs(boat.x - before) * Math.hypot(1, boatSlope(boat.x)));
 
       if (Math.abs(boat.x) > OFF_MAP(boat.x)) {
         // A tug retired without ever getting through lets go by leaving `wanting` above.

@@ -35,6 +35,8 @@ enum SoundCue {
     case roadworkBump(amp: Double)
     /// A post box or a hot-dog cart (L3408).
     case propSmash(cart: Bool)
+    /// ...and one coming down again after its flight (`streetProps.onLand`).
+    case propLand(Double)
     /// A fire hydrant off at its bolts: haptic `drift-kick` and the crash, pitched up to a casting going.
     case hydrantSmash
     /// Through a wooden fence, `boards` of it at once: haptic `drift-kick` and the crash, pitched up.

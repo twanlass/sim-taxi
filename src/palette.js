@@ -354,6 +354,12 @@ export const PALETTE = {
   burgerTrim: '#4F5259',
   // The recessed roof deck inside the parapet: a cooler, lighter slate than the trim ring (was #3A3D43, darker) so the inset reads as a surface.
   burgerRoof: '#5C6475',
+  // The kitchen's vent on that roof: galvanised steel, its flanges a step darker, a sooty mouth, and the
+  // smoke, which is `steam` gone warm and a little brown so it reads as the grill and not a manhole.
+  burgerVent: '#A6B8CC',
+  burgerVentSeam: '#7C8DA0',
+  burgerVentMouth: '#2A2B2E',
+  burgerSmoke: '#D9CEC2',
   // The glass front door: brushed aluminium frame, glass a shade lighter and bluer than `shopfront`
   // so it reads as a door and not another pane, a pale sheen standing in for the sky's reflection
   // (the same faux reflection the tower windows use), and a steel push bar.
@@ -622,6 +628,25 @@ export const PALETTE = {
   policeGhost: '#70C1FF',
   // Cooler and brighter than the two cream civilians (#E4E1DA, #D9D2C3).
   policeCab: '#F2F4F7',
+  // The wire fence beside the police station (city/chainlink.js), galvanised.
+  chainlink: '#C3CACD',
+  // The police station (city/policestation.js): red brick over pale stone, the joints between the stone's courses
+  // a step darker, with the green sashes and door of the precinct it is drawn from and its garage's blue doors. The
+  // green and the blue are far lighter than the photos': the front is in shade, where the real ones go black here.
+  policeStone: '#D8D2C2',
+  policeJoint: '#A39C8B',
+  policePlinth: '#8E8A80',
+  policeBrick: '#94423A',
+  policeGreen: '#3A8F72',
+  policeDoor: '#3D8BFF',
+  policeRoof: '#9AA3A8',
+  policeNavy: '#22386B',
+  // The city's flag (city/cityflag.js).
+  cityFlagSky: '#2E8FE6',
+  cityFlagGold: '#F7C52B',
+  cityFlagNavy: '#1D2F5E',
+  cityFlagCloud: '#FFFFFF',
+  policeLampGreen: '#4FE07A',
 
   // --- The building fire (game/fire.js) -----------------------------------------------------
   //
@@ -1127,7 +1152,7 @@ export const PALETTE = {
   // carries, pulled out of the city and made big enough to read.
   chaseSirenBase: '#5B6470',
   chaseSirenLip: '#C9D0D8',
-  // The one on the taxi's roof (geometry/beacon.js), in the colors of its picture on the button and the card.
+  // The one on the taxi's roof (geometry/roofsiren.js), in the colors of its picture on the button and the card.
   roofSirenFoot: '#23262F',
   roofSirenCollar: '#F4F6FB',
   roofSirenLens: '#C4231A',
@@ -1405,6 +1430,29 @@ export const PALETTE = {
   billboardLamp: '#FFF2CC',
   // The lamps' beams, additive: warm, and dim, because they add to whatever is behind them.
   billboardBeam: '#4A3D24',
+  // The robo-taxi company's board (city/roboboard.js): dark, so its cyan edge reads as lit at noon,
+  // teal behind the car, and the light the tubes throw on the roof, additive.
+  boardNight: '#0B1526',
+  boardField: '#14566E',
+  boardSpill: '#154452',
+  // The action movie's board (city/movieboard.js): the same scheme in red, the blast from its smoky rim
+  // in to its core, and the hero dark against it.
+  movieNight: '#1C0610',
+  movieField: '#A3121A',
+  movieNeon: '#FF7A1E',
+  movieSpill: '#6A2A06',
+  movieTitle: '#FFF3D6',
+  movieLine: '#FFB43A',
+  movieBlastRim: '#8E1F12',
+  movieBlastRed: '#FF5A14',
+  movieBlastOrange: '#FFA51E',
+  movieBlastCore: '#FFE97A',
+  heroCoat: '#2B2531',
+  heroDark: '#17141C',
+  heroSkin: '#E3A46F',
+  heroShirt: '#F3EEE4',
+  heroHair: '#5A3218',
+  heroMouth: '#7A3B2A',
   // The graffiti (city/graffiti.js): spray-can colours a notch off full saturation, so a piece
   // reads as paint on a wall in the city's own toy palette rather than as a sticker on it. Each
   // fill has a deep partner for the lower half of its letters. No white: the light outline is a
@@ -2003,6 +2051,10 @@ export const PALETTE = {
   titlePlaySide: '#D9961A',
   titleWord: '#F7F3E6',
   titleWordSide: '#B9B4C4',
+  // The letter hunt's letters in the street (game/letterhunt.js).
+  huntLetter: '#FFFFFF',
+  // ...and the same white in the shade, for the ones drawn on the HUD (game/letterword.js).
+  huntLetterShade: '#8E93A6',
 
   // The pixel Claude beside its name in the credits (game/titlescreen.js): Anthropic's brand Clay
   // and its near-black, so the sprite is the mascot's own colours rather than a guess at them.
@@ -2159,5 +2211,5 @@ export const PEOPLE = Object.freeze({
 /** The alarm clock a shift's last seconds turn into (game/shiftclock.js; the first three are tools/shiftclockmodel.js's). */
 export const SHIFT_CLOCK = Object.freeze({
   enamel: '#1F66C2', chrome: '#1F66C2', hammer: '#1C1E27',
-  ink: '#121318', face: '#FFF6DC', wedge: '#FFA092', burst: '#FFFFFF', burstAlt: '#F5C130',
+  ink: '#121318', face: '#FFF6DC', wedge: '#FFA092', wedgeMade: '#9BE8AE', burst: '#FFFFFF', burstAlt: '#F5C130',
 });

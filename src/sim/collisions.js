@@ -305,7 +305,7 @@ let crushOn = true;
 // in either direction, it also blows up those cars as well. Just make it super extra and fun").
 // Every car whose centre is within CRUSH_SPLASH of the crushed car's goes up with it, in any
 // direction — the car queued behind, the one alongside in the other lane, a cop waiting at the
-// light. One and a half of the *drawn* taxi (4.01 units, not CAR_LEN's 3.4; see TAXI_TAILPIPE_BACK),
+// light. One and a half of the *drawn* taxi (3.71 units, not CAR_LEN's 3.4; see TAXI_TAILPIPE_BACK),
 // so 6.0: the next lane over is 4 away on a side street and 3.3 + 3.3 across an arterial's median
 // is 6.7, so it reaches across a street but not across a divided road, and a queue at a red sits
 // at MIN_GAP (5.3) centre to centre, so it takes the car behind and not the one behind that.

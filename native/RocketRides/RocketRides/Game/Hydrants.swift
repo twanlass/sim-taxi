@@ -56,10 +56,15 @@ private func turned(_ v: V3, _ q: Q4) -> V3 {
     return V3(v.x + q.w * tx + q.y * tz - q.z * ty, v.y + q.w * ty + q.z * tx - q.x * tz, v.z + q.w * tz + q.x * ty - q.y * tx)
 }
 
+/// The main lets go at more than it can hold, and falls back to `JET_H` over the first second and a half.
+private let SURGE = 1.0
+/// What the hydrant leaves with, straight up: a base and a share of the car's speed, u/s.
+private let BLOW = (12.5, 0.3)
+
 /// The pressure `t` seconds after the hit: up in a blink, held, then failing in coughs.
 func hydrantPressure(_ t: Double) -> Double {
     if t <= 0 || t >= HYDRANT_GUSH + HYDRANT_DIE { return 0 }
-    if t < HYDRANT_GUSH { return smooth(clamp01(t / 0.18)) * (1 + 0.04 * sin(t * 9) + 0.03 * sin(t * 23)) }
+    if t < HYDRANT_GUSH { return smooth(clamp01(t / 0.18)) * (1 + SURGE * exp(-t * 2) + 0.04 * sin(t * 9) + 0.03 * sin(t * 23)) }
     let k = (t - HYDRANT_GUSH) / HYDRANT_DIE
     return (1 - k) * (0.62 + 0.38 * cos(k * k * Double.pi * 9))
 }
@@ -239,7 +244,7 @@ final class Hydrants {
         h.owed = 0
         // Up over the roof, a little slower than the car, so the car goes on under it and out of the way,
         // and out toward the road: the shopfront is a unit behind it.
-        h.vel = V3(dx * (3 + v * 0.55) + h.plan.nx * 2.2, 9.5 + v * 0.2, dz * (3 + v * 0.55) + h.plan.nz * 2.2)
+        h.vel = V3(dx * (3 + v * 0.55) + h.plan.nx * 2.2, BLOW.0 + v * BLOW.1, dz * (3 + v * 0.55) + h.plan.nz * 2.2)
         let ax = dz + rng.jitter(0.35), ay = rng.jitter(0.3), az = -dx + rng.jitter(0.35)
         h.axis = v3Normalize(V3(ax, ay, az))
         h.spin = 9 + v * 0.4

@@ -35,8 +35,43 @@ let SHIFT_CLOCK = 120.0
 let WARMUP_CLOCK = 45.0
 func shiftClockFor(_ n: Int) -> Double { n == 1 ? WARMUP_CLOCK : SHIFT_CLOCK }
 func timedQuotaFor(_ n: Int) -> Int { n == 1 ? 1 : 1 + n }
+/// game/shiftplan.js: what each of Arcade's timed shifts has on the road. Shifts 2 to 5 are each
+/// about one thing, 6 has all but the robo-taxis and everything is out from 7. `-shiftplan classic` is the
+/// order it replaced, where each arrived and stayed. `parcels` is the courier's pace, not a count.
+enum ShiftPlan {
+    enum Key { case cops, vips, robos, parcels }
+    static let classic = UserDefaults.standard.string(forKey: "shiftplan") == "classic"
+    /// `SHIFT_PLAN`: one row a shift, from shift 1; the last stands for every shift after it.
+    static let rows: [(cops: Int, vips: Int, robos: Int, parcels: Int)] = [
+        (0, 0, 0, 0), (2, 0, 0, 0), (0, 3, 0, 0), (0, 0, 2, 0), (0, 0, 0, 2),
+        (2, 2, 0, 1), (2, 2, 2, 1), (2, 2, 3, 1), (3, 3, 3, 1), (3, 3, 4, 1),
+    ]
+    static func planned(_ key: Key, _ n: Int) -> Int {
+        if n < 1 { return 0 }
+        if classic {
+            switch key {
+            case .cops: return min(3, n / 2)
+            case .vips: return n < 3 ? 0 : min(3, 1 + (n - 3) / 3)
+            case .robos: return n < 4 ? 0 : min(4, n - 3)
+            case .parcels: return 1
+            }
+        }
+        let row = rows[min(n, rows.count) - 1]
+        switch key {
+        case .cops: return row.cops
+        case .vips: return row.vips
+        case .robos: return row.robos
+        case .parcels: return row.parcels
+        }
+    }
+    static func firstShift(_ key: Key) -> Int { (1..<99).first { planned(key, $0) > 0 } ?? 99 }
+    /// `carsFor`: the ordinary cars a shift runs, the taxi among them. The road holds `total` vehicles, and
+    /// each cruiser and robo-taxi stands in for one car, down to `MIN_CARS`.
+    static let MIN_CARS = 6
+    static func cars(total: Int, cops: Int, robos: Int) -> Int { max(MIN_CARS, total - cops - robos) }
+}
 /// Patrol cruisers on the streets in timed shift `n`, in place of the Difficulty mode's count.
-func patrolsFor(_ n: Int) -> Int { min(3, n / 2) }
+func patrolsFor(_ n: Int) -> Int { ShiftPlan.planned(.cops, n) }
 let TIMED_KERB = 3
 let TIMED_GAP = 3.0
 

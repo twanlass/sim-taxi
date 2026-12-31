@@ -49,6 +49,8 @@ enum Grid {
     static var squareless = Set<Int>()
     /// The V's own: no turn from one arm into the other.
     static var forks = Set<Int>()
+    /// The two arms of a hand-bent street's tight pair, by corner.
+    static var tight: [Int: (Int, Int)] = [:]
     /// How much further an arm's junction reaches (`bendMouths`).
     static var mouths: [Int: Double] = [:]
 }
@@ -158,10 +160,14 @@ func riverBanks() -> (z0: Double, z1: Double)? {
 }
 /// No U-turn, no leaving the map, no closed roads, and at the V no doubling back round the point from
 /// one arm into the other. On the grid the two arms are one straight street, so that is the turn that isn't one.
+/// A hand-bent street's tight pair is a corner on the grid, so it names the two arms (`Grid.tight`).
 func legalExits(_ dIn: Int, _ i: Int, _ j: Int) -> [Int] {
     var out: [Int] = []
     for d in [dIn, rightOf(dIn), leftOf(dIn)] where nextIntersection(d, i, j) != nil && !isSegmentClosed(i, j, d) {
-        if d == dIn && Grid.forks.contains(Grid.key(i, j, 0)) && isBentSegment(i, j, d) { continue }
+        if let t = Grid.tight[Grid.key(i, j, 0)] {
+            let back = opposite(dIn)
+            if (d == t.0 || d == t.1) && (back == t.0 || back == t.1) { continue }
+        } else if d == dIn && Grid.forks.contains(Grid.key(i, j, 0)) && isBentSegment(i, j, d) { continue }
         out.append(d)
     }
     return out

@@ -56,7 +56,9 @@ violation or offered a right-on-red. Whether it may go is decided at the line by
    at every junction on the way out left 3–4 of the fleet in shot past `STAND_DOWN_TIMEOUT` on four
    seeds of five.
 2. **The box holds nobody from another street.** The same street runs both ways at once, as it did
-   on a shared green; a left across it still yields through `leftYieldBlocked`. This reads live
+   on a shared green; a left across it still yields through `leftYieldBlocked`. (Two routed
+   cars stood facing each other, both turning left, would yield for good, and two robo-taxis did: the
+   first in the fleet's order goes.) This reads live
    state, so two cars cleared on the same frame cannot both enter.
 3. **It is its turn**: no front car on another street stopped before it. First-come-first-served is
    courtesy, not safety, so a car stuck for `STOP_PATIENCE` (3s) past its dwell — a full exit lane,
@@ -683,6 +685,19 @@ vehicle in the city is one the frustum test would pass anyway. `game/carghosts.j
 for the same reason; the traffic meshes were the ones that never got it.
 `tools/probe.mjs` asserts both the flag and the symptom — one truck, warmed up, driven for a minute
 under a phone-shaped follow camera, checked against `WebGLRenderer.projectObject`'s own rule.
+
+### One scale for every car
+
+Every car is drawn at `CAR_SCALE` = 1.09 (geometry/wheels.js): the taxi, the traffic and its trucks,
+the police, the robo-taxis, the street racer and the paparazzi. The scale goes into the body matrix
+(`carScl`) and everything bolted to a car composes through it; the cars drawn by a mesh of their own
+wear it on their group. The simulation is unscaled, so gaps and hits are measured as they always were.
+
+The taxi used to wear 1.18 with the traffic and the police at 1, and next to a police car it read as
+a different size of vehicle. Tyler (2026-12-31) picked the midpoint for all of them, off side-by-sides
+on a real-width street: at 1 the taxi is lost in the traffic, at 1.18 the robo-taxis and trucks fill
+their lane. The fire engine, the garbage truck, the snowplow and the parked ramp truck are built to
+their own size and do not wear it.
 
 ### Box trucks
 
@@ -1752,7 +1767,7 @@ lines are tried in order:
 | the far kerb (`dodgeWide`) | 5.15 (7.81) | a car further in, or a cop stopped on the taxi's side |
 
 Both kerb lines stop `CAR_W / 2` short of the kerb, which is the simulated body; the drawn taxi is
-`TAXI_SCALE` wider and hangs 0.15 over the pavement for the few units either side of the box. Using
+`TAXI_SCALE` wider and hangs 0.08 over the pavement for the few units either side of the box. Using
 the drawn width cost the roadblock cop its line: slewed to 45° on the centreline, its circles sit
 0.67 either side of the middle, 1.33 from the oncoming lane's centre and 2.48 from either kerb line
 against a 2.31 envelope (2.32 with the drawn width, inside the margin). The robbery lets a cop land
@@ -1958,14 +1973,16 @@ play zoom on its own. Each adds a distinct ingredient rather than turning the la
    (`damageSmokeDark`) and getting faster, and the car sitting low on its damaged side and rattling
    with speed. The line is the worst single hit (`BUMP_MAX`, 60): above it no one hit can wreck the
    car, and from it one can, so smoke and an open bonnet always come before the hit that
-   ends it.
-4. **≤ 34%**: under all of that, a thin dark plume that never stops — a small puff every 0.04s,
-   standing or driving — so a car one hit from the end is never seen without it. The billows above
-   come and go; this is the one thing that is always there. From the same line the body **beats red**,
+   ends it. From the same line the body **beats red**,
    twice and then a rest, every 1.5s until it is mended (`criticalPulse`; `?critpulse=classic` for
    none). The garage runs it as well (`flash`), where the sim stands still, and it rests while a repair
    is being tried on. It is the car saying it needs a repair: a health bar over the roof was mocked up on
-   2026-12-26 and dropped, because the caret or the rider's clock is already up there.
+   2026-12-26 and dropped, because the caret or the rider's clock is already up there. It began at 34%
+   and moved up on 2026-12-30: a T-bone or a head-on crosses that whole band in one hit, so about four
+   wrecks in ten came with no red, or under three seconds of it.
+4. **≤ 34%**: under all of that, a thin dark plume that never stops — a small puff every 0.04s,
+   standing or driving — so a car one hit from the end is never seen without it. The billows above
+   come and go; this is the one thing that is always there.
 5. **≤ 24%** (12% with the ram bar on): the red **beats fast**, 2.5 times a second with no rest. 24 HP is what
    a rear-end at boost cruise costs, the cheapest square hit, so the next one is the wreck (`lastHit`); a
    clip, at 7 to 19, may not be.
@@ -2717,23 +2734,32 @@ It was a car carrier first, then a box truck with a ply ramp up its back. Tyler,
 existing flatbed truck. But make the bed tilted like a ramp (like a flat bed tow truck)". The bed is
 6.5 units long against the 3.5 of the one in traffic, which would need 40 degrees to clear the chassis.
 
-**Two a city, in the same place all run**, off the city seed, so they can be learned and planned for.
+**One a city, in the same place all run**, off the city seed, so it can be learned and planned for
+(two until Tyler, 2026-12-29: "Just one pls").
 `planRampTrucks` wants an ordinary two-way street (not a bridge) of 13 units or more, a built or
 park block beside it (landmarks have driveways and queues), the whole truck in the camera's sight,
-and a straight exit onto a street long enough to come down in. They stand at least 45 apart, and the
-ring road is used only when the inside of the city has no room. They always face up-screen (-X or
+and a straight exit onto a street long enough to come down in. It never stands at the drawbridge's own corners, where the barrier arms
+stand and the bridge is already the jump. The
+ring road is used only when the inside of the city has no room. It always faces up-screen (-X or
 -Z): the bed climbs at 27 degrees and the camera looks down at 33, so from the front there is only a
 sliver of it.
 
+**It stands half on the pavement** (Tyler, 2026-12-30: "halfway on the sidewalk"): centred on the kerb line,
+leaning by the kerb's height (`RIG_ROLL`), with the cones on the road side. The lamp it would stand on is
+taken out, street props and hydrants keep off it, and the taxi leans with the bed as it climbs.
+
 **Traffic goes round without changing lanes.** No lane is closed and no light changes. `setParkedRigs`
 tells the traffic model where they are and `skirtAt` moves the *drawn* car up to `SKIRT` = 1.5
-toward the centreline and back, which puts its far side about 0.1 over the line; the car's place in its queue never changes. The closest any
-passes is 0.15, and it would overlap by 1.35 without the move. Systems that stop things at the kerb
+toward the centreline and back, less for a truck half off the road (`RIG_SKIRT` 0.4); the car's place in its queue never changes. The closest any
+passes is 0.45. Systems that stop things at the kerb
 (bag piles, the fire, roadworks, street props, the race's start line) skip the lane (`isRigLane`).
 
 **The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of
 the truck (`open` on its capsule, or the corner sidestep walks the taxi round it), the stick
-centres it on the bed, and it climbs. At the top of the bed `launchRamp` flies `planRampAir` over
+centres it on the bed, and it climbs. A push down its street from a side street
+or the ring road is one for the ramp: the corner pilot turns onto the bed as if the truck were not there
+(`RAMP_ASK`), where it used to steer round it (Tyler, 2026-12-30). A push too late for the turn to fit still
+goes past. At the top of the bed `launchRamp` flies `planRampAir` over
 the cab: a projectile fitted to come down past the junction in the taxi's own lane, 9 to 13.5 up over 9.5 to 45 u/s, then the ordinary Big Air
 landing, combo and roll. At a walking pace, or steered out by the centreline, it is a parked truck.
 In `?steer=classic` the taxi goes round it like everybody else.
@@ -3040,14 +3066,12 @@ version of the repaint that fixes it — the repaint *is* the bug.
 So a robbery brings its own cars. Three things follow, and each is load-bearing:
 
 - **They live at the tail of `ambient`.** Removing a car out of the *middle* of an instance buffer
-  is the thing `setCarCount` refuses to do — every index after it shifts and the car vanishes off a
-  road it was visibly driving down. At the tail there is no index after it: the count comes down and
+  takes surgery ([below](#making-room-for-a-shift)). At the tail there is no index after it: the count comes down and
   nothing else moves. `swapAmbient` is what lets the caller choose *which* cop leaves, by moving it
   to the tail first; it is only ever used between two police cars, which are a contiguous block.
-- **`setCarCount` will not grow the fleet while they are out.** A density car appended behind the
-  police would break that contiguity and then be stranded above `mesh.count` the moment the event
-  ended — still in `cars`, still driving, still collidable, no longer drawn. The ramp catches up on
-  the next call.
+- **A density car never goes in behind them.** It would break that contiguity and then be stranded
+  above `mesh.count` the moment the event ended — still in `cars`, still driving, still collidable, no
+  longer drawn. It takes the head of the block and that cop moves to the end.
 - **`POLICE_FLEET` is buffer headroom, not density.** The vehicle meshes are sized for the
   difficulty ramp's ceiling *plus* the cop fleet, so a robbery at full density still has somewhere
   to put its cars. `game/robbery.js` imports the constant rather than keeping its own, because the
@@ -3875,3 +3899,26 @@ robbery's `raiseAlarm` clears only its own cars. A cruising patrol drives off wh
 patrol that is chasing (`busy`). And `setCarCount` no longer stops growing the city while police
 are out — the patrol is out for much of every run — but slots the new car in at the head of the
 police block, moving that cop to the end, so the block stays contiguous.
+
+### Making room for a shift
+
+Arcade's shifts set the *ordinary* traffic with `fitCarCount(n)` (police and guests left out of the count),
+where `n` is 12 less the cops and robo-taxis the shift brings, 6 at the least ([the shift
+plan](gameplay.md#the-shift-plan)). It moves one car a call: up as `setCarCount` does, down by `retireCar`,
+which takes the car furthest from the taxi and never one nearer than `SPAWN_CLEARANCE`, the distance cars
+arrive at. Only a car plainly driving down a lane goes (not staged, wrecked, routed, skinned or mid-pass),
+and never a truck, because the flatbed is one. The last ordinary car fills the hole in the instance buffer
+and the last cop fills that one's slot, so the police stay a block at the tail.
+
+The room a robo-taxi takes was measured headlessly: 10 cities, a taxi on Loco driving random trips for
+130 s, and how many cars were within 20 units of it at any moment.
+
+| Ordinary cars | Robo-taxis | Cars near the taxi | Traffic standing still |
+|---|---|---|---|
+| 22 | 0 | 1.27 | 14.6% |
+| 22 | 4 | 1.49 | 16.6% |
+| 18 | 4 | 1.28 | 17.2% |
+| 16 | 4 | 1.16 | 16.2% |
+
+A robo-taxi halts for riders and at the all-way stops, so while the road ran 22 vehicles each took 1.5 cars
+off. At 12 in all they swap one for one.

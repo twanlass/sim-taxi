@@ -1,5 +1,5 @@
 import { SANDBAR } from '../city/grid.js';
-import { boatSwing, shoreAt } from '../city/sandbar.js';
+import { boatSlope, boatSwing, shoreAt } from '../city/sandbar.js';
 import * as THREE from 'three';
 import { skipWhenEmpty } from '../util/emptypools.js';
 import { unlitMaterial } from '../util/geo.js';
@@ -58,6 +58,9 @@ const CHURN_EVERY = 2;
 // lateral rate — the tug and the barge then throw the *same shape* at different lengths, which is
 // what makes the barge read as heavy rather than as a tug with a slower wake.
 const KELVIN = 0.354;
+// How far an arm opens round the bend, where it cannot be held to a bank at one z: the channel's half-width less
+// where the arm starts.
+const BEND_SPREAD = 2.6;
 
 // Where an arm starts, off the boat's centreline, for the narrowest hull. Just inboard of its own
 // half-beam, so the foam comes off the hull rather than running beside it — and far enough out that the two
@@ -172,6 +175,7 @@ export function createWake(parent, rng, edges, fade) {
   const span = new Float32Array(MAX_FOAM);
   const x0 = new Float32Array(MAX_FOAM);
   const z0 = new Float32Array(MAX_FOAM);
+  const xRate = new Float32Array(MAX_FOAM);   // ...and across the map, for foam laid round the river's bend
   const zRate = new Float32Array(MAX_FOAM);   // lateral speed, signed by which side it came off
   const zLim = new Float32Array(MAX_FOAM);    // the bank it may not cross, in world z
   const drift = new Float32Array(MAX_FOAM);   // sternward push, u/s at spawn, decaying
@@ -229,6 +233,20 @@ export function createWake(parent, rng, edges, fade) {
     wide[slot] = rng.range(0.8, 1.35);
     spin[slot] = rng.range(0, Math.PI * 2);
     dim[slot] = fade(x);
+    // Round the bend the arms open across the way the boat is heading there rather than across the map, and
+    // stop short of the banks by how far they have spread: `zLim` is a line of constant z.
+    const slope = boatSlope(x);
+    xRate[slot] = 0;
+    if (slope !== 0) {
+      const c = 1 / Math.hypot(1, slope);
+      const off0 = z0[slot] - z;
+      x0[slot] = x - slope * c * off0;
+      z0[slot] = z + c * off0;
+      xRate[slot] = -slope * c * rate;
+      zRate[slot] = c * rate;
+      zLim[slot] = rate >= 0 ? Infinity : -Infinity;
+      drift[slot] *= c;
+    }
     return slot;
   }
 
@@ -306,12 +324,13 @@ export function createWake(parent, rng, edges, fade) {
 
       // Sideways at a constant rate until it meets the bank, then along it. The clamp is the whole
       // reason this is not just `z0 + rate * a`: see the note on `edges` above.
-      let z = z0[slot] + zRate[slot] * a;
+      const spread = xRate[slot] === 0 ? a : Math.min(a, BEND_SPREAD / Math.hypot(xRate[slot], zRate[slot]));
+      let z = z0[slot] + zRate[slot] * spread;
       z = zRate[slot] >= 0 ? Math.min(z, zLim[slot]) : Math.max(z, zLim[slot]);
       // The churn's own push astern, dying exponentially: `∫ v·e^(-kt)` in closed form.
       const x = drift[slot] === 0
-        ? x0[slot]
-        : x0[slot] + (drift[slot] * (1 - Math.exp(-DRIFT_K * a))) / DRIFT_K;
+        ? x0[slot] + xRate[slot] * spread
+        : x0[slot] + xRate[slot] * spread + (drift[slot] * (1 - Math.exp(-DRIFT_K * a))) / DRIFT_K;
 
       const size = from[slot] + (to[slot] - from[slot]) * t;
       // Read at the x the mote is at rather than the one it was laid at, and that is not a nicety:

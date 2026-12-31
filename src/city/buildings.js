@@ -1,3 +1,4 @@
+import { edgeLotParts, swapParts, tradedLot } from './blockswaps.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FINISH, bakeColor, bakeColors, hash01, propMaterial, setFinish, stampEntry } from '../util/geo.js';
@@ -55,9 +56,17 @@ const SILL = 0.55;        // sill height above the floor line
 // How far an opening stands off the wall it is punched into. Small enough not to read as a
 // pilaster from any angle, large enough to beat depth precision at DISTANCE = 400.
 const EPS = 0.03;
-// The ground-storey row on a building's blank sides: its floor line off the kerb, so the window
-// runs 0.75 to 2.15 up, under the string course at 2.34; and the least tier it is worth cutting into.
-const GROUND_ROW = 0.2;
+// A shopfront's glass, up from the kerb: 1.1 to 2.5, which puts the sill at the waist of the 3.3-unit
+// person walking past and the head a frame's width under the door's (2.95). It was 0.5 to 1.7, set
+// for the 2.4 storey, and the scale pass raised the storey, the door and the people round it and left
+// the glass at their shins ("windows on our generic buildings are drawn at ground level", Tyler,
+// 2026-12-30).
+const SHOP_SILL = SCALE2_CLASSIC ? 0.5 : 1.1;
+const SHOP_H = SCALE2_CLASSIC ? 1.2 : 1.4;
+// The ground-storey row on a building's blank sides: its floor line off the kerb, set so its sills
+// are on the shopfront's line round the corner (and, being WIN_H tall, its heads too), under the
+// string course at 3.34; and the least tier it is worth cutting into.
+const GROUND_ROW = SCALE2_CLASSIC ? 0.2 : SHOP_SILL - SILL;
 const GROUND_ROW_MIN = 2.5;
 // The window surrounds' colour against their wall (city/facade.js).
 const FRAME_TINT = 1.0;
@@ -746,8 +755,8 @@ function canRecess(w, d) {
  */
 function groundFloor(parts, cx, cz, w, d, streetSides, rng, body = null) {
   const base = KERB_H;
-  const glassH = Math.min(1.2, GROUND_H - 0.8);
-  const glassY = base + 0.5 + glassH / 2;
+  const glassH = SHOP_H;
+  const glassY = base + SHOP_SILL + glassH / 2;
 
   // One entrance, on one street side. A door per face would read as four doors on a building the
   // size of a bus, which at this scale is what most of them are. Decided before the shopfronts
@@ -1902,6 +1911,8 @@ export function createBuildings(rng, blocks) {
   // went red on a tower that had nothing to do with the car wash, halving a kerb mark three blocks
   // away. So its lots are split, chosen among and built exactly as before, into a scratch array
   // that is disposed of — `ghost` — and every other tower comes out as it would with no car wash.
+  // So are the lots of the block a hand-bent street bites into (city/sweep.js); it is built again below.
+  const bitten = blocks.bends?.find((b) => b.kind === 'sweep') ?? null;
   const lots = [];
   for (const block of blocks) {
     if (block.type !== 'built' && block.type !== 'roadside') continue;
@@ -1910,7 +1921,7 @@ export function createBuildings(rng, blocks) {
     // the draws hold, then each lot is moved back behind it (`fitLot` in city/yjunction.js).
     for (const cut of splitLot(x0, z0, x1, z1, 2, rng)) {
       const { lot, block: on } = blocks.bends?.find((b) => b.kind === 'y')?.fitLot(block, cut) ?? { lot: cut, block };
-      lots.push({ lot, block: on, ghost: block.type === 'roadside' });
+      lots.push({ lot, block: on, ghost: block.type === 'roadside' || Boolean(block.swap) || block === bitten?.lower[0] });
     }
   }
 
@@ -1973,7 +1984,10 @@ export function createBuildings(rng, blocks) {
     // Nor does a thrown-away building report its windows: Rain Mode's lit panes (`paneSink`) were
     // left hanging over the roadside lot at night where its towers would have stood.
     const sink = paneSink;
-    if (entry.ghost || moved) paneSink = null;
+    const traded = Boolean(entry.block.trade);
+    if (traded && (entry === yardAt || entry === bankAt)) throw new Error('block trade: the courtyard and the bank stay where they are');
+    const site = traded ? tradedLot(entry.lot, entry.block) : entry;
+    if (entry.ghost || moved || traded) paneSink = null;
     if (entry === yard) {
       const built = buildCourtyard(entry.lot, entry.block, rng, out);
       if (!entry.ghost) court = built;
@@ -1981,6 +1995,15 @@ export function createBuildings(rng, blocks) {
     else if (entry === bankLot) {
       const built = buildBank(buildableOf(entry.lot), entry.lot, (entry.block.lotBounds ?? entry.block.bounds), out);
       if (!entry.ghost) bank = built;
+    }
+    else if (traded && !moved) {
+      // On the block it trades with instead (`BLOCK_TRADES`, city/blockswaps.js): built here into the scratch
+      // array to spend the draws it always spent, and there off a copy of the same stream.
+      const twin = rng.fork();
+      buildTower(entry.lot, entry.block, rng, scratch, { decks: [], pitched: 0 });
+      paneSink = sink;
+      const tower = buildTower(site.lot, site.block, twin, parts, stats);
+      if (tower) towers.push(tower);
     }
     else {
       const tower = buildTower(entry.lot, entry.block, rng, moved ? scratch : out, stats);
@@ -1999,7 +2022,7 @@ export function createBuildings(rng, blocks) {
     }
     if (moved && entry === bankAt) bank = buildBank(buildableOf(entry.lot), entry.lot, (entry.block.lotBounds ?? entry.block.bounds), parts);
     if (parts.length === from) continue;      // a lot too narrow to build stamps nothing
-    const b = buildableOf(entry.lot);
+    const b = buildableOf(site.lot);
     const rand = hash01(b.cx, b.cz);
     for (let i = from; i < parts.length; i++) stampEntry(parts[i], b.cx, b.cz, rand);
     // The bank's dome is its own glossy mesh (below), so it is not in `parts` to be stamped with the
@@ -2068,6 +2091,25 @@ export function createBuildings(rng, blocks) {
     parts.push(...built);
     entrySites.push({ x, z, r, rand });
   }
+
+  // The blocks a building was put on by hand (city/blockswaps.js), whose own lots were ghosts above.
+  // ...and the industry across the west ring road, which is on no block at all.
+  for (const { parts: built, x, z, r } of [...blocks.filter((b) => b.swap).map(swapParts), ...edgeLotParts()]) {
+    const rand = hash01(x, z);
+    for (const part of built) stampEntry(part, x, z, rand);
+    parts.push(...built);
+    entrySites.push({ x, z, r, rand });
+  }
+
+  // The block inside a hand-bent street, on the lots the bend leaves it and off a stream of its own.
+  bitten?.lots.forEach(({ lot, block }, k) => {
+    const from = parts.length;
+    const b = buildableOf(lot);
+    buildTower(lot, block, makeRng(7001 + block.bi * 31 + block.bj * 17 + k), parts, { decks: [], pitched: 0 });
+    const rand = hash01(b.cx, b.cz);
+    for (let n = from; n < parts.length; n++) stampEntry(parts[n], b.cx, b.cz, rand);
+    if (parts.length > from) entrySites.push({ x: b.cx, z: b.cz, r: Math.max(b.w, b.d) / 2, rand });
+  });
 
   // The vet clinic: one ordinary shop, left exactly as it was built, that gets a dog's head on its
   // roof and an OPEN sign in its window (city/vetclinic.js). Chosen last and by hash, so it moves

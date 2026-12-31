@@ -1345,6 +1345,7 @@ final class Race: TapedGuest {
         if let group = kit.node("race-rival") {
             group.setPosition(rival.position.x, rival.position.y, rival.position.z)
             group.quaternion = q(rival.quaternion)
+            group.scale = SIMD3(repeating: Float(CAR_SCALE))
             if let shell = kit.node("race-rival-shell", under: group) { shell.visible = rival.shellVisible }
             if let lift = kit.node("race-rival-lift", under: group) {
                 lift.setEuler(0, 0, rival.liftHop)

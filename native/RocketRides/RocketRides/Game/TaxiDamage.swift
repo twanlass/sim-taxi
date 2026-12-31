@@ -17,7 +17,7 @@ private let SMOKE_AHEAD = 1.1
 private func smokeDrift(_ moving: Double) -> Double { 0.15 + 0.85 * moving }
 private let FLASH_TIME = 0.3
 private let TD_FLASH_PEAK = 0.55
-// The repair-me pulse: from CRITICAL down the body beats red, twice and then a rest, until mended.
+// The repair-me pulse: from the smoke line (60%, where one hit can first be the wreck) down the body beats red, twice and then a rest, until mended.
 private let PULSE_EVERY = 1.5
 private let PULSE_BEAT = 0.27
 private let PULSE_GAP = 0.33
@@ -279,7 +279,7 @@ final class TaxiDamage {
             damage.setFlash(flashT < FLASH_TIME && !mended ? TD_FLASH_PEAK * s * s : 0)
             // The hit's own flash has the paint; the pulse opens on its rest once that is done.
             if pulseT >= 0 { pulseT = lastHit() ? LAST_BEAT : PULSE_GAP + PULSE_BEAT }
-        } else if hits > 0 && !mended && fraction() <= CRITICAL {
+        } else if hits > 0 && !mended && fraction() <= SMOKE_FRACTION {
             pulseT = pulseT < 0 ? 0 : pulseT + dt
             damage.setFlash(criticalPulse(pulseT, lastHit()))
         } else if pulseT >= 0 {

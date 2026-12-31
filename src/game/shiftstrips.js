@@ -35,16 +35,21 @@ export const FRESH = Object.freeze({
   cops: Object.freeze({ name: 'Cops', src: new URL('../../assets/hud/new-cops.webp', import.meta.url).href, w: 150, x: 0, y: -24, tall: 104 }),
   vips: Object.freeze({ name: 'VIP riders', src: new URL('../../assets/hud/new-vips.webp', import.meta.url).href, w: 178, x: -6, y: -15, tall: 128 }),
   robos: Object.freeze({ name: 'Robo-taxis', src: new URL('../../assets/hud/new-robos.webp', import.meta.url).href, w: 164, x: -4, y: -14, tall: 120 }),
+  parcels: Object.freeze({ name: 'Deliveries', src: new URL('../../assets/hud/new-parcels.webp', import.meta.url).href, w: 164, x: -4, y: -20, tall: 116 }),
 });
 /**
- * The key of what shift `n` has that shift `n - 1` had none of, or null. `counts` is how many of each a
+ * The key of what shift `n` has that no shift before it had, or null: a solo shift sends the others
+ * away and they come back later (shiftplan.js), which is not news. `counts` is how many of each a
  * shift has out, by key (main.js hands it the game's own rules: waves.js `patrolsFor`, specialriders.js
  * `perShift`, robotaxi.js `shiftRobos`), so moving when one starts moves its announcement. Pure.
  */
 export function freshFor(n, counts) {
   for (const key of Object.keys(FRESH)) {
     const count = counts[key];
-    if (count && count(n) > 0 && !(count(n - 1) > 0)) return key;
+    if (!count || !(count(n) > 0)) continue;
+    let seen = false;
+    for (let k = 1; k < n && !seen; k++) seen = count(k) > 0;
+    if (!seen) return key;
   }
   return null;
 }

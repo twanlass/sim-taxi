@@ -213,7 +213,8 @@ They still cast and receive the sun's shadow.
 
 **Shopfronts are framed too, and the ground storey's blank sides get windows.** A shopfront is
 split into bays by mullions roughly every 1.4 units and framed like a window; on the door's side the glass parts round the door rather than running behind it
-(`partRound`). The sides off the street, which used to be bare wall, get a row of punched windows
+(`partRound`). The glass runs 1.1 to 2.5 off the kerb (`SHOP_SILL`, `SHOP_H`): a sill at a walker's
+waist and a head just under the door's, with the blank sides' windows on the same two lines. The sides off the street, which used to be bare wall, get a row of punched windows
 on the ground storey (`GROUND_ROW`, tiers of 2.5 or more). Most of the city is a single storey
 under its roof, too short for `floorLines` to fit an upper row, so before this 135 of 166
 buildings (four seeds) were a shopfront on one face and three blank walls; now 51 are, and those
@@ -360,7 +361,8 @@ straight down at any pitch, on every face of a hip.
   intensities, CRT, AO strength, car finish and rim, shaders and material colours, street texture,
   difficulty, route blend, wreck fire, Loco, clouds, the city entrance), the 🎛 Drive panel (touch
   steering into `FREE_TUNING`, what was changed on the pad into `PAD_STEER`, the ¾ camera, the dead
-  zones) and the audio mix (`assets/audio/mix.json`). game/tunesave.js keeps one entry per system —
+  zones), the audio mix (`assets/audio/mix.json`) and the map's bends
+  ([city.md](city.md#shaping-the-bends-in-edit-mode)). game/tunesave.js keeps one entry per system —
   a baseline, the live value, and a route from each key to its literal — and tools/tune-save.mjs
   edits the files: it parses each one and replaces only the value's own span, so the comment beside
   a number stays put. A value that names a constant read nowhere else rewrites the constant; one
@@ -2450,7 +2452,8 @@ no overdraw, and road, curb, lawn and bridge deck wear one coat. The only new dr
 In December and January, by the device's date (`HOLIDAY_MONTHS`/`getHoliday` in util/shot.js,
 `setHoliday`), in every mode and whatever the weather, so a dry Friday is dressed too and Sunday's
 snow lands on a city already dressed; outside those months the Snow Day is snow alone.
-`?holiday=on|off` decides for a load, `?snow` dresses it too, and shot mode stays undressed unless
+The **Xmas mode** row in Settings overrides the date (`xmas`, game/settings.js; [gameplay.md](gameplay.md#the-title-screen)).
+`?holiday=on|off` decides for a load over both, `?snow` dresses it too, and shot mode stays undressed unless
 pinned. The statue's plaza holds a 10-unit fir instead of the figure
 (`treeParts(..., { fir: true })`: four stacked cones with soft normals and a leaf-card lobe each,
 so it is drawn the way every tree is; built off a stream of its own so the rest of the park is the
@@ -2460,7 +2463,7 @@ every 2.2 units. Half of the strung roofs wind the string through fir garland (s
 icosahedron tufts in two greens, just under the bulbs), and 40% hang a wreath with a red bow in the
 middle of each face 0.75 under the parapet (faces 3 or longer); both are lit props kept out of the
 snow cover, one instanced draw each. More than half of those also run a string down each corner, stopping on whatever
-roof or pavement is under it, and some ring the shopfront line at 2.9; about half the trees carry
+roof or pavement is under it, and some ring the string course over the shops at 3.8 (`STOREY_Y`, clear of the shop windows' frames); about half the trees carry
 bulbs over the outer face of their crowns. Another string spirals the fir six times, with a gold star turning on top. Two
 instanced meshes deal the bulbs alternately, so the city's lights are two draws and the twinkle is
 one colour per mesh per frame; all of it is in the bloom. A tree's bulbs go with the tree when the
@@ -3158,8 +3161,12 @@ there under the fog, and what `?city=big` shows, since the fog is island-only.
   object by reference, so a plain `{ x, y, z, w }` is one object shared by every material — moving it
   once a frame moves them all. A material that never got it reads vec4(0), which the shader takes as
   "not wired" rather than painting black fog.
-- **The shape.** A signed distance to a rounded rectangle round the ring road's outer kerbs
-  (`FOG_HALF_X/Z`, `FOG_RADIUS`), ramped from 1 unit inside the kerb to opaque 7 outside it, with
+- **The line.** The bank is measured from a line round the city: a rounded rectangle on the ring road's outer
+  kerbs (`ringFogDist`: `FOG_HALF_X/Z`, `FOG_RADIUS`), or on seed 296 a loop drawn by hand
+  ([city.md](city.md#the-fog-line)), which stands 6 out (`FOG_LINE_AT`), where the bank looks to begin. The
+  shaders read the distance from a 128 × 128 half-float map of it (`fogMap`, `game/fogline.js`), within 0.2 of a unit
+  and worked out in 11 ms. It replaced a rectangle and three clearings, each a formula in GLSL and again in TSL.
+- **The shape.** That distance, ramped from 1 unit inside the kerb to opaque 7 outside it, with
   value noise pushing the edge **outward only**, up to 8 units. Outward only is a gameplay rule: the
   first cut billowed both ways, and on the near (south and east) side a hollow rolled the bank right
   across the ring road. `tools/check.mjs` holds `FOG_START` short of the outer lane. The same rule
@@ -3320,9 +3327,9 @@ Emitted whenever the taxi is boosting *and moving* — not only in corners like 
 point is to make speed itself read.
 
 **Two plumes, one per rear tyre.** Each spawns at the contact patch that wheel actually stands on:
-`TAXI_REAR_AXLE_BACK` (1.20) behind the origin and `TAXI_REAR_TRACK` (0.83) out to its own side,
+`TAXI_REAR_AXLE_BACK` (1.11) behind the origin and `TAXI_REAR_TRACK` (0.76) out to its own side,
 both exported from `geometry/taxi.js` and read off the same `wheelAnchors` the wheels are *built*
-at, through the group's 1.18 scale — so resizing a wheel or rescaling the car takes the dust with
+at, through the group's 1.09 scale — so resizing a wheel or rescaling the car takes the dust with
 it. Off the tyres, the pair separates on a straight and
 swings apart through a corner, because the outside wheel travels further than the inside one. They
 still merge behind the car — a puff swells to `END_SIZE` 2.3 against a 1.65 track — so the wide shot
@@ -3746,7 +3753,7 @@ slow-mo, a full-speed frame and a shot-mode frame stepped by hand at 1/60 are al
   for the numbers.
 - **The crumple**, a non-uniform scale in the *body* frame — 0.86 along its own long axis, 1.07
   across and 0.9 tall, plus a lean and a nose-down settle. This is the whole of what says wrecked
-  rather than parked: a drawn car is 4.01 units long, 55 pixels at the wreck's zoom of 26, so 0.86
+  rather than parked: a drawn car is 3.71 units long, 51 pixels at the wreck's zoom of 26, so 0.86
   takes nearly eight pixels out of its silhouette. The wheels are inside the same group and squash
   with it; that is a pixel and a half on an 11-pixel black disc, which is cheaper than carrying a
   list of which children are bodywork through two very different hierarchies.
@@ -4088,6 +4095,10 @@ Four draw calls while one is up — airframe, blade, prop disc, streamers — an
 of the time. `?shot=13` stages one; see [testing.md](testing.md#screenshots).
 
 ### Clouds — `game/clouds.js`, `geometry/cloud.js`
+
+**Off by default since 2026-12-30** (Tyler: "I think we can remove the geo 3d clouds from the map"): the sky past the
+island is the fog of war's. `?clouds=classic` flies them, the ⚙️ panel's Clouds section comes with them, and the native
+app still has them. The rest of this section is what they are with it on.
 
 Low-poly cumulus drifting past the city on one wind. Scenery on the same terms as the flyover and
 the flocks — nothing routes around them, nothing collides with them, nothing can be tapped — with
@@ -4617,7 +4628,7 @@ second object butted against the car; a hard end at the destination reads as a w
 road. But a fade alone still starts *under* the car, and paint emerging from under the bumper reads
 as something the taxi is dragging rather than something it is about to drive over — so nothing is
 drawn for the first `HEAD_GAP` = 4 units, then it fades up over 6. The taxi's nose is
-`(CAR_LEN / 2) * TAXI_SCALE` ≈ 2.0 units ahead of the point the path measures from, so that leaves
+`(CAR_LEN / 2) * TAXI_SCALE` ≈ 1.85 units ahead of the point the path measures from, so that leaves
 a clear couple of units of bare road in front of the car. Tail fade is 10 — half a block.
 
 On a hop shorter than the gap and the two fades together (one block is 20 units, they total 20)
@@ -4828,8 +4839,8 @@ Four things here that the taxi's own outline never had to answer:
   leaves it stamping the stencil every frame regardless. The pool drops its instance counts to zero
   instead, which is also what makes it free for the majority of a run.
 
-Rim thickness is 0.35, not the taxi's 0.3: that 0.3 is applied *before* `TAXI_SCALE = 1.18` on the
-taxi group, so 0.35 unscaled is what matches the taxi's ≈2.7px trace. A truck takes the same 0.35
+Rim thickness is 0.35 against the taxi's 0.3, both before `CAR_SCALE`: the traces are 2.9px and 2.5px
+at play zoom, from when the taxi alone was scaled and the two matched. A truck takes the same 0.35
 rather than a rim scaled to the vehicle — the line is a signal to the player, and a signal reads at
 one weight.
 

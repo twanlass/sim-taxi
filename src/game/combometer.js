@@ -73,6 +73,10 @@ export const COMBO_STEPS = {
   square: { label: 'Check, Please!', step: 0.5 },
   // Through a wooden fence (game/fencesmash.js), the first time for each one in a run.
   fence: { label: 'Knock Knock', step: 0.5 },
+  // Through a drawbridge gate arm (main.js, `onSnap`), whether or not the leaves are up enough to jump
+  // (Tyler, 2026-12-29). Once a lift, on the first arm to go: "Just one gate crasher combo if you smash one
+  // or both". The jump's +3 lands on top of it.
+  gate: { label: 'Gate Crasher', step: 0.5 },
   // A fire hydrant taken off at the bolts (game/hydrants.js), each one once a shift.
   hydrant: { label: 'Water Works', step: 0.5 },
   // Picking up a rider you bumped out of a robo-taxi (main.js, `fare.spilled`; Tyler, 2026-12-28).

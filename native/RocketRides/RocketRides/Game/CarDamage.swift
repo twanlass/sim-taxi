@@ -115,7 +115,7 @@ final class CarDamage {
         }
         let posed = CM.quatFromEuler(0, car.yaw, 0, "YXZ")
         let wear = Wear()
-        wear.matrix = compose(CV3(car.x, roadY, car.z), posed, CV3(1, 1, 1))
+        wear.matrix = compose(CV3(car.x, roadY, car.z), posed, CV3(repeating: CAR_SCALE))
         let rig = RigState(car: car, wear: wear, slot: slot, phase: rng() * 10)
         car.wear = wear
         rigs[slot] = rig

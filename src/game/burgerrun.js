@@ -108,6 +108,8 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
     clock: 0,
     tries: 0,
     paid: false,
+    /** An event's visit (`express`): nothing is bought, so `onServed` stays out of it. */
+    treat: false,
     /** What the taxi was doing before the tap, to be handed back on the way out. */
     handBack: null,
     /** The lot's ticket for this visit — see `inviteTaxi` in game/drivethru.js. */
@@ -137,6 +139,7 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
     state.clock = 0;
     state.tries = 0;
     state.paid = false;
+    state.treat = false;
     state.handBack = null;
     state.ticket = null;
   }
@@ -204,6 +207,23 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
     }
   }
 
+  /**
+   * The lunch rush (game/lunchrush.js): the taxi is in the lot now, at `visit`'s pace, for the event's orders
+   * rather than one of its own. From wherever it was, unless it had already turned in. Its route goes:
+   * the lot lets it out on another road.
+   */
+  function express(visit) {
+    if (state.stage === 'inlot') lot.express(visit);
+    else {
+      reset();
+      taxi.route = [];
+      taxi.pendingTarget = null;
+      state.ticket = lot.admit(taxi, visit);
+      state.stage = 'inlot';
+    }
+    state.treat = true;
+  }
+
   /** Another pass at it, or give up. A missed ticket is dead, so this always takes a fresh one. */
   function retry() {
     state.tries += 1;
@@ -223,7 +243,7 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
     // stays true for the rest of the ticket.
     if (ticket.served && !state.paid) {
       state.paid = true;
-      onServed();
+      if (!state.treat) onServed();
     }
 
     if (ticket.stage === 'inlot') {
@@ -250,6 +270,9 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
     send,
     update,
     arm,
+    express,
+    /** At the window on an event's visit, or past it. */
+    atWindow: () => state.treat && Boolean(state.ticket?.served),
     /**
      * The route band, dragged (game/pathdrag.js). Same waypoint the drag would name on any other
      * trip, and the same cap — this exists only to carry the lane the plain re-plan would drop.

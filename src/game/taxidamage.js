@@ -24,7 +24,8 @@ const TAXI_HALF_W = (CAR_W / 2) * TAXI_SCALE;
 // off"). No one hit takes more than 60, so every wreck starts from tier 3 and has its bonnet up.
 //   3  ≤ 60%        the bonnet up, smoke off it going from steam to black, and the car
 //                   sitting low on its damaged side and rattling
-//   4  ≤ 34%        under all of that, a thin dark plume that never stops, and the body beating red
+//                   From here the body beats red, slowly: one big hit can now be the wreck
+//   4  ≤ 34%        under all of that, a thin dark plume that never stops
 //   5  ≤ 24%        the red beating fast and without a rest: the next square hit is the wreck
 //
 // **This is the whole of the health display.** There was a bar in the HUD, and it came out: the
@@ -54,7 +55,7 @@ export { LOW as SMOKE_FRACTION, MID as BOOT_FRACTION };
 export const CRITICAL = HITS_CLASSIC ? 0.2 : 0.34;
 const PLUME_EVERY = 0.04;         // s
 const PLUME_SIZE = 0.8;
-// Where the smoke comes from: just above the bonnet, which is the top of the body — TAXI_DECK_Y, 1.77
+// Where the smoke comes from: just above the bonnet, which is the top of the body — TAXI_DECK_Y, 1.64
 // with TAXI_SCALE in — and a little behind the nose. The first cut spawned it at road + 1.1, *inside*
 // the body; a puff rises well under a unit a second at this size and lives about one, so every one of
 // them faded out before it had climbed clear of the car and not a wisp was ever on screen.
@@ -79,12 +80,20 @@ const smokeDrift = (moving) => 0.15 + 0.85 * moving;
 // And the rattle starts at amber instead of red, so a car with its boot up also *drives* broken.
 const FLASH_TIME = 0.3;           // s, both pulses
 const FLASH_PEAK = 0.55;          // emissive at the top of a pulse
-// **The repair-me pulse** (the default; `?critpulse=classic` for none). From CRITICAL down the body
+// **The repair-me pulse** (the default; `?critpulse=classic` for none). From PULSE_FROM down the body
 // beats red, twice and then a rest, until it is mended. Tyler, 2026-12-26, over a health bar that was
 // mocked up and dropped: the caret or the rider's clock already sits over the car, and a third gauge
 // there was one too many, so the car itself says it. A heartbeat rather than a steady blink so it
 // is told apart from the hit flash (one quick double, on contact) and from the police bars (never
 // off). Each beat is nearly twice the hit flash's, slow enough to read as a glow and not as a hit.
+// It starts at the smoke line, 60%, where one hit can first be the wreck. It started at CRITICAL (34%)
+// until Tyler, 2026-12-30, on the iPhone: "several wrecks now where I've not seen the flashing red
+// warning before hand". Measured with tools/autoplay.mjs's Loco player (holds the button, dodges
+// nothing) over 28 wrecks: 2 came from above 34 HP with no red at all, and 10 more had under 3 s of
+// it, because a T-bone or a head-on (37 to 49) crosses the whole red band in one go. From 60% no
+// wreck is unannounced, and the median is a minute of red before it. LAST_HIT's fast beat is what
+// says the end is close.
+const PULSE_FROM = LOW;
 const PULSE_EVERY = 1.5;          // s from one pair of beats to the next
 const PULSE_BEAT = 0.27;          // s, one beat
 const PULSE_GAP = 0.33;           // s between the starts of the pair
@@ -383,7 +392,7 @@ export function createTaxiDamage({
       damage.setFlash?.(flashT < FLASH_TIME && !mended ? FLASH_PEAK * s * s : 0);
       // The hit's own flash has the paint; the pulse opens on its rest once that is done.
       if (pulseT >= 0) pulseT = lastHit() ? LAST_BEAT : PULSE_GAP + PULSE_BEAT;
-    } else if (pulse && hits && !mended && fraction() <= CRITICAL) {
+    } else if (pulse && hits && !mended && fraction() <= PULSE_FROM) {
       pulseT = pulseT < 0 ? 0 : pulseT + dt;
       damage.setFlash?.(criticalPulse(pulseT, lastHit()));
     } else if (pulseT >= 0) {

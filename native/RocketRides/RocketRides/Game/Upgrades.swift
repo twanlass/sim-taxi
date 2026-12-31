@@ -18,13 +18,15 @@ struct Part {
     var spot: String? = nil, tap = false, short: String? = nil, news: String? = nil, needs: String? = nil
     /// Good for one shift: at the next visit to the garage it falls off, worn out (PartFall.swift).
     var shift = false
+    /// Tickets in the draw of its kind: `odds` in game/upgrades.js.
+    var odds = 1
     var built = true
 }
 let PARTS: [Part] = [
     Part(id: "bar", name: "Ram bar", kind: "useful", cost: 40, does: ["Cruisin’ for a bruisin’"], shift: true),
     Part(id: "engine", name: "Hot rod motor", kind: "useful", cost: 90, does: ["Yup, faster"]),
     Part(id: "jet", name: "Rocket engine", kind: "useful", cost: 150, does: ["Faster-er"], spot: "trunk", short: "rocket", needs: "engine"),
-    Part(id: "tyres", name: "Chromies", kind: "useful", cost: 60, does: ["Bigger badder drifts"], spot: "wheels", short: "chrome"),
+    Part(id: "tyres", name: "Chromies", kind: "useful", cost: 60, does: ["Bigger badder drifts"], spot: "wheels", short: "chrome", odds: 3),
     Part(id: "monster", name: "Chonkers", kind: "useful", cost: 60, does: ["Flattens cars"], spot: "wheels", short: "monsters", shift: true),
     Part(id: "glove", name: "Sucker punch", kind: "useful", cost: 60, does: ["Clears your path"], shift: true),
     Part(id: "magnet", name: "Rider magnet", kind: "useful", cost: 100, does: ["Riders fly to you"], spot: "trunk", short: "magnet"),
@@ -98,11 +100,14 @@ private func oneHat(_ rng: Rng, _ pool: [Part]) -> [Part] {
     let keep = hats[rng.int(0, hats.count - 1)].id
     return pool.filter { $0.id == keep || !isHat($0.id) }
 }
+/// `pool` with each part in it once for every ticket it has (`odds`).
+private func tickets(_ pool: [Part]) -> [Part] { pool.flatMap { Array(repeating: $0, count: $0.odds) } }
 /// `count` of the parts for sale to a taxi that has `parts`, none of them in `not`.
 func drawParts(_ rng: Rng, _ parts: PartLevels, _ count: [(kind: String, count: Int)], _ not: [String] = []) -> [String] {
     var pool = oneHat(rng, undealt(parts, not))
     func take(_ from: [Part]) -> String {
-        let id = from[rng.int(0, from.count - 1)].id
+        let drum = tickets(from)
+        let id = drum[rng.int(0, drum.count - 1)].id
         pool.removeAll { $0.id == id }
         return id
     }
@@ -121,13 +126,12 @@ func canReroll(_ parts: PartLevels, _ ids: [String]) -> Bool {
     !undealt(parts, ids).isEmpty
 }
 
-/// A repair, by how much of the car is missing: $10 for a scratch, $40 for one on its last legs.
-let REPAIR_MIN = 10.0
-let REPAIR_MAX = 40.0
+/// What a repair costs, the same however much of the car is missing: `REPAIR_COST` in game/upgrades.js.
+let REPAIR_COST = 25.0
 func repairPrice(_ health: Double) -> Double {
     if health >= 1 { return 0 }
     if dollarStore() { return 1 }
-    return jsRound((REPAIR_MIN + (REPAIR_MAX - REPAIR_MIN) * (1 - max(0, health))) / 5) * 5
+    return REPAIR_COST
 }
 
 private let TOP = 1.18

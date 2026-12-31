@@ -69,6 +69,9 @@ final class HUDModel: ObservableObject {
         var clock: Int? = nil
         /// An off-duty event's label, in place of the break's countdown while it runs.
         var event: String? = nil
+        /// An off-duty event on a clock of its own: its name, and its whole seconds left (UI/ShiftPaperView.swift).
+        var timer: String? = nil
+        var timerSecs = 0
         /// The shift meter (UI/ShiftMeterView.swift) draws it, and not the notched bar.
         var meter = ShiftMeter.on
     }
@@ -76,6 +79,8 @@ final class HUDModel: ObservableObject {
     @Published var strikesShown = false
     /// Nil unless `wavesOn() && runBegun` (`body.waves-on`).
     @Published var shiftBar: ShiftBarState? = nil
+    /// The letter hunt's word, bottom center (UI/LetterWordView.swift).
+    @Published var letterRow: LetterWordRow? = nil
     /// The robbery getaway's heat (heatmeter.js), in the shift bar's place from the alarm until the
     /// police are lost. Nil otherwise.
     struct HeatState: Equatable {
@@ -131,7 +136,12 @@ final class HUDModel: ObservableObject {
 
     /// taximarker.js: `project(taxi.x, 2.2, taxi.z)`, and `show` = no rider aboard (L10301). Hidden
     /// by the UI at the title, the run end and in the replay.
-    @Published var taxiMarker: CGPoint? = nil
+    /// It moves every frame the taxi does, so it is in `pinsLive`, which only the marker observes:
+    /// published here it re-ran the body of every view on this model, every frame.
+    var taxiMarker: CGPoint? {
+        get { pinsLive.taxiMarker }
+        set { pinsLive.taxiMarker = newValue }
+    }
     @Published var taxiMarkerOn = false
     /// main.js `taxiScreenPos()` (`project(taxi.x, 1.4, taxi.z)`): where labels rise from. Not
     /// published: it moves every frame and is only read when a label pops, and publishing it re-ran
@@ -158,16 +168,38 @@ final class HUDModel: ObservableObject {
         var edgePie = false
         var edge: FarePointers.EdgeArrow? = nil
     }
-    @Published var farePointers: [FarePointer] = []
+    /// In a live object of its own, for `taxiMarker`'s reason: each one's `screen` moves with the camera.
+    var farePointers: [FarePointer] {
+        get { pointersLive.pointers }
+        set { pointersLive.pointers = newValue }
+    }
+    let pinsLive = PinsLive()
+    let pointersLive = PointersLive()
     /// `.fare-pointer.is-held`: the pointer a finger is pressing (by `id`), dipped until it lifts or
     /// slides past TAP_SLOP. Published on the press and the release only.
     @Published var heldPointer: Int? = nil
 
-    /// ridechip.js: who is aboard, as the glyph they wore on the kerb and its color. Nil with the seat empty.
-    struct Ride: Equatable { var glyph: String; var color: UInt32 }
+    /// ridechip.js: who is aboard: the color their drop-off wears, how many, and the glyph they wore on the kerb. Nil with
+    /// the seat empty.
+    struct Ride: Equatable { var glyph: String; var color: UInt32; var count = 1
+        /// The portrait's: when they got in, and out.
+        var boarded = 0.0, leftAt: Double? = nil }
     @Published var ride: Ride? = nil
+    /// Who is aboard this frame. The portrait's stay on for their outro, and a load beside them moves over after it.
+    func seat(_ aboard: Ride?) {
+        var next = aboard
+        if RidePortrait.on {
+            if next != nil { next!.boarded = portrait.since } else if !portrait.gone { next = ride; next?.leftAt = portrait.leftAt }
+        }
+        put(\.ride, next)
+    }
     /// `#cargo-dock` as it stands: the load is beside the rider, or in their place with nobody aboard.
-    func cargoDock(_ layout: HUDLayout) -> CGRect { layout.carrying(ride == nil ? 0 : 1) }
+    func cargoDock(_ layout: HUDLayout) -> CGRect {
+        guard let ride else { return layout.carrying(0) }
+        return RidePortrait.on ? layout.carrying(0).offsetBy(dx: layout.riders(ride.count).width + 8, dy: 0) : layout.carrying(1)
+    }
+    /// The portrait's own ear on the ride (UI/RidePortrait.swift).
+    let portrait = RidePortraitLive()
     /// cargochip.js: a load aboard. The chip itself is a small 3D render on the web; here the slot
     /// shows a baked still of the load (`cargo-chip`, `cargo-chip-food`, `cargo-chip-donut`).
     /// `kind` is `cargo.setKind`'s argument.
@@ -473,6 +505,8 @@ final class HUDModel: ObservableObject {
     @Published var wipe: WipeCut? = nil
     /// The deck of cards while the taxi is in the garage: it has the screen to itself.
     @Published var garage: GarageDeck? = nil
+    /// The page about a part just bought that is up over it, by the part (UI/ShopPageView.swift).
+    @Published var shopPage: String? = nil
     /// wipe.js `covering()`.
     @Published var wipeCovering = false
 
@@ -631,6 +665,16 @@ final class NewMoveKeysLive: ObservableObject {
 final class SpotLive: ObservableObject {
     @Published var tutorial: HUDModel.Spotlight? = nil
     @Published var robber: HUDModel.Spotlight? = nil
+}
+
+/// The triangle over the taxi, observed by TaxiMarkerView alone.
+final class PinsLive: ObservableObject {
+    @Published var taxiMarker: CGPoint? = nil
+}
+
+/// The arrows on the frame's edge, observed by FarePointersView alone.
+final class PointersLive: ObservableObject {
+    @Published var pointers: [HUDModel.FarePointer] = []
 }
 
 /// Each bubble's tag, pinned to its talker, observed by the tags alone.

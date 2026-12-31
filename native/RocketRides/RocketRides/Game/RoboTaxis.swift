@@ -27,17 +27,17 @@ enum RoboK {
     /// DOWN_SECONDS: how long a ram stands one down.
     static let DOWN_SECONDS = 10.0
     /// FLEET_SCALE and FLEET_LEN (geometry/robofleet.js).
-    static let SCALE = 1.1
+    static let SCALE = CAR_SCALE
     static let LEN = 5.6
     /// PALETTE.roboDown (palette.js); `roboGlow` is UrgencyPalette's.
     static let DOWN_HEX = "#FF8A1F"
     static let ARC_HEX = "#BFE9FF"
 }
 
-/// SHIFT_ROBOS: they roll out at shift `from`, and every shift after brings one more and makes them
+/// SHIFT_ROBOS: they roll out at shift `from`, as many as `ShiftPlan` says, and every shift after makes them
 /// all quicker and shorter at the all-way stops.
 enum SHIFT_ROBOS {
-    static let from = 4, max = 4
+    static let from = ShiftPlan.firstShift(.robos), max = 4
     static let paceStep = 0.12, paceMax = 1.8, dwellStep = 0.15, dwellMin = 0.4
 }
 struct ShiftFleet { var count: Int; var pace: Double; var dwell: Double }
@@ -45,7 +45,7 @@ struct ShiftFleet { var count: Int; var pace: Double; var dwell: Double }
 func shiftRobos(_ n: Int) -> ShiftFleet {
     let past = n - SHIFT_ROBOS.from
     if past < 0 { return ShiftFleet(count: 0, pace: RoboK.RACE_PACE, dwell: RoboK.RACE_DWELL) }
-    return ShiftFleet(count: min(SHIFT_ROBOS.max, 1 + past),
+    return ShiftFleet(count: ShiftPlan.planned(.robos, n),
                       pace: min(SHIFT_ROBOS.paceMax, RoboK.RACE_PACE + SHIFT_ROBOS.paceStep * Double(past)),
                       dwell: RoboK.RACE_DWELL * max(SHIFT_ROBOS.dwellMin, 1 - SHIFT_ROBOS.dwellStep * Double(past)))
 }
@@ -98,6 +98,8 @@ private let SPARK_EVERY = 0.45
 private let LURCH_ROLL = 0.16
 private let LURCH_TWITCH = 0.06
 private let LURCH_STIFF = 260.0
+/// Seconds between one car's float and the next one's, so the heads over them do not nod together.
+private let HEADS_APART = 0.7
 private let LURCH_DAMP = 9.0
 private let DROP_HOLD = 1.6
 private let ENTER_GAP = 8.0
@@ -200,6 +202,15 @@ final class RoboTaxi: TapedGuest {
     fileprivate var noiseTick = -1, noiseFrame = 0
     fileprivate(set) var pieVisible = false
     fileprivate(set) var piePosition = SIMD3<Double>(0, 0, 0)
+    /// The mark is this many heads (`group1`...`group3`, Game/RiderGlyph.swift), or 0 for the pie; and the
+    /// time they float and turn by.
+    fileprivate(set) var markHeads = 0
+    fileprivate var markTime = 0.0
+    /// The heads: a copy of a rider's question mark and its outline, wearing the glyph's vertices, as the
+    /// fare markers' own are (Game/FaresPose.swift).
+    fileprivate var headsFill: KitNode?, headsRim: KitNode?
+    /// The glyph up now, for `Game.geometries()`.
+    var glyph: String? { pieVisible && markHeads > 0 && headsFill != nil ? "group\(markHeads)" : nil }
     fileprivate(set) var lastWreck: RoboWreck? = nil
 
     fileprivate let group: KitNode?, shell: KitNode?, body: KitNode?, pie: KitNode?
@@ -332,12 +343,26 @@ final class RoboTaxi: TapedGuest {
         }
         for part in faders { part.dissolve = true; part.opacity = Float(fade) }
         if let pie {
-            pie.visible = pieVisible
+            pie.visible = pieVisible && glyph == nil
             pie.streetSet(position: piePosition)
             pie.fill = 0                       // `setFill(1)`: always full
         }
-        // The wreck's clone is the live group posed as it; the group's own scale rides on the pose.
-        if painter?.pose(lastWreck) == true, let g = group { g.scale *= Float(RoboK.SCALE) }
+        headsFill?.visible = glyph != nil
+        if let kind = glyph, let fill = headsFill {
+            fill.geometryKey = RiderGlyph.key(kind, rim: false)
+            headsRim?.geometryKey = RiderGlyph.key(kind, rim: true)
+            let turn = RiderGlyph.turn(markTime)
+            fill.streetSet(position: piePosition + SIMD3(0, RiderGlyph.float(markTime), 0) + turn.slide)
+            let q = turn.quaternion
+            fill.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
+            // One hue at two strengths, in place of the question mark's own emissive.
+            let hue = hexLinear(UrgencyPalette.roboGlow)
+            fill.materialColor = hue
+            fill.glow = 0
+            fill.lift = hue * Float(Diamond.EMISSIVE)
+        }
+        // The wreck's clone is the live group posed as it, scale and all.
+        painter?.pose(lastWreck)
     }
 
     var tapeRoot: AnyObject { group ?? self }
@@ -417,8 +442,19 @@ final class RoboTaxis {
             for look in FleetLook.allCases where !worn.contains(look) { kit.node("robofleet-\(look.rawValue)")?.visible = false }
         }
         let soon = options.soon
+        let mystery = kit?.node("mystery")
         robos = (0..<built).map { k in
             RoboTaxi(k: k, look: looks[k], wait: soon ? 1 + Double(k) * 3 : Double(k) * ENTER_GAP, kit: kit, rig: k < rigs.count ? rigs[k] : nil)
+        }
+        if let kit, let mystery {
+            // At the top of the tree: the fare marker it is copied from moves and hides with its rider.
+            let rim = kit.children(of: mystery).first
+            for robo in robos {
+                let fill = kit.cloneToTop(mystery)
+                robo.headsFill = fill
+                robo.headsRim = rim.map { kit.clone($0, under: fill) }
+                for n in [fill, robo.headsRim].compactMap({ $0 }) { n.dissolve = true }
+            }
         }
         pose()
     }
@@ -760,9 +796,12 @@ final class RoboTaxis {
                 robo.door.angle = angle
                 robo.setDoor(robo.door.side, angle)
             }
-            // The cyan pie over a car with a rider aboard, from boarding to the drop-off.
+            // The mark over a car with a rider aboard, from boarding to the drop-off: a teal head each, or the
+            // cyan pie where riders wear the pie.
             if let car = robo.car, !fares.state.gameOver, !robo.rides.isEmpty || robo.phase == "board" {
                 robo.pieVisible = true
+                robo.markHeads = fares.headsWorn ? min(3, max(1, robo.rides.reduce(0) { $0 + $1.fare.party })) : 0
+                robo.markTime = state.clock + Double(robo.k) * HEADS_APART
                 robo.piePosition = SIMD3(car.x, FareMarkerConsts.MARKER_BASE + Diamond.DIAMOND_HALF_H, car.z)
             } else { robo.pieVisible = false }
             // Lit on the glass once the door has shut behind them, until it opens again at the far end. One

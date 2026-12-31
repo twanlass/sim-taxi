@@ -268,7 +268,21 @@ final class GameView: UIView {
         #if os(tvOS)
         return min(RenderQuality.resolution(v), slowTV ? RenderQuality.TV_SCALE_LITE : RenderQuality.TV_SCALE)
         #else
-        return RenderQuality.resolution(v)
+        let r = RenderQuality.resolution(v)
+        return RenderQuality.scale3x ? r : min(r, RenderQuality.PHONE_ULTRA)
+        #endif
+    }
+    /// The share of the cap the governor may step down to, for a cap at or under 2 (Platform/Governor.swift).
+    private func lowFloor() -> Double {
+        if slowTV { return RenderQuality.TV_FLOOR_LITE }
+        return capIsPhoneUltra ? RenderQuality.PHONE_ULTRA_FLOOR : Governor.LOW_CAP_FLOOR
+    }
+    /// Ultra at the iPhone's 2, rather than a `-scale 2` pin.
+    private var capIsPhoneUltra: Bool {
+        #if os(tvOS)
+        return false
+        #else
+        return !settings.scalePinned && !RenderQuality.scale3x && cap == RenderQuality.PHONE_ULTRA
         #endif
     }
     /// The 2017 Apple TV 4K (`Renderer.isLite`): a lower resolution, and a governor that aims at 30 fps.
@@ -287,7 +301,9 @@ final class GameView: UIView {
             pixelRatioCap: { [weak self] in self?.cap ?? native },
             enabled: !settings.metalFX && !off,
             lowCapSteps: d.string(forKey: "govfloor") != "classic",
-            lowCapFloor: slowTV ? RenderQuality.TV_FLOOR_LITE : Governor.LOW_CAP_FLOOR,
+            lowCapFloor: { [weak self] in self?.lowFloor() ?? Governor.LOW_CAP_FLOOR },
+            // Ultra at 2 has the one step, and keeps it for serious heat: a phone is at fair within minutes.
+            easyAtFair: { [weak self] in self?.capIsPhoneUltra ?? false },
             thermal: d.string(forKey: "thermalgov") != "classic",
             targetMs: { [weak self] in
                 guard let self else { return Governor.VSYNC_MS }
@@ -395,8 +411,10 @@ final class GameView: UIView {
     private func tagAt(_ p: CGPoint) -> (channel: HUDModel.SpeechChannel, atEdge: Bool)? {
         let m = GameUI.shared.model
         guard let layout = m.layout, !m.gameOver else { return nil }
-        for channel in [HUDModel.SpeechChannel.raceTalk, .depotCall] {
+        for channel in [HUDModel.SpeechChannel.raceTalk, .depotCall, .eventMark] {
             guard let b = m.bubbles[channel], let anchor = m.anchorLive.points[channel] ?? b.anchor else { continue }
+            // Only the lunch rush's "!" answers a tap (`#event-mark.can-tap`).
+            if channel == .eventMark && !(game?.offDuty?.lunchTaps() ?? false) { continue }
             if Paper.covers(b) {
                 // The scrap itself, the "!" or the whole card: there is no tag beside it.
                 let hit = Paper.hit(b, at: anchor, beside: m.anchorLive.beside[channel], layout)
@@ -468,6 +486,8 @@ final class GameView: UIView {
                 let pressed = !cancelled && m.primary && still <= TAP_SLOP
                 if tag.channel == .depotCall {
                     if pressed { _ = game.shell?.depotEdgeTap?() }
+                } else if tag.channel == .eventMark {
+                    if pressed, game.offDuty?.startLunch() ?? false { game.onSound?(.haptic("pick")) }
                 } else if !cancelled {
                     if !(pressed && tag.atEdge && game.story?.raceEdgeTapped() == true) { game.story?.raceTalkTapped() }
                 }

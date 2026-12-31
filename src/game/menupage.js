@@ -17,6 +17,7 @@ import { inkState } from './inkclass.js';
 import { BIG_CITY } from '../city/grid.js';
 import { MODES } from './difficulty.js';
 import { STICK_MODES } from './joystick.js';
+import { holidayByDate, holidayForced } from '../util/shot.js';
 
 // The Stick row's names for `STICK_MODES`.
 const STICK_LABELS = { follow: 'Follow', float: 'Float', classic: 'Old' };
@@ -185,9 +186,12 @@ function stepperRow(label, options, read, write) {
  * @param {ReturnType<import('./progress.js').createDemo>} [opts.demo]  The Demo mode row, at the
  *   bottom and hidden until revealed (game/progress.js), with every row but the sound ones. On both screens: from the pause screen the
  *   tips and the once-ever flags change at once, the robbery and the race at the next run.
+ * @param {{ built: boolean, apply?: () => void }} [opts.xmas]  The Xmas mode row: whether the city on
+ *   screen is dressed, and the title screen's way to rebuild it at once. The pause screen has none, so
+ *   a run is never thrown away for it and the row says it waits for the next one.
  * @param {HTMLElement} [opts.header]  The page's heading: five quick taps on it reveal that row.
  */
-export function settingsRows(body, { sound, settings, demo = null, header = null }) {
+export function settingsRows(body, { sound, settings, demo = null, header = null, xmas = null }) {
   const soundRow = toggleRow('Sound', () => sound.isOn(), (on) => { sound.set(on); paintMuted(); });
   const musicRow = sliderRow('Music volume', () => settings.get().music, (v) => settings.set({ music: v }));
   const sfxRow = sliderRow('SFX volume', () => settings.get().effects,
@@ -237,6 +241,29 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     () => PATH_FORCED ?? settings.get().pathStyle, (value) => settings.set({ pathStyle: value }));
   pathRow.row.classList.toggle('is-asleep', Boolean(PATH_FORCED));
   body.append(pathRow.row);
+  // Pass assist (`passAssist`, game/freedrive.js): a flick past a slower car. Live; only there in Joystick mode.
+  const passForced = new URLSearchParams(window.location.search).get('passassist') === 'classic';
+  const passRow = toggleRow('Pass assist', () => !passForced && settings.get().passAssist,
+    (on) => settings.set({ passAssist: on }));
+  passRow.row.classList.toggle('is-asleep', passForced || !settings.get().joystick);
+  body.append(passRow.row);
+  // Xmas mode (`xmas`): the calendar's until it is flipped, and the calendar's again when it is flipped back.
+  const xmasForced = holidayForced();
+  const xmasWants = () => (xmasForced ? xmas?.built ?? false : settings.get().xmas ?? holidayByDate());
+  const xmasRow = toggleRow('Xmas mode', xmasWants, (on) => {
+    if (xmasForced) return;
+    settings.set({ xmas: on === holidayByDate() ? null : on });
+    paintXmas();
+    if (xmas && on !== xmas.built) xmas.apply?.();
+  });
+  const paintXmas = () => {
+    const waits = xmas && !xmas.apply && xmasWants() !== xmas.built;
+    xmasRow.row.querySelector('.title-label').textContent = waits ? 'Xmas mode (next run)' : 'Xmas mode';
+    xmasRow.paint();
+  };
+  xmasRow.row.classList.toggle('is-asleep', xmasForced);
+  paintXmas();
+  body.append(xmasRow.row);
   // MSAA is fixed when the WebGL context is made, so a change waits for the next launch, and the
   // row says so rather than looking like a switch that did nothing.
   const antialiasRow = toggleRow('Antialiasing', () => settings.get().antialias,
@@ -296,7 +323,7 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
     (on) => settings.set({ dollarStore: on }));
   body.append(dollarStoreRow.row);
   const demoRow = demo ? toggleRow('Demo mode', () => demo.on(), (on) => demo.set(on)) : null;
-  // Everything but the sound, Quality, Ink, Drop-off path and Antialiasing rows, hidden with Demo mode's until revealed.
+  // Everything but the sound, Quality, Ink, Drop-off path, Pass assist, Xmas mode and Antialiasing rows, hidden with Demo mode's until revealed.
   // With no `demo` there are no taps to reveal them with, so they show.
   const extraRows = [tipsRow, introRow, ...hapticRows, difficultyRow, rendererRow, joystickRow, driveButtonRow, stickRow, fastWeatherRow, bigCityRow, dollarStoreRow];
   const hideExtras = settingsLayout() === 'sound' && demo !== null;
@@ -350,6 +377,7 @@ export function settingsRows(body, { sound, settings, demo = null, header = null
       paintDemo();
       qualityRow.paint();
       paintInk();
+      paintXmas();
       antialiasRow.paint();
       paintAntialias();
       difficultyRow.paint();

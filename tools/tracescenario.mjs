@@ -16,7 +16,7 @@ import { NATIVE_CITY } from './nativecity.mjs';
 import { readFileSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { cityNetwork } from '../src/city/roadnet.js';
 import * as T from '../src/sim/traffic.js';
 import { createCollisions } from '../src/sim/collisions.js';
@@ -26,7 +26,7 @@ const num = (x) => (x == null ? null : Number.isFinite(x) ? x : Number.isNaN(x) 
 
 export function runScenario({ file, seed = NATIVE_CITY, run = seed, out, matricesOut = null, everyOverride = null, from = 0 }) {
   const sc = JSON.parse(readFileSync(file, 'utf8'));
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   const net = cityNetwork();
   const scene = new THREE.Scene();
   const count = sc.count ?? 24;
@@ -79,6 +79,7 @@ export function runScenario({ file, seed = NATIVE_CITY, run = seed, out, matrice
     release(e) { const car = ref(e.car); if (car) tally(T.releaseCar(car, e.d, e.i, e.j, e.back) ? 'released' : 'releaseRefused'); },
     approachRoom(e) { sums.land += T.approachRoom(e.d, e.i, e.j); },
     carCount(e) { traffic.setCarCount(e.n); },
+    fitCount(e) { traffic.fitCarCount(e.n); },
     enterPolice(e) { tally('copsEntered', traffic.enterPolice(e.n, near(e), { behind: e.behind ?? false })); },
     copMode(e) {
       for (const cop of traffic.policeCars) {

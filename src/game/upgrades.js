@@ -51,6 +51,10 @@ export const REPAIR_ID = 'repair';
  * a part for the run lost to one that lasts a shift would be a trap. The monster wheels were $120, the glove
  * $100 and the ram bar $60 while they lasted.
  *
+ * `odds` is how many tickets a part has in the draw of its kind, 1 if it does not say. The Chromies have 3 (Tyler,
+ * 2026-12-30: "just boost their likelihood of showing up"): a stock taxi finds them in 45% of decks and 62% with the
+ * pack opened, against 20% and 30% on one ticket.
+ *
  * `needs` is the part a taxi has to have already before this one is dealt: the rocket engine is the step up from
  * the hot rod motor (Tyler, 2026-12-27: "upgrade from hotrod"), and goes on beside it.
  *
@@ -67,7 +71,7 @@ export const PARTS = Object.freeze([
     about: 'Quicker off the line, and a higher top speed. Loco Mode is faster too.', built: true },
   { id: 'jet', name: 'Rocket engine', kind: 'useful', cost: 150, does: ['Faster-er'], spot: 'trunk', short: 'rocket', needs: 'engine',
     about: 'A rocket sunk into a steel trunk. It fires with Loco Mode, and paints your hood red.', built: true },
-  { id: 'tyres', name: 'Chromies', kind: 'useful', cost: 60, does: ['Bigger badder drifts'], spot: 'wheels', short: 'chrome',
+  { id: 'tyres', name: 'Chromies', kind: 'useful', cost: 60, does: ['Bigger badder drifts'], spot: 'wheels', short: 'chrome', odds: 3,
     about: 'Brake through a turn, then hit the gas for a boost. The longer you hold the drift, the bigger it gets.', built: true },
   { id: 'monster', name: 'Chonkers', kind: 'useful', cost: 60, does: ['Flattens cars'], spot: 'wheels', short: 'monsters', shift: true,
     about: 'Flatten cars on a job to build your multiplier. Not trucks. They wear out in one shift.', built: true },
@@ -183,10 +187,15 @@ export function drawOffer(rng, parts, last = []) {
 }
 /** What is left to deal beside the cards in `not`: a second hat never is. */
 const undealt = (parts, not) => PARTS.filter((p) => sells(p, parts) && !not.includes(p.id) && !(isHat(p.id) && not.some(isHat)));
+/** `pool` with each part in it once for every ticket it has (`odds`). */
+const tickets = (pool) => pool.flatMap((p) => Array(p.odds ?? 1).fill(p));
 /** `count` of the parts for sale to a taxi that has `parts`, none of them in `not`. */
 export function drawParts(rng, parts, count, not = []) {
   const pool = oneHat(rng, undealt(parts, not), (p) => p.id);
-  const take = (from) => pool.splice(pool.indexOf(from[rng.int(0, from.length - 1)]), 1)[0].id;
+  const take = (from) => {
+    const drum = tickets(from);
+    return pool.splice(pool.indexOf(drum[rng.int(0, drum.length - 1)]), 1)[0].id;
+  };
   const ids = [];
   let spare = 0;
   for (const [kind, n] of Object.entries(count)) {
@@ -203,13 +212,15 @@ export const canOpen = (parts, ids) => undealt(parts, ids).length > 0;
 /** Whether a roll could show anything that is not on the invoice already. */
 export const canReroll = (parts, ids) => PARTS.some((p) => sells(p, parts) && !ids.includes(p.id));
 
-/** A repair, by how much of the car is missing: $10 for a scratch, $40 for one on its last legs. */
-export const REPAIR_MIN = 10;
-export const REPAIR_MAX = 40;
+/**
+ * A repair, the same however much of the car is missing (Tyler, 2026-12-30). It was $10 to $40 by the damage,
+ * which charged the most after a rough shift, when there is the least to pay it with.
+ */
+export const REPAIR_COST = 25;
 export function repairPrice(health) {
   if (health >= 1) return 0;
   if (dollarStore()) return 1;
-  return Math.round((REPAIR_MIN + (REPAIR_MAX - REPAIR_MIN) * (1 - Math.max(0, health))) / 5) * 5;
+  return REPAIR_COST;
 }
 
 // What each is worth: the top step of the levels they used to have, since one buy has to be felt.

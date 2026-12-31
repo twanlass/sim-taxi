@@ -58,6 +58,10 @@ export const TARGETS = {
   // touch stick's throw), built from the joystick's and the pad's constants. Saving writes numbers into
   // it and leaves those alone, because `?stick=classic` and the rails steering read `DEAD_ZONE` too.
   dead: T('src/main.js', 'STICK_DEAD_DEFAULT'),
+  rivers: T('src/city/blockswaps.js', 'RIVER_BENDS'),
+  roads: T('src/city/blockswaps.js', 'ROAD_SWEEPS'),
+  fogline: T('src/city/blockswaps.js', 'FOG_LINES'),
+  smash: T('src/city/blockswaps.js', 'PLACED_PROPS'),
   // The audio mix is JSON (sfx.js imports it); the name is only the wrapper's.
   mix: { file: 'assets/audio/mix.json', exports: ['MIX'], json: true },
 };

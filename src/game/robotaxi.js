@@ -1,3 +1,4 @@
+import { firstShift, planned } from './shiftplan.js';
 import * as THREE from 'three';
 import { inkAs } from './inkclass.js';
 import { cityNetwork } from '../city/roadnet.js';
@@ -14,7 +15,9 @@ import { findRoute, planOrigin, serviceLaneCost } from './route.js';
 import { BOARD_SECONDS, cornerFor, kerbFor } from './fares.js';
 import { markOccluder } from './ssao.js';
 import { createDiamond, DIAMOND_HALF_H } from '../geometry/diamond.js';
-import { MARKER_BASE } from './faremarker.js';
+import { createRiderGlyph, glyphFloat } from '../geometry/riderglyph.js';
+import { MARKER_BASE, turnGlyph } from './faremarker.js';
+import { markEmissive } from './bloom.js';
 
 // The robo-taxis: the city council's driverless cabs, arriving in town to take your riders.
 //
@@ -56,22 +59,22 @@ export const ROBO_COUNT = 2;
 export const RACE = Object.freeze({ count: 3, ramp: Object.freeze([1, 4, 8]), pace: 0.78 / 0.55, dwell: STOP_DWELL });
 
 /**
- * Arcade's timed shifts (game/waves.js): the robo-taxis roll out at shift `from` and every shift
- * after brings one more and makes them all keener (Tyler, 2026-12-24: "ramp them + make them more
+ * Arcade's timed shifts (game/waves.js): how many are out is the shift plan's (shiftplan.js), from shift
+ * `from`, and every shift after makes them all keener (Tyler, 2026-12-24: "ramp them + make them more
  * agro as time goes on"). Keener is quicker — `paceStep` more of ROBO_SPEED per shift, up to
  * `paceMax`, which is an ordinary car's cruise (1 / 0.55), so they never tailgate traffic — and a
  * shorter halt at the all-way stops, down to `dwellMin` of a car's. It is still a rule of the shift
  * and never of the taxi: nothing here reads where the player is. First guesses, for tuning.
  */
-export const SHIFT_ROBOS = Object.freeze({ from: 4, max: 4, paceStep: 0.12, paceMax: 1.8, dwellStep: 0.15, dwellMin: 0.4 });
+export const SHIFT_ROBOS = Object.freeze({ from: firstShift('robos'), max: 4, paceStep: 0.12, paceMax: 1.8, dwellStep: 0.15, dwellMin: 0.4 });
 
 /** How many robo-taxis shift `n` has out, and how they drive. */
 export function shiftRobos(n) {
-  const { from, max, paceStep, paceMax, dwellStep, dwellMin } = SHIFT_ROBOS;
+  const { from, paceStep, paceMax, dwellStep, dwellMin } = SHIFT_ROBOS;
   const past = n - from;
   if (past < 0) return { count: 0, pace: RACE.pace, dwell: RACE.dwell };
   return {
-    count: Math.min(max, 1 + past),
+    count: planned('robos', n),
     pace: Math.min(paceMax, RACE.pace + paceStep * past),
     dwell: RACE.dwell * Math.max(dwellMin, 1 - dwellStep * past),
   };
@@ -161,13 +164,19 @@ const DOOR_SHUT = 0.25;                        // seconds to close
 const DOOR_DROP_OPEN = 0.25;                   // at the drop-off: open over this...
 const DOOR_DROP_SHUT_AT = 1.1;                 // ...and start closing here (DROP_HOLD 1.6)
 
-// The pie over a robo-taxi with a rider aboard (Tyler, 2026-11-27: "show when a robo is occupied.
-// maybe show the pie above them"): the taxi's own aboard marker, in the robot's cyan, at the height
-// a rider's pie hangs. **Always full.** It drained by distance to the drop-off for a build, and a
+// The mark over a robo-taxi with a rider aboard: the same head the player's taxi carries, one per rider,
+// in teal (Tyler, 2026-12-31: "robo taxis should use the same person icon marker as the taxi when they
+// have a rider, albeit in teal"; a deeper teal was drawn first and he took the car's own neon), floating and turning as that one does.
+//
+// Where riders still wear the pie (`fares.headsWorn`: no timed shift, or `?riderpin=classic`) so does it
+// (Tyler, 2026-11-27: "show when a robo is occupied. maybe show the pie above them"), in the robot's cyan,
+// at the height a rider's pie hangs. **Always full.** It drained by distance to the drop-off for a build, and a
 // draining pie is this game's word for a clock running out, so it read as a robo ride that could
 // time out (Tyler, 2026-11-27: "slow down the urgency ... so that a robo dropoff never fails"). It
 // never could: a robo ride has no clock. Full and still says "occupied" and nothing else.
 const PIE_Y = MARKER_BASE + DIAMOND_HALF_H;
+/** Seconds between one car's float and the next one's, so they do not nod together. */
+const HEADS_APART = 0.7;
 
 
 /**
@@ -219,7 +228,7 @@ export function createRoboTaxis({
     pie.mesh.visible = false;
     scene.add(pie.mesh);
     return {
-      pie, door: { side: 0, angle: 0 },
+      pie, heads: new Map(), marked: false, door: { side: 0, angle: 0 },
       style: STYLES[rig.look] ?? POD_STYLE,
       // Who is aboard (fares.js `steal`'s handles), and which of them it is driving home.
       rides: [], trip: null, filled: false, lookAt: 0,
@@ -588,12 +597,36 @@ export function createRoboTaxis({
     return 0;
   }
 
-  /** The cyan pie over a car with a rider aboard, from boarding to the drop-off. Always full. */
+  /** The heads for `n` riders over this one, built the first time it carries that many. */
+  function headsFor(robo, n) {
+    if (!robo.heads.has(n)) {
+      const glyph = createRiderGlyph(`group${n}`, PALETTE.roboGlow);
+      glyph.mesh.name = `robo-heads-${n}`;
+      scene.add(glyph.mesh);
+      markEmissive(glyph.mesh, 'crystal');
+      robo.heads.set(n, glyph);
+    }
+    return robo.heads.get(n).mesh;
+  }
+
+  /** The mark over a car with a rider aboard, from boarding to the drop-off: a head each, or the pie. */
   function poseOccupied(robo) {
     const aboard = occupiedPie && robo.car && !fares.state.gameOver
       && (robo.rides.length > 0 || robo.phase === 'board');
-    robo.pie.mesh.visible = Boolean(aboard);
-    if (!aboard) return;
+    robo.marked = Boolean(aboard);
+    const heads = robo.marked && fares.headsWorn();
+    robo.pie.mesh.visible = robo.marked && !heads;
+    for (const glyph of robo.heads.values()) glyph.mesh.visible = false;
+    if (!robo.marked) return;
+    if (heads) {
+      const riders = robo.rides.reduce((n, r) => n + (r.fare.party ?? 1), 0);
+      const mesh = headsFor(robo, Math.min(3, Math.max(1, riders)));
+      const t = state.clock + robo.k * HEADS_APART;
+      mesh.visible = true;
+      mesh.position.set(robo.car.x, PIE_Y + glyphFloat(t), robo.car.z);
+      turnGlyph(mesh, t);
+      return;
+    }
     robo.pie.setFill(1);
     robo.pie.mesh.position.set(robo.car.x, PIE_Y, robo.car.z);
   }

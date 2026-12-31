@@ -8,6 +8,7 @@ import {
 import { PALETTE, color } from '../palette.js';
 import { outlineVehicle, VEHICLE_RIM, WHEEL_RIM } from './ghostoutline.js';
 import { popArc, POP_IN } from './roofsign.js';
+import { CAR_SCALE } from './wheels.js';
 
 // The robo-taxi fleet: three cars from one rival company, folded out of white card and black glass.
 //
@@ -32,7 +33,7 @@ import { popArc, POP_IN } from './roofsign.js';
 // at the length they are drawn.
 
 export const FLEET_LOOKS = Object.freeze(['arrow', 'blade', 'prism']);
-export const FLEET_SCALE = 1.1;
+export const FLEET_SCALE = CAR_SCALE;
 /** Bumper to bumper on the road, for sim/traffic.js `car.len`. The longest of the three draws 5.6. */
 export const FLEET_LEN = 5.6;
 /** The gull-wing pod's opening angle is the door's "fully open" for every look (game/robotaxi.js). */
@@ -501,6 +502,8 @@ function wheelGeometry(r) {
 
 /** Everything on one of the bodies, unmerged, for tools/probe.mjs to check. */
 export const fleetParts = (look) => BODIES[look]();
+/** One of their wheels, for a robo-taxi built standing still (city/roboboard.js). */
+export const fleetWheels = (r) => wheelGeometry(r);
 export const fleetDoors = (look) => doorGeometries(BODIES[look]().door);
 /** The shapes the rig below swaps in, for the native kit (tools/rrsc.mjs `standRoboFleet`). */
 export const fleetVariants = (look) => {

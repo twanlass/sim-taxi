@@ -139,10 +139,40 @@ final class PartsWire {
 
     /// main.js `fitSavedParts`: the parts this run starts with. The saved car in Story, a stock one in Arcade.
     func fitSaved(arcade: Bool, saves: Bool) {
+        driftTaught = false
         owned.load(!arcade, save: !arcade && saves)
         owned.put(named.map { (id: $0, level: 1) })
         wear()
     }
+    /// main.js `shopLesson`: which of `ids`, just bought, bring up a page on what they do. The chrome wheels once a run,
+    /// and not where they change nothing: every drift pays, or the taxi drives by the route, whose drift never asked
+    /// for them. The two items the player taps, the first time each is ever bought on this device.
+    func shopLesson(_ ids: [String]) -> [String] {
+        let store = UserDefaults.standard
+        return ids.filter { id in
+            guard PartsWire.hasLesson(id) else { return false }
+            if id == "tyres" {
+                guard !driftTaught, game.freeDrive != nil, store.string(forKey: "driftboost") != "classic" else { return false }
+                driftTaught = true
+                return true
+            }
+            let taught = store.stringArray(forKey: PartsWire.ITEMS_TAUGHT) ?? []
+            guard !taught.contains(id) else { return false }
+            store.set(taught + [id], forKey: PartsWire.ITEMS_TAUGHT)
+            return true
+        }
+    }
+    /// `-driftpage classic` and `-itemhelp classic` buy them with nothing said.
+    static func hasLesson(_ id: String) -> Bool {
+        switch id {
+        case "tyres": return UserDefaults.standard.string(forKey: "driftpage") != "classic"
+        case "oil", "siren": return UserDefaults.standard.string(forKey: "itemhelp") != "classic"
+        default: return false
+        }
+    }
+    private static let ITEMS_TAUGHT = "simtaxi.itemstaught"
+    private var driftTaught = false
+
     // MARK: The item slot
 
     /// itemslot.js: the one-use item in hand, `left` of it (1...0) while it is going, and how many have been used, with

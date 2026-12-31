@@ -90,7 +90,7 @@ enum UIPalette {
     static let shiftStartTrack: UInt32 = 0x5A5D68   // the bar's track on the shift start screen's black
     static let shiftMeterOff: UInt32 = 0x5A5D68, shiftMeterOffDark: UInt32 = 0x3B3E49   // the fares still to make
     static let shiftMeterLateDark: UInt32 = 0xC93A2E   // ...blinking, with `alarm`
-    static let shiftClockWedge: UInt32 = 0xFFA092
+    static let shiftClockWedge: UInt32 = 0xFFA092, shiftClockWedgeMade: UInt32 = 0x9BE8AE   // ...once the quota is in
     static let loadTrack: UInt32 = 0x2A2A2E
     static let loadFill: UInt32 = 0xF5C130
     static let billInk: UInt32 = 0x1F6B3F

@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { inkAs } from './inkclass.js';
 import { skipWhenEmpty } from '../util/emptypools.js';
-import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, TRUCK_BOX_X } from '../sim/traffic.js';
-import { TAXI_TAILPIPE_BACK } from '../geometry/taxi.js';
+import { CAR_LEN, CAR_SCALE, CAR_W, TRUCK_LEN, TRUCK_W, TRUCK_BOX_X } from '../sim/traffic.js';
 import { propMaterial } from '../util/geo.js';
 import { riverBanks } from '../city/grid.js';
 import { markOccluder } from './ssao.js';
@@ -157,7 +156,6 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
   // are ordinary propMaterials, so they share the program every prop in the city already linked.
   const deck = new THREE.Mesh(flatbedDeckGeometry(), propMaterial());
   deck.name = 'flatbed-deck';
-  deck.matrixAutoUpdate = false;
   deck.castShadow = true;
   deck.receiveShadow = true;
   deck.visible = false;
@@ -462,11 +460,10 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
 
   // --- Smashing -------------------------------------------------------------------
 
-  /** Half-extents a car covers, in its own frame. The taxi is drawn 1.18× its sim size. */
+  /** Half-extents a car covers, in its own frame. Every car is drawn `CAR_SCALE` × its sim size. */
   function extents(car) {
-    if (car.isTaxi) return [TAXI_TAILPIPE_BACK, CAR_W * 0.59];
-    if (car.isTruck) return [TRUCK_LEN / 2, TRUCK_W / 2];
-    return [CAR_LEN / 2, CAR_W / 2];
+    const k = CAR_SCALE / 2;
+    return car.isTruck ? [TRUCK_LEN * k, TRUCK_W * k] : [CAR_LEN * k, CAR_W * k];
   }
 
   function hitBy(crate, car) {
@@ -616,8 +613,10 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
 
     if (truck) {
       readTruck();
-      deck.matrix.copy(truckMatrix);
-      deck.matrixWorldNeedsUpdate = true;
+      // As a position, a turn and a scale rather than the matrix itself: that is what the replay's
+      // tape records (game/replay.js), and the deck is on it. Left as a bare matrix it stayed where
+      // the truck stopped, so a highlight clip showed the truck somewhere else and its deck in mid-air.
+      truckMatrix.decompose(deck.position, deck.quaternion, deck.scale);
     }
 
     if (truck && state.phase === 'loaded' && state.t >= state.shedAt) {
@@ -694,6 +693,8 @@ export function createFlatbed(rng, scene, traffic, camera = null, { soon = false
 
   return {
     group,
+    /** The truck's deck, for the replay's tape. */
+    deck,
     state,
     crates,
     chips,

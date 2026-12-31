@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial, setFinish, FINISH, SMOOTH_BODY, bodyBox, softenNormals } from '../util/geo.js';
 import { color } from '../palette.js';
 import {
+  CAR_SCALE,
   wheelGeometries, wheelGeometry, wheelAnchors, archedBodyGeometries, archOutlines, extrudeOutlines,
   WHEEL_R, ARCH_R, CHASSIS_LIFT, SILL_Y,
 } from './wheels.js';
@@ -17,7 +18,7 @@ import { mirrorParts, MIRRORS } from './mirrors.js';
 import { chipPaint } from './taxiscratches.js';
 import { trimParts, bullBarGeometry, motorGeometry, dressWheelGeometry, createChameleon } from './taxiparts.js';
 import { SIDE_PIPE, STREET_DOOR_X, streetParts, STREET_LAMPS, MONSTER, monsterWheel, monsterFrame } from './streettaxi.js';
-import { BEACON, BEACON_BESIDE, BEACON_ON_MOHAWK, beaconGeometry, beaconLeadGeometry, beaconLampGeometry, beaconLampMaterial } from './beacon.js';
+import { BEACON, BEACON_BESIDE, BEACON_ON_MOHAWK, beaconGeometry, beaconLeadGeometry, beaconLampGeometry, beaconLampMaterial } from './roofsiren.js';
 import {
   GOOSE, ROOF_BACK, ROOF_FRONT, DISCO, DISCO_R, BY_SEAT, gooseBodyGeometry, gooseNeckGeometry, gooseHeadGeometry,
   gooseJawGeometry, discoPostGeometry, discoPlateGeometry, discoBallGeometry, HATS,
@@ -62,7 +63,7 @@ const CAR_W = 1.7;
 const ARCH_LIP = 0.035;
 const STRIPE_LOW = WHEEL_R + ARCH_R + ARCH_LIP;
 const STRIPE_TOP = 1.18 + CHASSIS_LIFT + 0.02;
-export const TAXI_SCALE = 1.18;
+export const TAXI_SCALE = CAR_SCALE;
 
 // `?taxiroof=classic` puts back the all-glass cabin; otherwise the roof is painted (see shellParts).
 const CLASSIC_ROOF = typeof location !== 'undefined'
@@ -948,7 +949,7 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
   // The ski rack (geometry/skirack.js), either side of the taxi sign.
   const skis = mesh('taxi-part-skis');
   skis.position.set(0, ROOF_Y, 0);
-  // The fake siren (geometry/beacon.js): on the roof, or on top of the hat. The lead only reaches from the roof.
+  // The fake siren (geometry/roofsiren.js): on the roof, or on top of the hat. The lead only reaches from the roof.
   const beacon = new THREE.Group();
   beacon.name = 'taxi-siren';
   beacon.position.set(ROOF_BACK, ROOF_Y, 0);

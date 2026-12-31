@@ -8,17 +8,18 @@
  *   npm run check
  */
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
 // Boot the browser-only modules in node before anything else. They construct fine outside a
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
-const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
+const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/game/mapshape.js', '../src/game/fogline.js', '../src/game/fogshape.js', '../src/game/propplace.js', '../src/city/placedprops.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shoppage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
   '../src/game/faremarker.js', '../src/geometry/person.js', '../src/geometry/people.js', '../src/geometry/blockperson.js', '../src/geometry/blockmoves.js', '../src/game/neighbors.js', '../src/game/routeline.js',
   '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
   '../src/game/dust.js', '../src/game/spray.js', '../src/game/blast.js', '../src/game/flyover.js', '../src/game/birds.js', '../src/game/ducks.js',
   '../src/city/blacktop.js', '../src/game/hoopers.js', '../src/game/rink.js', '../src/game/tubeman.js', '../src/city/carwash.js', '../src/city/gasstation.js', '../src/city/skatepark.js', '../src/city/northpark.js', '../src/city/southshore.js', '../src/city/parkshore.js', '../src/game/harborships.js', '../src/game/skaters.js', '../src/game/skatersclassic.js', '../src/game/scatter.js',
   '../src/game/clouds.js', '../src/geometry/cloud.js', '../src/game/rain.js', '../src/game/citylights.js', '../src/game/storm.js', '../src/game/squall.js', '../src/game/snow.js', '../src/game/holidaylights.js',
-  '../src/game/cityentry.js', '../src/city/garage.js', '../src/game/opening.js', '../src/game/garageroom.js', '../src/game/repairstorm.js', '../src/game/partfall.js', '../src/game/garagebill.js', '../src/game/garagecards.js', '../src/game/packopening.js',
+  '../src/game/cityentry.js', '../src/city/garage.js', '../src/game/opening.js', '../src/game/garageroom.js', '../src/game/repairstorm.js', '../src/game/partfall.js', '../src/game/garagebill.js', '../src/game/garagecards.js', '../src/game/packopening.js', '../src/game/cardback.js', '../src/game/letterhunt.js', '../src/game/letterword.js',
   '../src/city/burgerjoint.js', '../src/game/drivethru.js',
   '../src/city/bank.js', '../src/game/robbery.js', '../src/game/radio.js', '../src/game/radiocue.js', '../src/game/race.js', '../src/geometry/raceflag.js',
   '../src/game/robberline.js', '../src/game/bankjob.js', '../src/game/copshout.js', '../src/game/depotcall.js', '../src/game/ordertalk.js', '../src/game/patrol.js', '../src/game/bootleg.js', '../src/game/newmove.js', '../src/game/uturnclip.js', '../src/game/driftclip.js', '../src/game/moveclip.js', '../src/game/repairclip.js',
@@ -27,7 +28,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/game/wipe.js',
   '../src/game/chopper.js', '../src/game/policeheli.js',
   '../src/game/flames.js', '../src/game/locoflame.js', '../src/game/rollover.js', '../src/game/airtrails.js', '../src/game/sparks.js',
-  '../src/game/extralife.js', '../src/geometry/halo.js', '../src/geometry/skirack.js', '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/jet.js', '../src/geometry/jetengine.js', '../src/geometry/firetongue.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/dog.js', '../src/game/slobber.js', '../src/game/mohawk.js', '../src/geometry/fez.js', '../src/game/fez.js', '../src/game/bobbles.js', '../src/geometry/bobbles.js', '../src/game/oilslick.js', '../src/game/itemslot.js', '../src/game/ridechip.js', '../src/geometry/oilcan.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/game/fakesiren.js', '../src/city/riverwalk.js', '../src/geometry/beacon.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
+  '../src/game/extralife.js', '../src/geometry/halo.js', '../src/geometry/skirack.js', '../src/game/magnet.js', '../src/game/ejector.js', '../src/game/jet.js', '../src/geometry/jetengine.js', '../src/geometry/firetongue.js', '../src/game/riderfall.js', '../src/game/slidesparks.js', '../src/game/goose.js', '../src/game/dog.js', '../src/game/slobber.js', '../src/game/mohawk.js', '../src/geometry/fez.js', '../src/game/fez.js', '../src/game/bobbles.js', '../src/geometry/bobbles.js', '../src/game/oilslick.js', '../src/game/itemslot.js', '../src/game/ridechip.js', '../src/geometry/oilcan.js', '../src/game/squawk.js', '../src/game/disco.js', '../src/game/sparkles.js', '../src/game/fakesiren.js', '../src/city/riverwalk.js', '../src/geometry/roofsiren.js', '../src/geometry/mirrorball.js', '../src/geometry/rooftoys.js',
   '../src/game/repairfx.js', '../src/game/streetprops.js', '../src/geometry/streetprops.js', '../src/city/fences.js', '../src/game/fencesmash.js', '../src/city/hydrants.js', '../src/game/hydrants.js',
   '../src/game/painttrail.js', '../src/geometry/paintpipe.js', '../src/util/gputrail.js',
   '../src/game/daylight.js', '../src/game/edgefog.js', '../src/game/riderfinder.js',
@@ -52,7 +53,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/geometry/parcel.js', '../src/geometry/food.js', '../src/geometry/cargo.js',
   '../src/geometry/parcelpad.js', '../src/game/parcels.js',
   '../src/game/cargochip.js', '../src/game/chasesiren.js', '../src/game/heatmeter.js', '../src/game/spook.js', '../src/game/spookfx.js',
-  '../src/game/tutorial.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/titlewords.js', '../src/game/titlespots.js', '../src/game/titleanim.js', '../src/game/titletrack.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
+  '../src/game/tutorial.js', '../src/game/hail.js', '../src/game/titlescreen.js', '../src/game/backdrop.js', '../src/game/gpuink.js', '../src/game/inkclass.js', '../src/game/titlereel.js', '../src/game/titlewords.js', '../src/game/titlespots.js', '../src/game/titleanim.js', '../src/game/titletrack.js', '../src/game/creditegg.js', '../src/game/splash.js', '../src/game/splashparts.js', '../src/game/loadbar.js', '../src/game/splashsound.js', '../src/game/settings.js', '../src/game/highscores.js', '../src/game/locostash.js',
   '../src/util/platform.js', '../src/util/haptics.js',
   '../src/lab/labroad.js'];
 
@@ -68,6 +69,8 @@ const TOOLS = [
   { name: 'fences',  args: ['tools/fences.mjs'],       pick: /(\d+\/\d+) checks passed/ },
   // The fire hydrants: where they stand, the hit, the water coming on and going off.
   { name: 'hydrants', args: ['tools/hydrants.mjs'],    pick: /(\d+\/\d+) checks passed/ },
+  // What Edit mode's Destructibles tool put down or took away, over the planners' answers.
+  { name: 'placed',  args: ['tools/placed.mjs'],       pick: /(\d+\/\d+) checks passed/ },
   { name: 'probe',   args: ['tools/probe.mjs'],        pick: /(\d+\/\d+) checks passed/ },
   { name: 'routing', args: ['tools/taxi.mjs', '30'],   pick: /arrived (\S+)/ },
   // Pac-Man steering (game/steer.js): swipes read right, a steered taxi arrives, hands off it goes
@@ -458,6 +461,14 @@ try {
     }
   }
 
+  // An item the player sets off has its page in the garage (game/shoppage.js), and every page its clip.
+  {
+    const { PARTS } = await import('../src/game/upgrades.js');
+    const { SHOP_PAGES } = await import('../src/game/shoppage.js');
+    for (const part of Object.values(PARTS)) if (part.tap && !SHOP_PAGES[part.id]) throw new Error(`shoppage: nothing says how to use ${part.id}`);
+    for (const [id, page] of Object.entries(SHOP_PAGES)) if (!existsSync(new URL(page.clip))) throw new Error(`shoppage: no clip for ${id}`);
+  }
+
   // The drift's clip (game/driftclip.js): the reel has to come up the approach in its own lane, go
   // round to the left and leave up the exit, on the keys' timeline; and the corner picker has to
   // find a corner in the shipped city whose turn is the recorded one, and refuse a blocked one.
@@ -479,15 +490,22 @@ try {
     const { patrolsFor } = await import('../src/game/waves.js');
     const { perShift, SPECIAL_FROM_SHIFT } = await import('../src/game/specialriders.js');
     const { shiftRobos, SHIFT_ROBOS } = await import('../src/game/robotaxi.js');
-    const brings = { cops: patrolsFor, vips: perShift, robos: (n) => shiftRobos(n).count };
+    const { planned, carsFor } = await import('../src/game/shiftplan.js');
+    const brings = { cops: patrolsFor, vips: perShift, robos: (n) => shiftRobos(n).count, parcels: (n) => planned('parcels', n) };
     const said = Array.from({ length: 12 }, (_, i) => freshFor(i + 1, brings));
     for (const key of Object.keys(FRESH)) {
       const first = 1 + Array.from({ length: 12 }, (_, i) => brings[key](i + 1)).findIndex((n) => n > 0);
       if (said.filter((k) => k === key).length !== 1 || said[first - 1] !== key) throw new Error(`shiftstrips: ${key} is not announced once, on shift ${first}: ${said}`);
     }
     if (said[0] !== null || said[SPECIAL_FROM_SHIFT - 1] !== 'vips' || said[SHIFT_ROBOS.from - 1] !== 'robos') throw new Error(`shiftstrips: what is new each shift: ${said}`);
+    // A shift is about one thing until it has had each of them alone: 2 to 5 bring one apiece.
+    for (const n of [2, 3, 4, 5]) if (Object.values(brings).filter((count) => count(n) > 0).length !== 1) throw new Error(`shiftplan: shift ${n} is not about one thing`);
+    if (Object.values(brings).filter((count) => count(6) > 0).length !== 3 || Object.values(brings).some((count) => !(count(7) > 0 && count(40) > 0))) throw new Error('shiftplan: all but robo-taxis at shift 6, everything from 7');
+    // The road holds 12 vehicles, cops and robo-taxis counted, and 13 at the most for the 6 ordinary cars it keeps.
+    const road = Array.from({ length: 12 }, (_, i) => carsFor(12, patrolsFor(i + 1), shiftRobos(i + 1).count));
+    if (road.join() !== '12,10,12,10,12,10,8,7,6,6,6,6') throw new Error(`shiftplan: ordinary cars a shift: ${road}`);
     if (freshFor(SHIFT_ROBOS.from, { ...brings, robos: () => 0 }) !== null) throw new Error('shiftstrips: robo-taxis announced with them switched off');
-    if (stripWords({ kind: 'next', shift: 2, need: 3, seconds: 120, fresh: 'cops' }).line !== 'Cops' || stripWords({ kind: 'next', shift: 5, need: 6, seconds: 120 }).line !== 'Ready?') throw new Error('shiftstrips: the line of a next shift');
+    if (stripWords({ kind: 'next', shift: 2, need: 3, seconds: 120, fresh: 'cops' }).line !== 'Cops' || stripWords({ kind: 'next', shift: 6, need: 7, seconds: 120 }).line !== 'Ready?') throw new Error('shiftstrips: the line of a next shift');
   }
   {
     const { reelAt, clipKeys, pickCorner, CLIP_LOOP, TAP } = await import('../src/game/driftclip.js');

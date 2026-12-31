@@ -87,6 +87,8 @@ final class FarePerson {
     }
     /// Somebody else in this slot. The classic figure is always the same one.
     func setLook(_ look: PersonLook) { block?.setLook(look) }
+    /// Who this is right now, a robber's mask or Santa included.
+    var lookNow: PersonLook? { block?.body?.look }
 
     private func bend(_ kneeL: Double, _ kneeR: Double, _ elbowL: Double, _ elbowR: Double) {
         shinL = Euler(kneeL, 0, 0)

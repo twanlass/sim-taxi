@@ -83,7 +83,7 @@ final class GameDriveActions: GameUIActions {
     func shop() { game?.pressShop() }
     /// main.js `tapItem`: the item slot. It shakes for a no.
     func useItem() {
-        guard let game, !game.shiftStrips.hidesControls, let parts = game.parts, parts.item.id.flatMap({ partOf($0) })?.tap == true, parts.item.left == nil else { return }
+        guard let game, !game.shiftStrips.hidesControls, !game.firstShiftComing, let parts = game.parts, parts.item.id.flatMap({ partOf($0) })?.tap == true, parts.item.left == nil else { return }
         if !parts.tapItem() { model.itemRefused += 1 }
     }
     /// The taps a run answers wherever they land, for a controller's press: past the crash replay, the
@@ -106,7 +106,9 @@ final class GameDriveActions: GameUIActions {
     }
 
     func settingsChanged(_ values: GameSettingsValues) {
+        game?.freeDrive?.tune.passAssist = values.passAssist ? 1 : 0
         guard let game, let flow = game.flow else { return }
+        if flow.parked() { game.turnHoliday() }       // the Xmas mode row: no run to lose under the title
         // main.js L407: a new difficulty takes effect from the next rider to spawn.
         if values.difficulty != Difficulty.getMode() { _ = Difficulty.setMode(values.difficulty) }
         game.perform(flow.settingsChanged(values))
@@ -211,6 +213,7 @@ extension GameUI {
         #if os(tvOS)
         deck.byPad = true       // Platform/Gamepad.swift works it
         #endif
+        deck.onCover = { [weak self] part in self?.model.shopPage = part }
         game.garageMenu = deck
         game.onGarage = { [weak self] up in self?.model.garage = up ? deck : nil }
         game.cutToBlack = { [weak self] atBlack in if self?.model.cut(atBlack) != true { atBlack() } }
@@ -487,17 +490,24 @@ extension GameUI {
         model.put(\.dayName, h.dayGoalHidden ? nil : h.dayName)
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
-        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, meter: ShiftMeter.on && flow.waves.timed) })
-        model.shiftMeterLive.feed(flow.waves.state.shiftLeft, short: model.shiftBar.map { $0.clock != nil && $0.done < $0.quota } ?? false)
+        let timer = model.shiftBar == nil || !ShiftPaper.on ? nil : game.offDuty?.timer()
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, timer: timer?.name, timerSecs: Int((timer?.left ?? 0).rounded(.up)), meter: ShiftMeter.on && flow.waves.timed) })
+        model.put(\.letterRow, game.offDuty?.letterRow)
+        model.shiftMeterLive.feed(timer?.left ?? flow.waves.state.shiftLeft, timed: timer != nil || model.shiftBar?.clock != nil)
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen, scared: $0.scared) })
         model.put(\.item, game.parts?.item ?? PartsWire.Item())
         let aboard = game.fares?.carrying()
-        model.put(\.ride, aboard.map { .init(glyph: RiderGlyph.chip($0), color: UInt32(game.fares!.colorOf($0).dropFirst(), radix: 16) ?? 0xFFFFFF) })
+        if RidePortrait.on {
+            let taxi = game.traffic.taxi
+            model.portrait.feed(aboard?.looks ?? [], yaw: taxi.yaw, speed: taxi.v, loco: game.boost.state.held && taxi.v > 6,
+                                air: airborneHeight(taxi), hp: taxi.hp ?? 0)
+        }
+        model.seat(aboard.map { .init(glyph: RiderGlyph.chip($0), color: UInt32(game.fares!.colorOf($0).dropFirst(), radix: 16) ?? 0xFFFFFF, count: min(3, max(1, $0.party))) })
         if model.shiftDoneLive.card != game.shiftDone.card { model.shiftDoneLive.card = game.shiftDone.card }
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
         if model.shiftStripsLive.card != game.shiftStrips.card { model.shiftStripsLive.card = game.shiftStrips.card }
-        model.put(\.stripsUp, game.shiftStrips.card.map { !$0.leaving } ?? false)
+        model.put(\.stripsUp, game.firstShiftComing || (game.shiftStrips.card.map { !$0.leaving } ?? false))
         model.put(\.shiftBarAway, game.nearMiss != nil || !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
         #if os(tvOS)
         // The question stands where the button does, and stops the step that would take it away.

@@ -10,11 +10,14 @@
  * `--nosnow` leaves out the snow's and the holidays' cities (the `cityVariants` grafts below), which
  * load the game three more times.
  *
+ * `--nostill` skips the picture of the web's own frame (`build/kit-web.png`): on a cloud box's software adapter the
+ * capture can wait for good (2026-12-31).
+ *
  * Needs `node tools/bake.mjs` first (it leaves the bake's draws out by key), a dev server, and
  * Playwright on NODE_PATH. `--list` prints the tree instead of writing it.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, foldBenches, standTitleWords, standRoboFleet, NOT_PORTED, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
+import { openGame, foldBenches, layFlagFlat, standTitleWords, standRoboFleet, NOT_PORTED, lookState, dumpScene, writeRRSC, readRRSC, graft } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -47,6 +50,7 @@ await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000
 // The warm-up shows and hides the garage's room itself, so the bake reads the scene after it.
 await page.waitForFunction(() => performance.getEntriesByName('taxi:ready').length, null, { timeout: 240000 });
 await foldBenches(page);
+await layFlagFlat(page);
 await standTitleWords(page);
 await standRoboFleet(page);
 await page.waitForTimeout(Number(arg('wait', '4000')));
@@ -239,7 +243,7 @@ const litRuns = await page.evaluate(() => {
   }
   return out;
 });
-const dump = await dumpScene(page, { except: cityKeys, look, tree: true, still: true });
+const dump = await dumpScene(page, { except: cityKeys, look, tree: true, still: !process.argv.includes('--nostill') });
 dump.header.treeSway = treeSway;
 dump.header.litRuns = litRuns;
 const baseSigs = await signatures(page);
@@ -251,6 +255,9 @@ dump.header.cityBlending = Object.fromEntries(baseSigs.filter((m) => cityKeySet.
 // Likewise the bake's draws whose emissive is mapped by their own colour map (the billboard's poster:
 // its art glows at POSTER_GLOW). Drawn flat, the emissive washed the whole poster pale.
 dump.header.cityEmissiveMap = baseSigs.filter((m) => cityKeySet.has(m.key) && m.emissiveMapped).map((m) => m.key);
+// And the bloom: the bake runs with it off and says 0 for every mesh, so the glowing billboards
+// (city/glowboard.js) had no halo in the app.
+dump.header.cityBloom = Object.fromEntries(baseSigs.filter((m) => cityKeySet.has(m.key) && m.bloom > 0 && m.name.startsWith('billboard-')).map((m) => [m.key, m.bloom]));
 // The road's wear (game/roadpaint.js): the splat map the ground's shader reads, as RGBA8 after the blob.
 const wear = await page.evaluate(async () => {
   const geo = await import('/src/util/geo.js');
@@ -419,9 +426,13 @@ async function swayRuns(page) {
  * `under`, only the meshes under the node of that name.
  */
 async function signatures(page, under = null) {
-  return page.evaluate((under) => {
+  return page.evaluate(async (under) => {
     const { scene } = window.__taxi;
     scene.updateMatrixWorld(true);
+    const { BLOOM_INTENSITY, emissiveList } = await import('/src/game/bloom.js');
+    const { glowState } = await import('/src/game/gpubloom.js');
+    const marked = emissiveList();
+    const bloomOf = (o) => (marked.has(o) ? (BLOOM_INTENSITY[o.userData.bloomKind] ?? 1) * glowState.intensity : 0);
     const fnv = (h, arr) => {
       const u = new Uint32Array(arr.buffer, arr.byteOffset, arr.byteLength >> 2);
       let a = h[0], b = h[1];
@@ -452,7 +463,7 @@ async function signatures(page, under = null) {
       const m = Array.isArray(o.material) ? o.material[0] : o.material;
       const look = [m?.type, m?.color?.getHexString?.(), m?.userData?.water?.kind ?? null, m?.userData?.snow ?? null, Boolean(m?.map)];
       out.push({ key: hex(h), name: o.name || '', content: `${hex(c)}|${JSON.stringify(look)}`, blending: m?.blending ?? 1,
-        emissiveMapped: Boolean(m?.emissiveMap && m.emissiveMap === m.map) });
+        emissiveMapped: Boolean(m?.emissiveMap && m.emissiveMap === m.map), bloom: bloomOf(o) });
     });
     return out;
   }, under);

@@ -13,7 +13,7 @@ import {
   GRID_I, GRID_J, ROAD_W, SPAN_X, SPAN_Z, lineX, lineZ,
   isUnsignalised, isSegmentClosed, halfRoadX, halfRoadZ, isArterialX, isArterialZ,
   isRiverGap, riverRoadKerbs, riverRow, BANK_LAND, BANK_CORNER, isBentSegment, isBendEnd, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
-  SIDEWALK_EXTRA, PARK_WALK,
+  SIDEWALK_EXTRA, PARK_WALK, riverBend, bendLand, edgeLots, layBy,
 } from './grid.js';
 import {
   harborPiers, islandHalf, seaStartX, coastArcStart, coastArcZ, SEA_BLEND, southShore, onShoreline,
@@ -223,7 +223,7 @@ function slabShape(x0, x1, d, radius) {
  *
  * `rotateX(-PI/2)` maps shape-space y onto world **-z**, which is why the cut goes in negated.
  */
-function slabPieceShape(x0, x1, d, radius, cutZ, keep) {
+function slabPieceShape(x0, x1, d, radius, cutZ, keep, notch = null) {
   const hd = d / 2;
   const cut = -cutZ;
   const shape = new THREE.Shape();
@@ -238,7 +238,13 @@ function slabPieceShape(x0, x1, d, radius, cutZ, keep) {
     shape.lineTo(x1 - radius, -hd);
     shape.absarc(x1 - radius, -hd + radius, radius, -Math.PI / 2, 0, false);
     shape.lineTo(x1, cut);
-    shape.lineTo(x0, cut);
+    // Where the river turns down past the ring road (`notch`) the slab stops at that road and starts again
+    // beyond the water, both edges under the bend's own land (city/sandbar.js).
+    if (notch) {
+      shape.lineTo(notch.x, cut);
+      for (const [x, z] of notch.steps) shape.lineTo(x, -z);
+      shape.lineTo(x0, -notch.z);
+    } else shape.lineTo(x0, cut);
     shape.lineTo(x0, -hd + radius);
     shape.absarc(x0 + radius, -hd + radius, radius, Math.PI, Math.PI * 1.5, false);
   } else {
@@ -253,17 +259,70 @@ function slabPieceShape(x0, x1, d, radius, cutZ, keep) {
   return shape;
 }
 
+/** The river's own width, bank to bank (`waterEdges`, city/river.js, which this file cannot ask while it loads). */
+const RIVER_WIDE = 12.2;
+/** Where the river's bend takes the +z slab away: west of `x`, down to `z` (short of the slab's round corner). Null on a river without one. */
+function bendNotch() {
+  const bend = riverBend();
+  if (!bend) return null;
+  const x = lineX(0) - halfRoadZ(0) - 0.8;
+  const z = Math.min(riverRoadKerbs().z1 + bend.drop + Math.max(0, ((bend.wideEnd ?? 0) - RIVER_WIDE) / 2), SLAB_Z / 2 - SLAB_RADIUS - 0.4);
+  // The loading bay (city/layby.js) is the slab's own asphalt, out to under the kerb round it: laid as a plate of its
+  // own it drew its edge as a line down the road.
+  const bay = layBy();
+  const steps = bay && bay.z0 < z ? [[x, bay.z0], [x - bay.depth, bay.z0], [x - bay.depth, z]] : [[x, z]];
+  return { x, z, steps };
+}
+
 /** The island's outlines: one shape, or two with the river between them. */
 function slabShapes(x0, x1, d, radius) {
   const banks = riverRoadKerbs();
   if (!banks) return [slabShape(x0, x1, d, radius)];
   // With a harbor each half's east side is the waterfront instead: a seawall, a pier and the dock
   // (city/harborplan.js), with the sea under all of it rather than more island.
-  if (harborPiers()) return [1, -1].map((side) => polygonShape(islandHalf(side, x0, radius)));
+  if (harborPiers()) {
+    const notch = bendNotch();
+    return [1, -1].map((side) => {
+      const half = islandHalf(side, x0, radius);
+      // It starts at the cut and goes down the west edge, so the notch takes its first few points.
+      return polygonShape(side > 0 && notch
+        ? [[notch.x, half[0][1]], ...notch.steps, [x0, notch.z], ...half.filter(([x, z]) => x > x0 || z > notch.z)]
+        : half);
+    });
+  }
   return [
-    slabPieceShape(x0, x1, d, radius, banks.z1, 'north'),
+    slabPieceShape(x0, x1, d, radius, banks.z1, 'north', bendNotch()),
     slabPieceShape(x0, x1, d, radius, banks.z0, 'south'),
   ];
+}
+
+/** How far the ground runs on past the lots' own edges: to where the fog has closed whatever its billows do. */
+const YARD_PAST = 14;
+
+/**
+ * The yards of the lots across the west ring road (`EDGE_LOTS`, city/blockswaps.js). One on the bend's land is a
+ * plate of paving over its lawn; one past the end of that is a kerbed block, like the city's, on asphalt carried
+ * out under the slab's own fade. That asphalt lies 0.02 low, so where the two overlap they do not share a plane.
+ */
+function edgeLotGround() {
+  const parts = [];
+  const land = riverBend() ? riverRoadKerbs().z0 - bendLand(-1) : Infinity;
+  const out = edgeLots().filter((lot) => lot.z0 < land);
+  for (const { x0, x1, z0, z1 } of edgeLots()) {
+    const [w, d, cx, cz] = [x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2];
+    const raised = z0 < land;
+    if (raised) parts.push(curbBox(w, KERB_H, d, cx, 0, cz, color('kerb')));
+    const inset = raised ? PAVE_INSET * 2 : 0;
+    parts.push(paveWalk(roundedPaint(w - inset, d - inset, cx, cz, color('sidewalk'), KERB_H + (raised ? 0.01 : 0.03)),
+      { x0, x1, z0, z1 }, BUILT_WALK));
+  }
+  if (out.length) {
+    const x0 = Math.min(...out.map((l) => l.x0)) - YARD_PAST;
+    const x1 = lineX(0) - halfRoadZ(0);
+    const z0 = Math.min(...out.map((l) => l.z0)) - YARD_PAST;
+    parts.push(groundMat(paint(x1 - x0, land - z0, (x0 + x1) / 2, (z0 + land) / 2, color('asphalt'), -0.02), MAT.ASPHALT));
+  }
+  return parts;
 }
 
 /** A world-space (x, z) polygon as a Shape, wound anticlockwise in shape space like the slab's. */
@@ -352,8 +411,11 @@ function asphaltFade(shape, x0, x1, d, radius) {
   const banks = riverRoadKerbs();
   const seaFrom = seaStartX();
   const near = (a, b) => Math.abs(a - b) < 1e-6;
+  const notch = bendNotch();
   const onCut = banks
-    ? outline.map((p) => near(-p.y, banks.z0) || near(-p.y, banks.z1)
+    ? outline.map((p) => near(-p.y, banks.z0) || near(-p.y, banks.z1) || (notch && near(-p.y, notch.z))
+      // The loading bay's corners too: its edges stand between the river and the bay's own kerb, not on the coast.
+      || (notch && notch.steps.some(([x, z]) => near(p.x, x) && near(-p.y, z)))
       || p.x >= coastArcStart(-p.y > 0 ? 1 : -1) - 1e-6
       // And the south shore, which is a wall standing in the sea like the seawall it continues.
       || onShoreline(p.x, -p.y))
@@ -461,6 +523,8 @@ export function createGround(rng, blocks) {
       }
     }
   }
+
+  parts.push(...edgeLotGround());
 
   // The platforms round the Y and the V are polygons (city/yjunction.js). The loops below still
   // lay their rectangles, into `unused`, so that every platform after them keeps its colour draws.

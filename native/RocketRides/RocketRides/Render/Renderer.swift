@@ -315,7 +315,7 @@ final class Renderer {
                            "uJunctionBand", "uJunctionStyle", "uJunctionMortar", "uJunctionAt", "uJunctionBrick", "uAlbedoView"]
     private var paveBytes: [SIMD4<Float>] = []
     /// The water's uniforms, as `Water` in Shaders.metal lays them out (city/riverwater.js `waterState`).
-    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 34)
+    private var waterBytes: [SIMD4<Float>] = Array(repeating: SIMD4<Float>(), count: 38)
     /// -shadowside 0|1|2: every caster drawn with that side, to test the rule (a parity aid).
     private let shadowCullTest: Int? = UserDefaults.standard.object(forKey: "shadowside") != nil ? UserDefaults.standard.integer(forKey: "shadowside") : nil
 
@@ -324,6 +324,10 @@ final class Renderer {
     private var aoPipe: MTLRenderPipelineState!
     private var compositePipe: MTLRenderPipelineState!
     private var inkPipe: MTLRenderPipelineState!
+    private var inkNearPipe: MTLRenderPipelineState!
+    /// Ink.h `INK_TILE`: the frame's pixels to one of `inkNear`'s, which says where anything that drives is.
+    private static let INK_TILE = 32
+    private var inkNear: MTLTexture?
     /// The bloom (game/gpubloom.js): on when the station's look has it, and only through the frame target.
     private var glow = false
     private var glowFirstPipe: MTLRenderPipelineState!, glowDownPipe: MTLRenderPipelineState!, glowUpPipe: MTLRenderPipelineState!
@@ -374,9 +378,10 @@ final class Renderer {
     /// `-lite 1` forces it on any GPU, to look at it or time it; `-lite 0` forces it off.
     let lite: Bool
     static func isLite(_ device: MTLDevice) -> Bool { device.supportsFamily(.apple3) && !device.supportsFamily(.apple4) }
-    /// With `lite`: opaque draws that never discard get a pipeline without one (`-hsr 0` off), and
-    /// only the tiles of the city in view are drawn (`-cull 0` off). Neither changes the picture.
+    /// With `lite`: opaque draws that never discard get a pipeline without one (`-hsr 0` off).
     private let hsr = UserDefaults.standard.object(forKey: "hsr") == nil || UserDefaults.standard.bool(forKey: "hsr")
+    /// Everywhere: only the tiles of the city in view are drawn (`-cull 0` off). Where two surfaces tie, sorting
+    /// into tiles can settle it the other way: up to 236 of 3.2 million pixels of a still.
     private let cull = UserDefaults.standard.object(forKey: "cull") == nil || UserDefaults.standard.bool(forKey: "cull")
     /// A mesh's triangles sorted into tiles of `TILE` units, each with its bounds, by `Item.order`.
     private struct Tiles {
@@ -503,6 +508,7 @@ final class Renderer {
         }
         let cityBlending = station.header.cityBlending ?? [:]
         let cityEmissiveMap = Set(station.header.cityEmissiveMap ?? [])
+        let cityBloom = station.header.cityBloom ?? [:]
         for (di, (pi, part, dBaked)) in all.enumerated() {
             var d = dBaked
             if pi == 0, let k = d.key, missing.contains(k) { continue }
@@ -551,6 +557,7 @@ final class Renderer {
             u.alphaTest = d.alphaTest ?? 0
             if pi == 0, let k = d.key, cityEmissiveMap.contains(k) { u.emissive.w = 1 }   // emissive x map (Shaders.metal `emap`)
             u.bloom = d.bloom ?? 0
+            if pi == 0, let k = d.key, let b = cityBloom[k] { u.bloom = b }
             if let w = d.water {
                 u.water = ["river": 1, "pond": 2, "rinkpond": 3, "lake": 4][w.kind] ?? 0
                 if let p = w.pond { u.pond = v4(p) }
@@ -695,6 +702,7 @@ final class Renderer {
                 SIMD4(c("REACH_SHOULDER"), c("ISLE_SHELF"), c("BED_LEDGE"), c("BED_SLOPE")),
                 SIMD4(c("CAUSTIC_SCALE"), c("CAUSTIC_STRETCH"), c("FLOW_SPEED"), c("FLOW_SHADE")),
                 SIMD4(c("FLOW_SHEEN"), c("FOAM"), c("FOAM_W"), c("ISLE_ROLL")),
+                v4(a("uWaterBend")), v4(a("uWaterTurn")), v4(a("uWaterWide")), v4(a("uWaterEase")),
             ]
             if w.style != "smooth" { print("[native] water style \(w.style ?? "?") is not ported; drawing smooth") }
         }
@@ -741,7 +749,7 @@ final class Renderer {
         try compile(wants) { progress?("compile", $0) }
         if lite { _ = focusPipes }
         closeArchive()
-        if lite && cull { for it in every { tile(it) } }
+        if cull { for it in every { tile(it) } }
         let sd = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .depth32Float, width: mapSize, height: mapSize, mipmapped: false)
         sd.usage = [.renderTarget, .shaderRead]
         sd.storageMode = .private
@@ -1051,6 +1059,10 @@ final class Renderer {
         if !lite {
             q.fragmentFunction = try lib.makeFunction(name: "fs_composite_ink", constantValues: c)
             inkPipe = try built(q)
+            q.fragmentFunction = try lib.makeFunction(name: "fs_ink_near", constantValues: c)
+            q.colorAttachments[0].pixelFormat = .r8Unorm
+            inkNearPipe = try built(q)
+            q.colorAttachments[0].pixelFormat = Renderer.colorFormat
         }
         #endif
         q.fragmentFunction = try lib.makeFunction(name: "fs_sharpen", constantValues: c)
@@ -1146,7 +1158,7 @@ final class Renderer {
             f.edgeFogSun = v4(e.sun)
             f.edgeFlags = SIMD4(1, e.shade ? 1 : 0, e.cost ? 1 : 0, 0)
             func c(_ k: String, _ i: Int = 0) -> Float { e.consts[k].map { i < $0.v.count ? $0.v[i] : 0 } ?? 0 }
-            f.fogA = SIMD4(c("FOG_HALF_X"), c("FOG_HALF_Z"), c("FOG_RADIUS"), c("FOG_START"))
+            f.fogA = SIMD4(0, 0, 0, c("FOG_START"))
             f.fogB = SIMD4(c("FOG_END"), c("FOG_BILLOW"), c("FOG_SLOPE"), c("FOG_WARP"))
             f.fogC = SIMD4(c("FOG_WARP_SPEED"), c("FOG_LIGHT_STEP"), c("FOG_LIGHT_GAIN"), c("FOG_RIM_LIT"))
             f.fogD = SIMD4(c("FOG_SHADE_IN"), c("FLOOR_Y"), c("FOG_BODY", 0), c("FOG_BODY", 1))
@@ -1189,6 +1201,17 @@ final class Renderer {
     /// The grade's LUT as a 3D texture (half floats: filterable everywhere). A neutral 2³ when the
     /// station has none, so the binding always exists.
     /// The value noise's lattice for `lite` (Shaders.metal `latticeNoise`), exact inside +-128.
+    /// The line the fog of war keeps to, as the map of distances `kerb` reads (`FogLine`, Sim/HandMap.swift). Made on the
+    /// first frame: the points come with Data/sim.json, which some of the tools load after the renderer.
+    private lazy var fogLine: MTLTexture = {
+        let n = FogLine.SIZE
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Float, width: n, height: n, mipmapped: false)
+        d.usage = .shaderRead
+        let t = device.makeTexture(descriptor: d)!
+        t.replace(region: MTLRegionMake2D(0, 0, n, n), mipmapLevel: 0, withBytes: FogLine.map.map { Float16($0) }, bytesPerRow: n * 2)
+        return t
+    }()
+
     private func makeNoise() -> MTLTexture {
         let n = lite ? 256 : 1
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rg16Unorm, width: n, height: n, mipmapped: false)
@@ -1368,6 +1391,7 @@ final class Renderer {
             frameTex = tex(Renderer.colorFormat, w, h)
             shareTex = tex(Renderer.shareFormat, w, h)
             aoTex = tex(.r8Unorm, (w + 1) / 2, (h + 1) / 2)
+            if inkPipe != nil { inkNear = tex(.r8Unorm, (w + Renderer.INK_TILE - 1) / Renderer.INK_TILE, (h + Renderer.INK_TILE - 1) / Renderer.INK_TILE) }
             if glow {
                 // three's RenderTarget sizes: half rounded, then each level half the last, floored.
                 let hw = max(1, Int((Double(w) / 2).rounded())), hh = max(1, Int((Double(h) / 2).rounded()))
@@ -1472,7 +1496,7 @@ final class Renderer {
             let ni = g.indices.isEmpty ? nv : g.indices.count
             if nv == 0 || ni == 0 { continue }
             // The tyre marks' pools with every mark faded out: blended at alpha 0, so nothing to draw.
-            if lite && cull && (name == "skid-marks" || name == "wet-tracks") && g.alphas.allSatisfy({ $0 <= 0 }) { continue }
+            if cull && (name == "skid-marks" || name == "wet-tracks") && g.alphas.allSatisfy({ $0 <= 0 }) { continue }
             let need = nv * 40 + ni * 4
             var ring = geoBuffers[name] ?? [nil, nil, nil]
             var slot = ring[frameSlot]
@@ -1534,7 +1558,7 @@ final class Renderer {
             }
             // Past its buffer (the photographers' cars, in slots beyond the traffic's own) a pool has to be
             // packed whatever the cull says, or the live cars at its end are the ones cut off.
-            if lite && cull || set.count > (dynCapacity[name] ?? 0) { Renderer.dropEmpty(&set) }
+            if cull || set.count > (dynCapacity[name] ?? 0) { Renderer.dropEmpty(&set) }
             let n = min(set.count, dynCapacity[name] ?? 0, set.matrices.count / 16)
             dynCounts[name] = n
             if n == 0 { continue }
@@ -1672,6 +1696,7 @@ final class Renderer {
         e.setFragmentTexture(lut, index: 1)
         e.setFragmentTexture(roadPaint, index: 4)
         e.setFragmentTexture(noise, index: 9)
+        e.setFragmentTexture(fogLine, index: 11)
         paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         if let t = waterTime, waterBytes.count > 8 { waterBytes[8].w = t }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
@@ -1762,6 +1787,19 @@ final class Renderer {
             if garage == nil { focus = nil } else if focus == nil { focus = focusPipes.map { GarageFocus(device: device, pipes: $0) } }
             let shown = ink != nil ? frameTex : garage.flatMap { focus?.encode(cb, frame: frameTex, depth: depthTex, shot: $0) } ?? frameTex
 
+            if let ink, ink.traffic > 0, let inkNear, let inkNearPipe {
+                let np = MTLRenderPassDescriptor()
+                np.colorAttachments[0].texture = inkNear
+                np.colorAttachments[0].loadAction = .dontCare
+                np.colorAttachments[0].storeAction = .store
+                let ne = cb.makeRenderCommandEncoder(descriptor: np)!
+                ne.label = "ink near"
+                ne.setRenderPipelineState(inkNearPipe)
+                ne.setFragmentTexture(shareTex, index: 0)
+                ne.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                ne.endEncoding()
+            }
+
             // While the glass is wet the frame ends in a target of the lens's own (main.js L809-817).
             let lens = inputs?.look.lensOn == true && wu != nil ? layers : nil
             let finished = lens?.ensureLensSource(w: target.width, h: target.height, color: Renderer.colorFormat) ?? target
@@ -1776,6 +1814,7 @@ final class Renderer {
                 var k = ComicInk.uniforms(ink, w: renderW, h: renderH, points: pointsHigh ?? Float(renderH), spanX: spanX, viewProj: f.viewProj)
                 ce.setRenderPipelineState(inkPipe)
                 ce.setFragmentBytes(&k, length: MemoryLayout<InkU>.stride, index: 1)
+                ce.setFragmentTexture(inkNear, index: 5)
             } else { ce.setRenderPipelineState(compositePipe) }
             a.sharpen = sharpen
             ce.setFragmentBytes(&a, length: MemoryLayout<AOU>.stride, index: 0)
@@ -2343,6 +2382,7 @@ final class Renderer {
         e.setFragmentTexture(lut, index: 1)
         e.setFragmentTexture(roadPaint, index: 4)
         e.setFragmentTexture(noise, index: 9)
+        e.setFragmentTexture(fogLine, index: 11)
         paveBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 3) }
         waterBytes.withUnsafeBytes { e.setFragmentBytes($0.baseAddress!, length: $0.count, index: 4) }
         bindWeather(e, wu: &mwu, maps: maps, mirror: nil)

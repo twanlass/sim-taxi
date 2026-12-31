@@ -47,9 +47,11 @@ export async function openGame({ base, query, width = 852, height = 393, dpr = 1
 
 /**
  * What the app has not ported, which a bake leaves off the map: standing in the city it would be a fence that
- * is never hit, or a ramp that is not one.
+ * is never hit, or a ramp that is not one. Nothing on the map now: the one shaped by hand is the app's too, and the
+ * headless tools build it with `nativeLayout` (tools/nativelayout.mjs).
+ * The clouds (game/clouds.js) stay in the kit though neither draws them by default: `-clouds classic` flies them.
  */
-export const NOT_PORTED = '';
+export const NOT_PORTED = '&clouds=classic';
 
 /**
  * A standing park bench is part of the parks' own mesh on the web, folded out of it when the taxi hits it
@@ -63,6 +65,18 @@ export const foldBenches = (page) => page.evaluate(() => {
     p.standIn = null;
     p.body.visible = true;
   }
+});
+
+/**
+ * The police station's flag lies flat, as Game/CityFlag.swift wants it: the game's own wave writes on into the
+ * attributes it was built with, which nothing draws from then on.
+ */
+export const layFlagFlat = (page) => page.evaluate(() => {
+  const flag = window.__taxi.scene.getObjectByName('city-flag');
+  if (!flag) return;
+  const g = flag.geometry.clone();
+  g.attributes.position.array.set(flag.userData.flat);
+  flag.geometry = g;
 });
 
 /**
@@ -775,6 +789,8 @@ export function swapSubtree(dump, part, name, { worn = false } = {}) {
     }
     const node = h.nodes[inKit.get(id)];
     Object.assign(node, { position: src.position, quaternion: src.quaternion, scale: worn ? node.scale : src.scale });
+    // The taxi's shell says where its rear wheels start, and the app folds away everything after that.
+    if (src.bodyCount != null) node.bodyCount = src.bodyCount;
     if (node.draw == null) return;
     const d = fresh[src.draw - draws];
     // All of the new draw but where it hangs: the look can change as well as the shape.

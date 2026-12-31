@@ -1930,6 +1930,28 @@ vanished. Tyler: it "kinda reads like a badge". Five looks were drawn, then four
 newspaper look", and he took the front page. `?itempage=classic` has the button back, with today's pictures: the shop cards had been
 the oil plate and its nozzle, the faceted 🚨 with its rays, and the ghost rising, all too fine to read at that size.
 
+## Shift traffic that climbed with the deliveries (until 2026-12-30)
+
+[Now](gameplay.md#the-shift-plan): about 12 vehicles in every shift.
+
+For its first day the shift plan took its room off the difficulty curve's count, one car a cruiser and one
+and a half a robo-taxi (`roomFor`). The curve climbs from 12 to 22 over the first 12 deliveries on Easy (10 on
+Regular, 7 on Hard), so a player just making each quota had 12 to 13 vehicles in shift 1, 15 to 19 in shift 3,
+18 to 21 in shift 4 and about 20 from there. Tyler, playing it: "Shift 3 starts to feel like you're stuck in rush
+our traffic".
+
+## Cops, then VIPs, then robo-taxis, each to stay (until 2026-12-30)
+
+[Now](gameplay.md#the-shift-plan): each has a shift alone first.
+
+Timed shifts used to stack: one cruiser from shift 2 and another every second shift up to three, a
+special rider from shift 3 and one more every three shifts, one robo-taxi from shift 4 and one more
+every shift up to four. By shift 4 all three were out at once, on top of the traffic the difficulty
+curve had already grown to 22 cars. Packages and food orders were out from the first drop-off on. Tyler, 2026-12-30: "When it gets congested it's less fun to drive",
+and "let the shit just be about that before we combine stuff". The plan's first cut, for some hours, mixed from
+shift 5 and left the packages in every shift. `?shiftplan=classic` keeps the old order
+and the old traffic.
+
 ## Shift screens on black
 
 Until 2026-12-28 a timed shift started and ended on a black screen, and a missed one went straight to the
@@ -1972,7 +1994,7 @@ of the shift's fares were made, as one strip of taxi checkers with a white tick 
 on to the next tick; fares over the quota showed as "+1" after the strip. The checkers were fitted to whole pairs between
 ticks (`checkerWidth`), so eight fares cut the strip as cleanly as three. Short of the quota the number went red at 20 s
 and the missing fares blinked red under the clock; with it in, number and strip went green. The alarm clock was
-red with silver bells.
+red with silver bells, and until 2026-12-30 came only to a shift still short.
 
 ## The longer reel (2026-12-25 to 2026-12-29)
 
