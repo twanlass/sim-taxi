@@ -131,8 +131,8 @@ city's mesh (`createPoliceYard`). The sheds come from the industrial kit (`city/
 rise with it and the taxi hits them. No road reaches them, so nobody hails or is dropped off there. The fog of war
 comes in to the backs of both (`FOG_LINES`, [below](#the-fog-line)), and their roofs stand up out of it.
 
-`?handmap=classic` turns off everything placed by hand; `?handmap=trades` keeps only the traded blocks, which is what the
-native app has of it ([native.md](native.md#the-burger-joints-smoke-the-second-storey-and-no-clouds)).
+`?handmap=classic` turns off everything placed by hand; `?handmap=trades` keeps only the traded blocks. The
+[native app](native.md#the-map-shaped-by-hand-port-of-1185) has all of it, baked.
 
 ### Shaping the bends in Edit mode
 
