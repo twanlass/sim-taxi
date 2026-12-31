@@ -1174,6 +1174,7 @@ final class StoryWire {
             c.group.position = SIMD3(Float(cruiser.position.x), Float(cruiser.position.y), Float(cruiser.position.z))
             let q = cruiser.quaternion
             c.group.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
+            c.group.scale = SIMD3(repeating: Float(CAR_SCALE))
             for w in c.wheels { w.setEuler(0, cruiser.wheelAngle, 0) }
             c.red?.visible = cruiser.redVisible
             c.blue?.visible = cruiser.blueVisible

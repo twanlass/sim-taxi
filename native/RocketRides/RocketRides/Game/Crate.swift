@@ -138,9 +138,8 @@ func crateTruckMatrix(_ traffic: Traffic, _ car: Car) -> M4? {
 
 /// The box a car sweeps, for what it drives into: half length and half width.
 func crateExtents(_ car: Car) -> (Double, Double) {
-    if car.isTaxi { return (TAXI_TAILPIPE_BACK, CAR_W * 0.59) }
-    if car.isTruck { return (TRUCK_LEN / 2, TRUCK_W / 2) }
-    return (CAR_LEN / 2, CAR_W / 2)
+    let k = CAR_SCALE / 2
+    return car.isTruck ? (TRUCK_LEN * k, TRUCK_W * k) : (CAR_LEN * k, CAR_W * k)
 }
 
 let crateOne = SIMD3<Double>(1, 1, 1)

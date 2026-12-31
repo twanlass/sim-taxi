@@ -112,7 +112,7 @@ extension Game {
         // is one more instance on the end of the traffic's own body and wheel pools.
         if let lead = film.leadCar(), rig.carBody.count > 1 {
             let paint = rig.carBody[1]
-            let m = compose(SIMD3(lead.x, ROAD_Y, lead.z), axisAngle(SIMD3(0, 1, 0), lead.yaw), SIMD3(1, 1, 1))
+            let m = compose(SIMD3(lead.x, ROAD_Y, lead.z), axisAngle(SIMD3(0, 1, 0), lead.yaw), SIMD3(repeating: CAR_SCALE))
             func append(_ name: String, _ m: M4) {
                 var set = out[name] ?? InstanceSet()
                 set.matrices = Array(set.matrices.prefix(set.count * 16))

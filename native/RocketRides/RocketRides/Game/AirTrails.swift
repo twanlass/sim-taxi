@@ -7,7 +7,7 @@ import Foundation
 // `-airtrails classic` is `?airtrails=classic`: none.
 
 /// Where the wind comes off, in the drawn taxi's own space.
-let AIR_CORNER = (back: TAXI_TAILPIPE_BACK - 0.15, y: TAXI_DECK_Y, side: 1.12)
+let AIR_CORNER = (back: TAXI_TAILPIPE_BACK - 0.15, y: TAXI_DECK_Y, side: 1.03)
 let AIR_TRAIL_LIFE = 0.6
 private let STEP = 0.4
 private let KEEP = 1200

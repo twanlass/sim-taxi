@@ -8,10 +8,9 @@ import Foundation
 /// `?scatter=classic` is not the default path: the watch always exists.
 let SCATTER = true
 
-private let TAXI_SCALE_ = 1.18   // geometry/taxi.js TAXI_SCALE
 /// The drawn taxi's half extents (the group is scaled, so it is longer than CAR_LEN).
-let TAXI_HALF_L = CAR_LEN / 2 * TAXI_SCALE_
-let TAXI_HALF_W = CAR_W / 2 * TAXI_SCALE_
+let TAXI_HALF_L = CAR_LEN / 2 * TAXI_SCALE
+let TAXI_HALF_W = CAR_W / 2 * TAXI_SCALE
 
 private let BODY_R = 0.45
 private let MARGIN = 0.6

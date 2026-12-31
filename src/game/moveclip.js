@@ -10,7 +10,7 @@ import { makeRng } from '../util/rng.js';
 import { propMaterial } from '../util/geo.js';
 import { PALETTE } from '../palette.js';
 import { carGeometry, CAR_LEN, CAR_W, ROAD_Y } from '../sim/traffic.js';
-import { wheelAnchors, wheelGeometry } from '../geometry/wheels.js';
+import { CAR_SCALE, wheelAnchors, wheelGeometry } from '../geometry/wheels.js';
 
 // A move, acted out: the short clip on a New Move card (game/newmove.js), filmed **in the player's
 // own city**. A real stretch of road, picked when the card opens, at the game's own 3/4 view, with a
@@ -304,6 +304,7 @@ export function createMoveClip({ scene, camera, renderFrame, canvas, freeze, car
   // shells are — its body (rear wheels baked in) and the front pair, in one paint.
   const leadCar = reel.lead ? (() => {
     const group = new THREE.Group();
+    group.scale.setScalar(CAR_SCALE);
     const material = propMaterial();
     material.color.set(PALETTE.carBody[1]);
     const body = new THREE.Mesh(carGeometry(), material);

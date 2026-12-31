@@ -63,7 +63,7 @@ final class GameFx {
         flames = Flames(rng: Rng(runSeed + 133))
         taxiFx = TaxiFx(skids: skids, wetTracks: wetTracks, turfTracks: turfTracks, dust: dust, spray: spray, sparks: sparks, turf: turf, ambient: a)
         locoFlame = LocoFlame(palette: a)
-        racerFlame = LocoFlame(palette: a, back: CAR_LEN / 2 + 0.05, name: "racer-flame")
+        racerFlame = LocoFlame(palette: a, back: (CAR_LEN / 2 + 0.05) * CAR_SCALE, name: "racer-flame")
         glint = Glint(color: a.color("glint"))
         clouds = Clouds(a.section("clouds"))
         flyover = Flyover(rng: Rng(runSeed + 155))

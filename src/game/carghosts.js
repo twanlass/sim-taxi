@@ -157,9 +157,8 @@ export const FADE_BAND = 6;
  */
 export const GHOST_OPACITY = 0.62;
 
-// Rim thickness. NOT the taxi's 0.3 — that is applied before TAXI_SCALE = 1.18 on the taxi group,
-// so the taxi's rim renders at ≈0.354 units. Ambient cars carry no group scale, so 0.35 is what
-// matches the taxi's ≈2.7px trace at play zoom. Trucks take the same 0.35 rather than a thicker
+// Rim thickness, before CAR_SCALE like the taxi's 0.3 (geometry/ghostoutline.js). A hair heavier than
+// it, 0.38 drawn against 0.33: from when the taxi alone was scaled, and under half a pixel at play zoom. Trucks take the same 0.35 rather than a thicker
 // rim scaled to the vehicle: the line is a signal to the player, and a signal reads at one weight.
 const RIM = 0.35;
 

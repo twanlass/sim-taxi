@@ -42,7 +42,7 @@ const HEIGHT = 5.0;              // parapet line
 const DOOR_W = 5.4;
 const DOOR_H = 3.4;
 // How far the bay is sunk into the mass. Sized off the car that has to fit in it: the *drawn*
-// taxi is 4.01 units long (CAR_LEN through TAXI_SCALE — see the note on `parkedX` in
+// taxi is 3.71 units long (CAR_LEN through TAXI_SCALE — see the note on `parkedX` in
 // game/opening.js), and it parks with its nose clear of the shut door, so the bay needs that plus
 // the recess plus somewhere to put the back bumper.
 const BAY_D = 5.2;
@@ -266,7 +266,7 @@ const PIPE_OUT = 0.28;           // how far it pokes back past the tail
 const FLAME_PROUD = 0.03;        // each inner layer stands this much prouder than the one under it
 
 // --- The 3D model (`?depot=model`) ---
-// The taxi sign. A size up on the player's car (drawn at TAXI_SCALE = 1.18) so that side by side
+// The taxi sign. A size up on the player's car (drawn at TAXI_SCALE = 1.09) so that side by side
 // the one on the roof is plainly the bigger of the two — the cue that it is a model and not a car.
 const TAXI_SIGN_SCALE = 1.5;
 // Banked onto one side, off level: enough that it never reads as parked, not so much it reads as

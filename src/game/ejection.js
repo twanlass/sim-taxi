@@ -58,7 +58,7 @@ export const EJECT_CLOSING = 18;
 
 // The figure is the riders' rig at this fraction of their size. Riders are deliberately oversized
 // (see geometry/person.js) and full size looked like a second passenger rather than the driver;
-// at 0.8 it is ~2.7 tall against the drawn taxi's 4.01 length, which still reads as a person.
+// at 0.8 it is ~2.7 tall against the drawn taxi's 3.71 length, which still reads as a person.
 const SCALE = 0.8;
 // Where the middle of the figure sits in its own frame, before SCALE — between the hips (1.15)
 // and the shoulders (2.25). The tumble pivots here, not at the feet.

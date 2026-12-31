@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { color } from '../palette.js';
 import { carGeometry } from '../sim/traffic.js';
-import { SILL_Y } from '../geometry/wheels.js';
+import { CAR_SCALE, SILL_Y } from '../geometry/wheels.js';
 import { cloneProp, propMaterial } from '../util/geo.js';
 import { alsoWarm } from '../util/warmvariants.js';
 import { findRoute, junctionAhead, planOrigin, serviceLaneCost } from './route.js';
@@ -110,6 +110,7 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
   const rigs = Array.from({ length: PAP_CARS }, (_, n) => {
     const group = new THREE.Group();
     group.name = `paparazzi-${n}`;
+    group.scale.setScalar(CAR_SCALE);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = true;
     mesh.receiveShadow = true;

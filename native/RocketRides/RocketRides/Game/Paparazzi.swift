@@ -295,7 +295,7 @@ final class Paparazzi {
         if !everOut && !rigs.contains(where: { $0.visible }) { return }
         everOut = true
         for (n, rig) in rigs.enumerated() {
-            put(&out, n, rig.visible ? compose(rig.position, rig.quaternion, SIMD3(1, 1, 1)) : zeroMatrix, rig.wheelAngle, Paparazzi.paint)
+            put(&out, n, rig.visible ? compose(rig.position, rig.quaternion, SIMD3(repeating: CAR_SCALE)) : zeroMatrix, rig.wheelAngle, Paparazzi.paint)
         }
         drawWrecks(into: &out)
     }

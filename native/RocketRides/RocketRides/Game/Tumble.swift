@@ -34,7 +34,7 @@ private let SQUARE = 0.6             // rad off its lane it may be left at
 private let UP = V3(0, 1, 0)
 private func wrap(_ a: Double) -> Double { atan2(sin(a), cos(a)) }
 
-/// Half length, height and width, and how much heavier than a car.
+/// Half length, height and width (the sim's, not CAR_SCALE's: game/tumble.js), and how much heavier than a car.
 private struct Shape {
     let l: Double, h: Double, w: Double, mass: Double
     static let car = Shape(l: CAR_LEN / 2, h: 0.72, w: CAR_W / 2, mass: 1)

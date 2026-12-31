@@ -133,7 +133,7 @@ const RISE_PITCH = 0.6;
 // How far behind the shut curtain the taxi's nose parks.
 //
 // **Measured off the drawn car, not the simulated one**, which is the whole point of the constant.
-// The taxi group wears `TAXI_SCALE` = 1.18, so the body on screen is 4.01 units long where
+// The taxi group wears `TAXI_SCALE` = 1.09, so the body on screen is 3.71 units long where
 // `CAR_LEN` says 3.4 — and parking it by half of CAR_LEN put the nose a third of a unit *through* a
 // closed door: a yellow rectangle stamped across the middle of the shutter, and the first thing
 // anyone looking at the shot saw. `TAXI_TAILPIPE_BACK` is that half-length, already exported from
