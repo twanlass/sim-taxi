@@ -1,3 +1,4 @@
+import { BIG_HITS } from './bighits.js';
 import * as THREE from 'three';
 import { LANE, ROAD_W, isRiverGap } from '../city/grid.js';
 import { cityNetwork } from '../city/roadnet.js';
@@ -172,13 +173,15 @@ const CONE_PIVOT = 0.9;        // radians of yaw per unit slid: a cone on its si
 // A cone caught by a trestle going over is thrown harder than one the taxi merely clipped: the
 // blast is the event, the cone is only reporting it. 1.5 rather than a bigger number because the
 // throw is *also* scaled by the taxi's speed, and the two multiply — see `knock`.
-const SMASH_POWER = 1.5;
+const SMASH_POWER = BIG_HITS ? 2 : 1.5;
 // ...which is why there is a ceiling on the vertical. At the overdrive top the speed term alone is
 // 2.15, so 7.6 · 2.15 · 1.5 would launch a cone at 24 m/s: an apex of eleven units, most of a
 // second of hang time, and a cone that leaves frame entirely on a close shot. 13 tops out at 3.25
 // units — about a car length of air, high enough to read as flipped and low enough to stay in the
 // picture with the thing that flipped it.
-const CONE_VY_MAX = 13;
+const CONE_VY_MAX = BIG_HITS ? 17 : 13;   // 5.6 units: over the car (game/bighits.js)
+// The trestle's splinters, straight up, u/s.
+const CHIP_UP = BIG_HITS ? [6, 14] : [3.4, 8.2];
 
 const TRESTLE_FLIGHT = 0.85;   // seconds a knocked trestle spends cartwheeling
 const TRESTLE_THROW = 4.6;     // and how far downfield it lands
@@ -957,7 +960,7 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
       const spray = rng.range(-4.6, 4.6);
       chip.vx = barrier.forward.x * along * barrier.dir + barrier.across.x * spray;
       chip.vz = barrier.forward.z * along * barrier.dir + barrier.across.z * spray;
-      chip.vy = rng.range(3.4, 8.2);
+      chip.vy = rng.range(CHIP_UP[0], CHIP_UP[1]);
 
       // Fall time from the plank line to the road, out of the same quadratic the position uses —
       // not the cone's symmetric 2·vy/g, because a chip starts a metre up and lands at zero, so its

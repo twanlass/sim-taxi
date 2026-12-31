@@ -46,8 +46,8 @@ final class SmashPay {
         }
         // Just under half the wreck's 2.4: a trestle exploding across the windscreen.
         hooks.kickShake(1.1)
-        // A proper burst (dust.js defaults), not the two puffs a boosting taxi lays down.
-        hooks.dust(e.x, e.z, hooks.taxiYaw(), 26, 1)
+        // A proper burst, not the two puffs a boosting taxi lays down.
+        hooks.dust(e.x, e.z, hooks.taxiYaw(), 34, 1.15)
     }
 
     /// The square's furniture is one combo however much of it goes: six things stand within a taxi's
@@ -63,7 +63,7 @@ final class SmashPay {
         // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
         if !hooks.gameOver() && !again && kind != "bench" { hooks.landCombo(square ? "square" : kind == "cart" ? "hotdog" : "mailbox") }
         // The barricade's, turned down further: a box of letters, not a trestle.
-        hooks.kickShake(0.7)
+        hooks.kickShake(1)
     }
 
     /// main.js `hydrants.onSmash`: the post box's terms, and harder the faster it went.
@@ -78,7 +78,7 @@ final class SmashPay {
         if e.first && !hooks.gameOver() { hooks.landCombo("fence") }
         if e.boards == 0 { return }
         let k = min(1, Double(e.boards) / 4)
-        hooks.dust(e.x + e.dx * 1.6, e.z + e.dz * 1.6, atan2(-e.dz, e.dx), Int(jsRound(4 + 6 * k)), 0.5)
+        hooks.dust(e.x + e.dx * 1.6, e.z + e.dz * 1.6, atan2(-e.dz, e.dx), Int(jsRound((8 + 14 * k) * hitForce(e.v))), 0.7)
         hooks.kickShake(0.3 + 0.5 * k + min(e.v, 20) * 0.01)
     }
 

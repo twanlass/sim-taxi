@@ -87,6 +87,8 @@ final class GameFx {
         burgerSmoke = VentSmoke(signs["burger"], wind: manholeSteam?.wind ?? 1)
         leaves = Leaves(rng: Rng(runSeed + 337), section: a.section("leaves"), squall: nil, burstRng: Rng(runSeed + 383))
         foliage = Foliage(a)
+        foliage.dust = { [unowned self] x, z, yaw, count, power in self.dust.burst(x, z, yaw, count, power) }
+        foliage.kickShake = { [unowned self] k in self.onShake(k) }
         taxiFx.onEvent = { [unowned self] e in if case .shake(let k) = e { self.onShake(k) } }
     }
 

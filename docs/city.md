@@ -2169,6 +2169,16 @@ prop goes over, and a spray of letters or hot dogs. The letters flutter down (pa
 dogs drop and bounce once. Everything lies there for a few seconds and sinks away, and a fresh prop
 comes back up 35s later once the taxi is out of the way.
 
+**A big hit** (Tyler, 2026-12-31: "throw up more mail, more dust"; game/bighits.js, `?bighits=classic` for
+the old one). The prop is knocked clear over the taxi: up, tumbling, down ahead of it, one more hop, and it
+stops at the front of a building rather than on top of one (`solidAt`). A post box throws 64 letters off the
+hit and pours 26 more along its flight, both 1.7 times life size, because at play zoom real ones were lost in the dust;
+a cart does the same with 30 and 10 hot dogs, a newspaper box with 40 and 16 papers. There is a burst of dust off the hit, a slow cloud that hangs over the
+spot, and a puff at each landing with the bump sound. The steel ones, post box and newspaper box, strike sparks on both bounces (`onLand`, game/sparks.js). All of it scales with `hitForce`, the taxi's speed over 16 u/s
+held between 0.35 and 1.25. The mail has to go up: the taxi covers the box within a tenth of a second.
+The same switch covers the trees ([gameplay.md](gameplay.md#steering)), the fences, the hydrants, the
+graveyard and the roadworks, and costs no speed or HP anywhere. No new sounds or models.
+
 **Where.** City seed (`seed + 211`). The cart works a **park's walk** and the post boxes stand on
 **built blocks** (Tyler: "place the hot dog cart around a park, and then the mailbox can be near
 anywhere"); the cart is placed first, since parks are few, and falls back to a built block in a
@@ -2220,7 +2230,8 @@ nothing else in the city moves for them. The two trees at the alley's mouths wer
 What the taxi's box touches flies, half of it off the bumper and half out to the side it was struck on
 (thrown at the car's own speed they passed through its doors all the way across); 45% of the boards snap
 and leave a stub. Boards within 1.35 of the gap are pulled over and stay leaning. They lie where they
-land for the run, except in the road, where they shrink away after 5s. Play again rebuilds it.
+land for the run, except in the road, where they shrink away after 5s. Since the big hits (2026-12-31,
+`?bighits=classic`) they go higher and wider with a wall of dust. Play again rebuilds it.
 
 **What it costs and pays.** No speed and no HP, the post box's terms: a fence that slowed the car would be
 a wall to go round. The first hit on each run lands **Knock Knock** (+0.5). Joystick mode only, like
@@ -2242,8 +2253,8 @@ hid a hydrant completely in the first build. Neighbors walk round them. Up to th
 [river's banks](river.md#the-sandbar-and-the-curving-banks-sandbarclassic).
 
 **The hit.** Any touch of the drawn taxi above 1 u/s, so an overtake that peeks up on to the pavement counts
-as well as Joystick mode. No speed and no HP. **Water Works** (+0.5). The hydrant goes up over the roof and
-bowls off up the street; one that stops in the road shrinks away after 6s. Neighbors within 4.5 run from it
+as well as Joystick mode. No speed and no HP. **Water Works** (+0.5). The hydrant goes up over the roof (higher, with
+dust and a first surge of water above the column, unless `?bighits=classic`) and bowls off up the street; one that stops in the road shrinks away after 6s. Neighbors within 4.5 run from it
 (`startle` in `game/scatter.js`, the same run they make from the taxi).
 
 **The water.** 9s at full pressure, then 2.6s of coughing down to nothing. Every drop is ballistic from the

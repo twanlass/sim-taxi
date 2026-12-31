@@ -73,6 +73,7 @@ import { createHydrants } from './game/hydrants.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
 import { createTreeSway, TREE_SWAY } from './game/treesway.js';
+import { BIG_HITS, hitForce } from './game/bighits.js';
 import { createGrass, lawnMask, lawnTest } from './city/grass.js';
 import { createCanopyFuzz } from './city/canopyfuzz.js';
 import { createGarage, LANDMARK as GARAGE_LANDMARK } from './city/garage.js';
@@ -3403,16 +3404,17 @@ const letterWord = letterHunt && document.getElementById('letter-word')
 // `?bridgewall=classic`: the river's walls at the bank streets' kerbs and each bridge's road edge, two
 // units inside the railings drawn on the walks and the footways (`RAIL_WALL` in game/freedrive.js).
 const BRIDGE_WALL = new URLSearchParams(window.location.search).get('bridgewall') !== 'classic';
+// One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
+const freeBoxes = steerFree && stick ? [
+  ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
+  ...(SKATE_WALL && !SKATE_RIDE && props.skatepark ? skateSolids(props.skatepark) : []),
+  ...(graveyard?.solids?.boxes ?? []),
+  ...(chainlink ? [chainlink.box] : []),
+] : [];
 const freeDrive = steerFree && stick ? createFreeDrive({
   drawbridge: () => freeBridge,
   groundAt: SKATE_RIDE && props.skatepark ? (x, z) => skateHeight(props.skatepark, x, z) : () => null,
-  // One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
-  boxes: [
-    ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
-    ...(SKATE_WALL && !SKATE_RIDE && props.skatepark ? skateSolids(props.skatepark) : []),
-    ...(graveyard?.solids?.boxes ?? []),
-    ...(chainlink ? [chainlink.box] : []),
-  ],
+  boxes: freeBoxes,
   posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
   // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);
   // `?ltrainposts=classic` drives through them as before.
@@ -3673,7 +3675,11 @@ const riverwalk = planRiverwalk();
 const placingProps = Boolean(import.meta.env.DEV && devMode);
 const streetProps = createStreetProps(scene, placedProps.settle(STREET_KINDS,
   [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props, ...planParkBenches(props)], STREETPROPS_MODE === 'on'),
-{ dust, rng: makeRng(runSeed + 212), live: placingProps });
+{
+  dust, rng: makeRng(runSeed + 212), live: placingProps,
+  // Not down on top of a building (`hit.slide` in game/streetprops.js).
+  solidAt: (x, z) => freeBoxes.some((b) => Math.abs(x - b.cx) < b.hx + 0.6 && Math.abs(z - b.cz) < b.hz + 0.6),
+});
 // A park's bench is in the parks' own mesh: one taken away by hand is folded out of it.
 for (const p of placedProps.dropped) p.plan.standIn?.(false);
 const standingBenches = props.benches.filter((b) => !placedProps.took('bench', b.x, b.z));
@@ -4272,6 +4278,32 @@ const FOLIAGE_MIN_V = 1.5;
 const FOLIAGE_GROUND_Y = KERB_H + 0.09;
 const bloomTint = new THREE.Color();
 
+// A big hit (game/bighits.js) on a tree or a bed. Every tree swings, the street's as well as the parks': the
+// bed at a median tree's foot shares its anchor, and at bed height the bend is a fiftieth of the crown's.
+// The leaves come in two lots, the shower the car tears off and the ones the crown shakes loose after it
+// has gone. The dust is off the ground at the foot, where the wheels went.
+function bigFoliageHit(f, speed, vx, vz) {
+  const k = hitForce(speed);
+  const opts = { vx, vz, groundY: FOLIAGE_GROUND_Y };
+  if (f.kind === 'tree') {
+    // Bigger crowns have more to lose: a park tree's lobe is about 1.2 across, a median tree's 0.7.
+    const size = Math.min(1.2, Math.max(0.6, f.r / 1.1));
+    treeSway?.shake(f.x, f.z, vx, vz, k, f.y + f.r);
+    leaves.burst(f.x, f.y, f.z, f.r, f.color, Math.round(56 * k * size), { ...opts, power: 1 + 0.7 * k });
+    leaves.shake(f.x, f.y, f.z, f.r, f.color, Math.round(24 * k * size), 1.3, { ...opts, vx: vx * 0.2, vz: vz * 0.2 });
+    dust.burst(f.x, f.z, traffic.taxi.yaw, Math.round(7 * k), 0.3 + 0.2 * k);
+    controller.kickShake(0.35 * k * size);
+    return;
+  }
+  // A bed is leaves and petals: half its own green, half off its blooms' palette.
+  const n = Math.round(14 * k);
+  leaves.burst(f.x, f.y, f.z, f.r, f.color, n, { ...opts, power: 0.8 + 0.6 * k });
+  for (let i = 0; i < n; i++) {
+    bloomTint.set(PALETTE.bloom[(i + Math.floor(Math.abs(f.x * 7 + f.z * 13))) % PALETTE.bloom.length]);
+    leaves.burst(f.x, f.y, f.z, f.r, bloomTint, 1, { ...opts, power: 0.8 + 0.6 * k });
+  }
+}
+
 function driveThroughFoliage() {
   if (!leaves || !foliageHits.length || !freeDrive?.active()) return;
   const car = traffic.taxi;
@@ -4291,6 +4323,10 @@ function driveThroughFoliage() {
     if (f.inside || d > reach) continue;
     f.inside = true;
     if (car.staged || speed < FOLIAGE_MIN_V) continue;
+    if (BIG_HITS) {
+      bigFoliageHit(f, speed, vx, vz);
+      continue;
+    }
     if (f.kind === 'tree') {
       // A park tree bends away along the car's travel, harder the faster it went through: a third
       // at a crawl, full at 16 u/s (the gas top), and on up to `STRENGTH_MAX` at the Loco top (18.7).
@@ -4440,7 +4476,8 @@ roadwork.onSmash(({ x, z, exit }) => {
   sfx?.play('crash', { gain: 0.5, rate: 1.25 });
   // A proper burst. Two ordinary puffs was what a boosting taxi lays down in two frames, so the
   // impact read as exhaust rather than as hitting something. See `dust.burst`.
-  dust.burst(x, z, traffic.taxi.yaw);
+  if (BIG_HITS) dust.burst(x, z, traffic.taxi.yaw, 34, 1.15);
+  else dust.burst(x, z, traffic.taxi.yaw);
 });
 // Rubble and the sawhorses round the hole: the taxi's body bounces (game/roadwork.js), and this
 // is the sound and the nudge of camera that go with it — a kerb's worth, not a barricade's.
@@ -4464,8 +4501,20 @@ streetProps.onSmash(({ kind }) => {
   // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
   if (!fares.state.gameOver && !again && kind !== 'bench') landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
   haptic('drift-kick');
-  controller.kickShake(0.7);
-  sfx?.play('crash', { gain: 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
+  controller.kickShake(BIG_HITS ? 1 : 0.7);
+  sfx?.play('crash', { gain: BIG_HITS ? 0.42 : 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
+});
+// ...and coming down again, for one that was sent flying. The steel boxes strike sparks off the pavement on both
+// bounces (Tyler, 2026-12-31: "when the metal boxes hit the ground, we could throw some sparks"): most of
+// them on ahead the way the box is skidding, the rest back, and higher than a wheel's so they clear the dust.
+const STEEL_PROPS = ['mailbox', 'newsbox'];
+streetProps.onLand(({ kind, x, y, z, yaw, k, first }) => {
+  if (first) sfx?.play('bump', { gain: 0.3 * k, rate: 1.3 });
+  if (!STEEL_PROPS.includes(kind)) return;
+  const n = (first ? 22 : 10) * k;
+  const spray = { reach: 1.1, lift: first ? 2.4 : 1.6 };
+  sparks.burst(x, y, z, yaw + Math.PI, Math.round(n * 0.65), 0, spray);
+  sparks.burst(x, y, z, yaw, Math.round(n * 0.35), 0, spray);
 });
 // Touchdown, off whichever ramp — the roadworks barricade or the crest of an arched bridge under
 // Loco Mode. One handler for both, because it is one event: `traffic.onTaxiLand` fires on the frame
@@ -6283,7 +6332,8 @@ function knockGraveMarkers() {
       dx: fx, dz: fz, v, foot: s.floor, h: s.height, w: Math.min(s.r * 2, 1.6),
       colour: paletteColor(colour), count: statue ? 6 : 3,
     });
-    dust.burst(s.x, s.z, taxi.yaw, statue ? 16 : 9, statue ? 0.8 : 0.55);
+    if (BIG_HITS) dust.burst(s.x, s.z, taxi.yaw, Math.round((statue ? 28 : 16) * hitForce(v)), statue ? 1 : 0.7);
+    else dust.burst(s.x, s.z, taxi.yaw, statue ? 16 : 9, statue ? 0.8 : 0.55);
     haptic('drift-kick');
     controller.kickShake(statue ? 0.9 : 0.5);
     sfx?.play('crash', { gain: statue ? 0.45 : 0.3, rate: statue ? 0.9 : 1.2 });
@@ -6296,7 +6346,8 @@ fences.onSmash(({ first, boards, dx, dz, v, x, z }) => {
   if (first && !fares.state.gameOver) landCombo('fence');
   if (!boards) return;
   const k = Math.min(1, boards / 4);
-  dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round(4 + 6 * k), 0.5);
+  if (BIG_HITS) dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round((8 + 14 * k) * hitForce(v)), 0.7);
+  else dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round(4 + 6 * k), 0.5);
   haptic('drift-kick');
   controller.kickShake(0.3 + 0.5 * k + Math.min(v, 20) * 0.01);
   sfx?.play('crash', { gain: 0.2 + 0.2 * k, rate: 1.45 });
@@ -6307,6 +6358,7 @@ const HYDRANT_SCARE = 4.5;
 hydrants.onSmash(({ x, z, v }) => {
   if (!fares.state.gameOver) landCombo('hydrant');
   neighbors?.startle(x, z, HYDRANT_SCARE);
+  if (BIG_HITS) dust.burst(x, z, traffic.taxi.yaw, Math.round(14 * hitForce(v)), 0.6);
   haptic('drift-kick');
   controller.kickShake(0.7 + Math.min(v, 20) * 0.015);
   // The crash, pitched up to a casting going. The water has no sound: there is no recording of one yet.
@@ -6349,8 +6401,8 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   // as cartoon (Tyler, 2026-12-22). The rubble and the dust are the hit.
   // Stone dust: a puff thrown on through the hole, and one hanging where the wall was.
   const yaw = Math.atan2(-dz, dx);
-  dust.burst(cx, cz, yaw, 14, 0.9, { linger: 1.2 });
-  dust.burst(cx, cz, yaw + Math.PI, 6, 0.5, { linger: 1.6 });
+  dust.burst(cx, cz, yaw, BIG_HITS ? 24 : 14, BIG_HITS ? 1.1 : 0.9, { linger: 1.2 });
+  dust.burst(cx, cz, yaw + Math.PI, BIG_HITS ? 10 : 6, BIG_HITS ? 0.7 : 0.5, { linger: 1.6 });
   return {};
 }
 
@@ -14288,6 +14340,8 @@ window.__taxi = {
   } : null,
   /** The wooden fences (game/fencesmash.js): `runs`, each with its two ends, its `pieces` and whether it has been `hit`. */
   fences,
+  /** The street furniture (game/streetprops.js): `props`, and `smash(prop, taxi)` by hand. */
+  streetProps,
   /** The fire hydrants (game/hydrants.js): `list`, each `up`, `air`, `down` or `gone`, `t` seconds since it went. */
   hydrants,
   /** The park trees' shake (game/treesway.js), null off Joystick mode or under `?treesway=classic`;

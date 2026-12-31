@@ -14,7 +14,7 @@ import simd
 // `propMaterial({ ao: false, smooth: true })`, DoubleSide, white vertex colour: the per-instance
 // colour is the whole tint. It receives shadow and casts none. No shader of its own.
 
-private let MAX_LEAVES = 448
+private let MAX_LEAVES = 960
 private let SHED_RATE = 0.85          // leaves a second off one crown at full weight
 private let CORE_SHED = 0.3           // what the cell's soaked middle still sheds, of the rim's rate
 private let GREEN_SHED = 0.25         // a crown still green holds on to most of its leaves
@@ -183,21 +183,21 @@ final class Leaves {
     /// `count` leaves thrown up out of a canopy at (x, y, z) of radius `r`, in `color` (linear),
     /// carried a little along (`vx`, `vz`) and landing at `groundY`.
     func burst(_ x: Double, _ y: Double, _ z: Double, _ r: Double, _ color: V3, _ count: Int,
-               vx cvx: Double = 0, vz cvz: Double = 0, groundY: Double = ROAD_REST_Y) {
+               vx cvx: Double = 0, vz cvz: Double = 0, groundY: Double = ROAD_REST_Y, power: Double = 1) {
         let R = burstRng
         for _ in 0..<max(0, count) {
             let slot = next
             next = (next + 1) % MAX_LEAVES
             if alive[slot] == 0 { live += 1 }
             let a = R.range(0, Double.pi * 2)
-            let out = R.range(BURST_OUT.0, BURST_OUT.1)
+            let out = R.range(BURST_OUT.0, BURST_OUT.1) * power
             let at = r * R.range(0.3, 0.9)
             px[slot] = x + cos(a) * at
             pz[slot] = z + sin(a) * at
             py[slot] = y + r * R.range(-0.4, 0.5)
             vx[slot] = cos(a) * out + cvx * BURST_CARRY
             vz[slot] = sin(a) * out + cvz * BURST_CARRY
-            lift[slot] = R.range(BURST_UP.0, BURST_UP.1)
+            lift[slot] = R.range(BURST_UP.0, BURST_UP.1) * power
             drag[slot] = BURST_DRAG
             fall[slot] = R.range(FALL.0, FALL.1)
             sway[slot] = R.range(SWAY.0, SWAY.1)
@@ -216,7 +216,32 @@ final class Leaves {
         }
     }
 
+    /// Trees still shaking: what comes off them after the hit, falling and not thrown.
+    private struct Shedding {
+        let x: Double, y: Double, z: Double, r: Double, color: V3, count: Int, seconds: Double
+        let vx: Double, vz: Double, groundY: Double
+        var t = 0.0, out = 0
+    }
+    private var shedding: [Shedding] = []
+    /// `count` more leaves out of the crown over `seconds`, most of them early, as it swings itself still.
+    func shake(_ x: Double, _ y: Double, _ z: Double, _ r: Double, _ color: V3, _ count: Int, _ seconds: Double,
+               vx: Double, vz: Double, groundY: Double) {
+        shedding.append(Shedding(x: x, y: y, z: z, r: r, color: color, count: count, seconds: seconds, vx: vx, vz: vz, groundY: groundY))
+    }
+    private func stepShedding(_ dt: Double) {
+        for i in shedding.indices.reversed() {
+            shedding[i].t += dt
+            let s = shedding[i]
+            let k = min(1, s.t / s.seconds)
+            let due = Int((Double(s.count) * (1 - (1 - k) * (1 - k))).rounded(.down))
+            if due > s.out { burst(s.x, s.y, s.z, s.r, s.color, due - s.out, vx: s.vx, vz: s.vz, groundY: s.groundY, power: 0.3) }
+            shedding[i].out = due
+            if k >= 1 { shedding.remove(at: i) }
+        }
+    }
+
     func update(_ dt: Double) {
+        if !shedding.isEmpty { stepShedding(dt) }
         if let squall, let cell = squall.cell(), cell.on {
             let reach = cell.r * 1.18 + LEAF_CELL_EDGE * max(1, squall.drizzleReach() ?? 1)
             for k in sources.indices {

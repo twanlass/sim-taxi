@@ -33,6 +33,8 @@ import { cityNetwork } from '../../src/city/roadnet.js';
 import { createRoadwork } from '../../src/game/roadwork.js';
 import { createStreetProps, planSquareProps, SQUARE_KINDS } from '../../src/game/streetprops.js';
 import { cityBends } from '../../src/city/yjunction.js';
+import { bankFloor } from '../../src/city/riverwalk.js';
+import { pondDist } from '../../src/city/pond.js';
 import { createComboMeter, formatMult } from '../../src/game/combometer.js';
 import { createBoost, BOOST_DURATION } from '../../src/game/boost.js';
 import { DRIFT_CHAIN } from '../../src/sim/traffic.js';
@@ -74,9 +76,15 @@ export function run({ seed, run, seconds = 330, every = 6, street, trace, scenar
   const roadwork = createRoadwork(makeRng(run + 177), scene, camera, { keepClear: [] });
   const dust = { burst: (x, z, yaw, count = 26, power = 1) => trace.line(step, 'D', 'dust', x, z, yaw, count, power) };
   const baked = JSON.parse(readFileSync('native/RocketRides/Data/world.json', 'utf8'));
-  const streetProps = createStreetProps(scene, [...baked.streetProps.plan.filter((p) => !p.paved).map((p) => ({
+  // The ground a riverwalk prop or a park's bench stands on, as tools/worldtrace.mjs has it.
+  const floorOf = ({ park: b, pond }) => (x, z) => {
+    if (!b) { const y = bankFloor(x, z) ?? 0; return y < 0 ? y - 0.6 : y; }
+    if (pond && pondDist({ shape: 'rink', ...pond }, x, z) < 0) return -0.6;
+    return x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 ? 0.35 + 0.01 : 0;
+  };
+  const streetProps = createStreetProps(scene, [...baked.streetProps.plan.filter((p) => p.lane).map((p) => ({
     ...p, lane: net.lanes.find((l) => l.id === p.lane), block: { type: p.type, bounds: p.bounds },
-  })), ...planSquareProps({ bends: cityBends() })], { dust, rng: makeRng(run + 212) });
+  })), ...planSquareProps({ bends: cityBends() }), ...baked.streetProps.plan.filter((p) => p.floor).map((p) => ({ ...p, paved: true, floor: floorOf(p.floor) }))], { dust, rng: makeRng(run + 212) });
   const combo = createComboMeter({ scope: 'meter' });
   const boost = createBoost();
   const timers = new Timers();
@@ -121,7 +129,7 @@ export function run({ seed, run, seconds = 330, every = 6, street, trace, scenar
       landCombo('stuntman');
     }
     controller.kickShake(1.1);
-    dust.burst(x, z, taxi.yaw);
+    dust.burst(x, z, taxi.yaw, 34, 1.15);
   });
   // L3485-3497
   const SQUARE_COMBO_GAP = 4;
@@ -130,8 +138,8 @@ export function run({ seed, run, seconds = 330, every = 6, street, trace, scenar
     const square = SQUARE_KINDS.includes(kind);
     const again = square && fares.state.elapsed - squareComboAt < SQUARE_COMBO_GAP;
     if (square && !again) squareComboAt = fares.state.elapsed;
-    if (!fares.state.gameOver && !again) landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
-    controller.kickShake(0.7);
+    if (!fares.state.gameOver && !again && kind !== 'bench') landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
+    controller.kickShake(1);
   });
   // L3521-3535, fired by the script below.
   const flatbedSmash = ({ x, z, yaw, byTaxi }) => {

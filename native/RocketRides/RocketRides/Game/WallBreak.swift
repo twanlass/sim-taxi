@@ -15,20 +15,20 @@ import simd
 private enum WB {
     /// Blocks per length knocked out: two of its wall and one of its coping.
     static let BLOCKS_PER_CHUNK = 3
-    static let GRIT_PER_CHUNK = 5
+    static let GRIT_PER_CHUNK = 10
     // Enough for two holes at once at five lengths a hole, the most a square hit takes (`HOLE_MAX`).
     static let MAX_BLOCKS = 36
-    static let MAX_GRIT = 60
+    static let MAX_GRIT = 120
     static let GRAVITY = 26.0            // armbreak's, which is the roadworks cones'
     // Thrown along the car's travel at this share of its speed, plus a pop off the bumper and a
     // spread either side.
     static let BLOCK_CARRY = (0.35, 0.65)
-    static let BLOCK_POP = (2.0, 5.0)
+    static let BLOCK_POP = (4.0, 9.0)
     static let BLOCK_SPREAD = 2.4
     static let BLOCK_SPIN = (4.0, 10.0)  // rad/s
     static let GRIT_CARRY = (0.2, 0.7)
-    static let GRIT_POP = (3.0, 7.5)
-    static let GRIT_SPREAD = 5.0
+    static let GRIT_POP = (5.0, 13.0)
+    static let GRIT_SPREAD = 7.0
     static let GRIT_SPIN = (10.0, 24.0)
     static let BOUNCE = 0.28
     static let BOUNCE_KEEP = 0.5
@@ -154,7 +154,7 @@ final class WallBreak {
             launch(p, x, foot + (h * (Double(k) + 0.5)) / Double(count), z, yaw, colour, size, dx, dz, v,
                    carry: WB.BLOCK_CARRY, pop: WB.BLOCK_POP, spread: WB.BLOCK_SPREAD, spinR: WB.BLOCK_SPIN, life: WB.BLOCK_LIFE)
         }
-        for _ in 0..<(count * 2) {
+        for _ in 0..<(count * 5) {
             let p = takeGrit()
             let g = range((0.08, 0.16))
             let px = x + (rng.next() - 0.5) * w
