@@ -173,11 +173,11 @@ Two independent seeds, and keeping them separate matters:
 
 | Seed | Controls | URL | Default |
 |---|---|---|---|
-| **city seed** | layout, buildings, props, parks, arterials | `?seed=` | random each load (shot mode pins `71624`) |
+| **city seed** | layout, buildings, props, parks, arterials | `?seed=` | `296`, the native app's (shot mode pins `71624`; `?seed=random` rolls one) |
 | **run seed** | car spawns, fare spawns, police timing | `?run=` | random each load |
 
-Both are random by default: every load is a fresh city with a fresh situation on it. `?seed=N`
-pins a map you want to keep playing — the accepted seed is logged to the console on every load
+Every load is the same city with a fresh situation on it. `?seed=N` plays another map and
+`?seed=random` rolls one — the accepted seed is logged to the console on every load
 and mirrored to `window.__taxi.seed` so it's easy to grab. Shot mode always pins the city seed
 so review screenshots don't shift under a change unrelated to the layout.
 

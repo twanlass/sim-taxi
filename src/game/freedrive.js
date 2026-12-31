@@ -53,6 +53,9 @@ import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, SPEED, DRIFT_CHAIN, HOP_LEN, HOP_MI
 import { deckHeightAt, bridgeLines, bridgeSpan, waterEdges, DECK_OVERHANG, RAIL_W } from '../city/river.js';
 import { GRID_I, GRID_J, LANE, lineX, lineZ, riverBanks, riverRoadKerbs, SLAB_MARGIN, BIG_CITY, SANDBAR } from '../city/grid.js';
 import { onCutCorner, shoreAt } from '../city/sandbar.js';
+import { inBay } from '../city/layby.js';
+import { FOG_LINE_AT, fogLineDrawn } from './edgefog.js';
+import { readFogMap } from './fogline.js';
 import { EDGE_FADE, SLAB_RADIUS } from '../city/ground.js';
 
 // Top speed with Loco held, in u/s, when main.js does not pass the game's own (`boostCruise`). The
@@ -393,6 +396,12 @@ const RAIL_ROUND = 0.25;
 // a square corner out into the sky. The big city's coasts are the harbor, the sea, the high rises
 // and the north park, none of which this fits, so it keeps the old line; `?edgewall=classic` too.
 export const EDGE_REACH = SLAB_MARGIN / 2 + EDGE_FADE / 2;
+/**
+ * Where the fog of war keeps to a line drawn by hand (`FOG_LINES`, city/blockswaps.js) the edge goes with it, this far past
+ * the line: the fog has mostly closed there, so it is the fog that stops the taxi (Tyler, 2026-12-30: "does collision follow
+ * the fog line?"). `EDGE_REACH` stood 11 past it on three sides, and 3 short of it by the police station, in plain sight.
+ */
+export const FOG_PAST = 5;
 const EDGE_WALL_CLASSIC = typeof location !== 'undefined'
   && new URLSearchParams(location.search).get('edgewall') === 'classic';
 const edgeReachDefault = () => (BIG_CITY || EDGE_WALL_CLASSIC ? 0 : EDGE_REACH);
@@ -908,10 +917,13 @@ function capsuleDistance(x, z, c) {
 /** How far ahead of the point it would touch a column the sidestep starts, in units. */
 export const NUDGE_LOOK = 6;
 // The parked ramp truck's ramp (game/ramptruck.js). Caught from `RAMP_REACH` short of the toe, which is
-// the nose touching it, and up to `RAMP_CATCH` off its middle. The lane's own centre is 1.25 off, so a
+// the nose touching it, and up to `RAMP_CATCH` off its middle, or `RAMP_LANE_CATCH` past its lane's own centre,
+// which is 2 or more off a truck half up on the pavement: a
 // taxi that just drives down its lane goes up it, and one steered out by the centreline goes past.
 const RAMP_REACH = 2.4;
 const RAMP_CATCH = 2;
+const RAMP_LANE_CATCH = 0.75;
+const rampCatches = (ramp, side) => side <= RAMP_CATCH && side >= -Math.max(RAMP_CATCH, ramp.laneOff + RAMP_LANE_CATCH);
 // How far back from the toe a taxi lined up on it stops seeing the truck as a wall.
 const RAMP_FUNNEL = 14;
 // How much of the climb it takes to get to the middle of the deck.
@@ -1215,6 +1227,7 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   /** Positive inside the island's edge: how far in. */
   const edge = (x, z) => {
     if (er <= 0) return Math.min(x - x0, x1 - x, z - z0, z1 - z);
+    if (fogLineDrawn()) return FOG_LINE_AT + FOG_PAST - readFogMap(x, z);
     const qx = Math.abs(x - ecx) - (ehx - er);
     const qz = Math.abs(z - ecz) - (ehz - er);
     return er - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);
@@ -1333,7 +1346,7 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
     normal,
     wallKind,
     edgeReach,
-    onRoad: (x, z) => road(x, z) >= 0 || onCutCorner(x, z),
+    onRoad: (x, z) => road(x, z) >= 0 || onCutCorner(x, z) || inBay(x, z),
     /** How far inside a road corridor (x, z) is; negative outside it. */
     roadDepth: (x, z) => road(x, z),
     inside: (x, z) => distance(x, z) >= 0,
@@ -3345,7 +3358,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     for (const ramp of ramps) {
       const a = (x - ramp.x) * ramp.dx + (z - ramp.z) * ramp.dz;
       const side = (x - ramp.x) * -ramp.dz + (z - ramp.z) * ramp.dx;
-      ramp.capsule.open = v >= HOP_MIN_V && a > -RAMP_FUNNEL && a <= 0.6 && Math.abs(side) <= RAMP_CATCH
+      ramp.capsule.open = v >= HOP_MIN_V && a > -RAMP_FUNNEL && a <= 0.6 && rampCatches(ramp, side)
         && Math.cos(yaw) * ramp.dx - Math.sin(yaw) * ramp.dz >= Math.cos(ARCH_ALIGN_SLIDE);
     }
     if (ramps.length && tune.bigAir && taxi.hopFrom == null && v >= HOP_MIN_V && uturnLeft <= 0) {
@@ -3356,7 +3369,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         const rz = z - ramp.z;
         const a = rx * ramp.dx + rz * ramp.dz;
         const side = rx * -ramp.dz + rz * ramp.dx;
-        if (a < -RAMP_REACH || a > 0.6 || Math.abs(side) > RAMP_CATCH) continue;
+        if (a < -RAMP_REACH || a > 0.6 || !rampCatches(ramp, side)) continue;
         if (hx * ramp.dx + hz * ramp.dz < Math.cos(ARCH_ALIGN_SLIDE)) continue;
         // A slide far enough round to pay is paid at the toe, as the arch does.
         if (drifting && tune.driftKick && !taxi.stun && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180) payDrift();
@@ -3371,7 +3384,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         slip = 0;
         archV = v;
         climbing = { ramp, side, a };
-        launchRamp(taxi, { v, run: ramp.lip - a, lip: ramp.lip, y0: ramp.y0, th: ramp.th, window: ramp.window, spin: spinWay });
+        launchRamp(taxi, { v, run: ramp.lip - a, lip: ramp.lip, y0: ramp.y0, th: ramp.th, window: ramp.window, spin: spinWay, roll: ramp.roll });
         break;
       }
     }

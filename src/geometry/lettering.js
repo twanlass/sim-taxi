@@ -2,21 +2,22 @@ import * as THREE from 'three';
 import { SIGN_GLYPHS } from './signglyphs.js';
 
 // Flat words and the cards they are printed on, facing +z: the garage's signs (geometry/garageroom.js) and
-// the taxi's license plate (geometry/streettaxi.js). Only the letters in signglyphs.js.
+// the taxi's license plate (geometry/streettaxi.js). Only the letters in signglyphs.js, or in the set handed in:
+// the police station's name (city/policestation.js) is in the logo's, which has the P.
 
 const outline = (pts) => pts.map(([x, y]) => new THREE.Vector2(x, y));
 
 /** `text` as a flat face, its middle at the origin, `cap` tall and squeezed to `max` wide. */
-export function lettering(text, cap, max = Infinity) {
+export function lettering(text, cap, max = Infinity, glyphs = SIGN_GLYPHS) {
   const gap = 0.13;
   const space = 0.34;
-  const wide = [...text].reduce((w, ch) => w + (ch === ' ' ? space : SIGN_GLYPHS[ch].w) + gap, -gap);
+  const wide = [...text].reduce((w, ch) => w + (ch === ' ' ? space : glyphs[ch].w) + gap, -gap);
   const sx = Math.min(cap, max / wide);
   const out = [];
   let pen = -wide / 2;
   for (const ch of text) {
     if (ch === ' ') { pen += space + gap; continue; }
-    const { w, contours } = SIGN_GLYPHS[ch];
+    const { w, contours } = glyphs[ch];
     const [outer, ...holes] = contours.map(outline);
     // Whichever way the font runs, the outline goes round one way and its holes the other.
     if (THREE.ShapeUtils.area(outer) < 0) outer.reverse();

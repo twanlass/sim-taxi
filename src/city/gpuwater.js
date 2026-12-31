@@ -22,7 +22,7 @@
  */
 import {
   Fn, If, abs, atan, clamp, cos, cross, diffuseColor, dot, exp, float, floor, fract, fwidth, int, length,
-  max, min, mix, normalize, positionViewDirection, positionWorld, pow, reflect, refract, select, sin,
+  max, min, mix, normalize, positionViewDirection, positionWorld, pow, reflect, refract, select, sin, sqrt,
   smoothstep, step, transformNormalToView, uniform, vec2, vec3, vec4, cameraWorldMatrix, cameraViewMatrix,
 } from 'three/tsl';
 
@@ -51,6 +51,10 @@ export function createWaterNodes(U, K) {
   const basin = uniform(U.uWaterBasin.value);
   const shore = uniform(0).onRenderUpdate(() => U.uWaterShore.value);
   const reaches = U.uWaterReach.value.map((v) => uniform(v));
+  const bend = uniform(U.uWaterBend.value);
+  const turn = uniform(U.uWaterTurn.value);
+  const wide = uniform(U.uWaterWide.value);
+  const ease = uniform(U.uWaterEase.value);
   const isle = uniform(U.uWaterIsle.value);
   const isleLobes = uniform(U.uWaterIsleLobes.value);
   const sand = uniform(U.uWaterSand.value);
@@ -140,6 +144,53 @@ export function createWaterNodes(U, K) {
     return albedo.mul(irr).div(PI);
   };
 
+  // waterWideAt: what the river has past its own width, s along the middle of the bend.
+  const wideAt = Fn(([s]) => {
+    const h = turn.w.mul(0.5);
+    return select(s.lessThanEqual(0), wide.x.mul(smoothstep(0, 1, s.div(wide.w).add(1))),
+      select(s.lessThan(h), mix(wide.x, wide.y, smoothstep(0, 1, s.div(h))),
+        mix(wide.y, wide.z, smoothstep(0, 1, s.sub(h).div(h)))));
+  });
+  // waterEaseAt and waterEaseGap: the south bank's own way into the bend, and the gap to it.
+  const easeAt = Fn(([x]) => {
+    const over = max(ease.y, 1e-3);
+    const u = max(0, ease.x.sub(x).div(over)).toVar();
+    return vec2(u.mul(u).mul(ease.z.add(ease.w.mul(u))), u.mul(ease.z.mul(2).add(ease.w.mul(u).mul(3))).div(over));
+  });
+  const easeGap = Fn(([p, arcs]) => {
+    const to = ease.x.sub(ease.y);
+    const e = easeAt(p.x).toVar();
+    const gap = edges.y.add(e.x).sub(p.y)
+      .mul(mix(1, float(1).add(e.y.mul(e.y)).inverseSqrt(), smoothstep(0, 4, bend.x.sub(p.x))));
+    return select(ease.y.greaterThan(0), mix(arcs, gap, smoothstep(0, 0.4, p.x.sub(to))), arcs);
+  });
+  // waterBendGaps: how far off the north bank and the south, square to each, round the bend.
+  const bendGaps = Fn(([p]) => {
+    const along = vec2(turn.y.negate(), turn.x);
+    const across = turn.xy.negate();
+    const r = bend.y.add(bend.z).mul(0.5);
+    const v = p.sub(vec2(bend.x, edges.y.add(bend.y))).toVar();
+    const w = v.sub(across.mul(bend.y.add(bend.z))).sub(along.mul(bend.w.div(turn.y))).toVar();
+    const o = float(0).toVar();
+    const s = float(0).toVar();
+    const back = float(0).toVar();
+    If(dot(v, along).lessThan(0), () => {
+      o.assign(length(v));
+      s.assign(r.mul(atan(v.x.negate(), v.y.negate())));
+    }).ElseIf(dot(w, along).lessThan(0), () => {
+      o.assign(dot(v, across));
+      s.assign(r.mul(turn.z).add(dot(v, along)));
+    }).Else(() => {
+      back.assign(1);
+      o.assign(select(w.x.greaterThan(0), length(w), w.y));
+      s.assign(turn.w.sub(select(w.x.greaterThan(0), r.mul(atan(w.x, w.y)), float(0))));
+    });
+    const g = select(back.lessThan(0.5), vec2(bend.z.sub(o), o.sub(bend.y)), vec2(o.sub(bend.y), bend.z.sub(o)))
+      .add(wideAt(s).mul(0.5)).toVar();
+    return vec2(g.x, easeGap(p, g.y));
+  });
+  const bends = (x) => bend.y.greaterThan(0).and(x.lessThan(bend.x));
+
   // waterShore: the channel's two edges at this x, swells and all.
   const shoreAt = Fn(([x]) => {
     const e = vec2(edges).toVar();
@@ -148,14 +199,38 @@ export function createWaterNodes(U, K) {
       const b = smoothstep(0, 1, x.sub(r.x).div(w)).mul(smoothstep(0, 1, r.y.sub(x).div(w)));
       e.addAssign(vec2(r.z.negate(), r.w).mul(b));
     }
+    If(bends(x), () => { e.assign(vec2(-1e4, 1e4)); })
+      .ElseIf(bend.y.greaterThan(0), () => {
+        const by = wideAt(bend.x.sub(x)).mul(0.5).toVar();
+        e.addAssign(vec2(by.negate(), select(ease.y.greaterThan(0), easeAt(x).x, by)));
+      });
+    return e;
+  });
+  // The two banks as this point has them: round the bend, as far off it as they really are, square to each.
+  const banksAt = Fn(([p]) => {
+    const e = shoreAt(p.x).toVar();
+    If(bends(p.x), () => { e.assign(vec2(-1, 1).mul(bendGaps(p)).add(p.y)); });
     return e;
   });
   // waterFarBank: how far along d the curving far bank is.
   const farBank = Fn(([p, d]) => {
     const s = float(0).toVar();
-    for (let k = 0; k < 4; k++) {
-      s.assign(p.z.sub(shoreAt(p.x.add(d.x.mul(min(s, 12)))).x).div(max(d.z.negate(), 1e-3)));
-    }
+    If(bends(p.x.add(d.x.mul(K.BEND_LOOK))), () => {
+      const hi = float(K.BEND_LOOK).toVar();
+      for (let k = 0; k < 7; k++) {
+        const m = s.add(hi).mul(0.5).toVar();
+        const q = p.xz.add(d.xz.mul(m)).toVar();
+        const gap = q.y.sub(shoreAt(q.x).x).toVar();
+        If(bends(q.x), () => { gap.assign(bendGaps(q).x); });
+        If(gap.greaterThan(0), () => { s.assign(m); })
+          .Else(() => { hi.assign(m); });
+      }
+      s.assign(select(hi.lessThan(K.BEND_LOOK), s.add(hi).mul(0.5), float(1e3)));
+    }).Else(() => {
+      for (let k = 0; k < 4; k++) {
+        s.assign(p.z.sub(shoreAt(p.x.add(d.x.mul(min(s, 12)))).x).div(max(d.z.negate(), 1e-3)));
+      }
+    });
     return s;
   });
   // waterIsleDist: how far out from the sandbar's waterline.
@@ -200,6 +275,10 @@ export function createWaterNodes(U, K) {
   const edgeDist = Fn(([p]) => {
     const e = shoreAt(p.x).toVar();
     const d = min(p.y.sub(e.x), e.y.sub(p.y)).toVar();
+    If(bends(p.x), () => {
+      const g = bendGaps(p).toVar();
+      d.assign(min(g.x, g.y));
+    });
     const out = float(0).toVar();
     const atSea = sea.y.greaterThan(0);
     If(atSea.and(p.x.lessThanEqual(sea.x)).and(d.lessThan(0)), () => {
@@ -280,7 +359,7 @@ export function createWaterNodes(U, K) {
   const upView = normalize(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz);
 
   return {
-    sky, bed, sand, shoreAt, farBank, isleDist, wallC, grimeC, quay, sea, shore, hash2, smooth, caustic, flow, foam, shelfC, foamC, edgeDist, reflectChannel,
+    sky, bed, sand, banksAt, farBank, isleDist, wallC, grimeC, quay, sea, shore, hash2, smooth, caustic, flow, foam, shelfC, foamC, edgeDist, reflectChannel,
     basinHit, wallAt, toCamera, upView,
   };
 }
@@ -342,7 +421,7 @@ export function waterNodeMaterial(material, N, K, still = null) {
       }
 
       const { sea, shore } = N;
-      const bank = N.shoreAt(world.x).toVar();
+      const bank = N.banksAt(world.xz).toVar();
       const edge = N.edgeDist(world.xz).toVar();
       const isleOut = N.isleDist(world.xz).toVar();
       const shoal = smoothstep(0, K.ISLE_SHELF, isleOut).toVar();

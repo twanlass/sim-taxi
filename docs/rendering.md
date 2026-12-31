@@ -361,7 +361,8 @@ straight down at any pitch, on every face of a hip.
   intensities, CRT, AO strength, car finish and rim, shaders and material colours, street texture,
   difficulty, route blend, wreck fire, Loco, clouds, the city entrance), the 🎛 Drive panel (touch
   steering into `FREE_TUNING`, what was changed on the pad into `PAD_STEER`, the ¾ camera, the dead
-  zones) and the audio mix (`assets/audio/mix.json`). game/tunesave.js keeps one entry per system —
+  zones), the audio mix (`assets/audio/mix.json`) and the map's bends
+  ([city.md](city.md#shaping-the-bends-in-edit-mode)). game/tunesave.js keeps one entry per system —
   a baseline, the live value, and a route from each key to its literal — and tools/tune-save.mjs
   edits the files: it parses each one and replaces only the value's own span, so the comment beside
   a number stays put. A value that names a constant read nowhere else rewrites the constant; one
@@ -3160,8 +3161,12 @@ there under the fog, and what `?city=big` shows, since the fog is island-only.
   object by reference, so a plain `{ x, y, z, w }` is one object shared by every material — moving it
   once a frame moves them all. A material that never got it reads vec4(0), which the shader takes as
   "not wired" rather than painting black fog.
-- **The shape.** A signed distance to a rounded rectangle round the ring road's outer kerbs
-  (`FOG_HALF_X/Z`, `FOG_RADIUS`), ramped from 1 unit inside the kerb to opaque 7 outside it, with
+- **The line.** The bank is measured from a line round the city: a rounded rectangle on the ring road's outer
+  kerbs (`ringFogDist`: `FOG_HALF_X/Z`, `FOG_RADIUS`), or on seed 296 a loop drawn by hand
+  ([city.md](city.md#the-fog-line)), which stands 6 out (`FOG_LINE_AT`), where the bank looks to begin. The
+  shaders read the distance from a 128 × 128 half-float map of it (`fogMap`, `game/fogline.js`), within 0.2 of a unit
+  and worked out in 11 ms. It replaced a rectangle and three clearings, each a formula in GLSL and again in TSL.
+- **The shape.** That distance, ramped from 1 unit inside the kerb to opaque 7 outside it, with
   value noise pushing the edge **outward only**, up to 8 units. Outward only is a gameplay rule: the
   first cut billowed both ways, and on the near (south and east) side a hollow rolled the bank right
   across the ring road. `tools/check.mjs` holds `FOG_START` short of the outer lane. The same rule

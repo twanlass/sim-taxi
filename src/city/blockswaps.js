@@ -1,0 +1,156 @@
+// Buildings put on the map by hand: which block of which city gets which structure instead of what the
+// generator would have built there (Tyler, 2026-12-30: "pick a block, pick a building, swap it there").
+//
+// Blocks are named by column A.. (`bi`) and row 1.. (`bj`), so E3 is bi 4, bj 2. A structure is a name
+// from `STRUCTURES` (city/lots/structures.js), and `hood` is the kit (`KITS`, kits.js) its row of
+// houses comes from. Keyed by seed because a block's name only means something in one city.
+//
+// The block's own lots are still split and drawn, then thrown away (`ghost` in city/buildings.js), so
+// a swap moves no other building in the city.
+import { makeRng } from '../util/rng.js';
+import { BIG_CITY, edgeLots } from './grid.js';
+import { YJUNCTION_CLASSIC } from './yjunction.js';
+import { BASE, KITS, rowBlock } from './lots/kits.js';
+import { STRUCTURES } from './lots/structures.js';
+import { policeStationParts } from './policestation.js';
+
+export const BLOCK_SWAPS = {
+  296: {
+    E3: { structure: 'church', hood: 'mision' },
+  },
+};
+
+/**
+ * Streets bent by hand, by seed: the one from junction (i, j) down to the ring sweeps toward +X
+ * (city/sweep.js). On 296 it is the street between A6 and B6.
+ */
+export const ROAD_SWEEPS = {
+  296: [{ i: 1, j: 5, angle: 45 }],
+};
+
+/**
+ * The river bent by hand, by seed (`riverBend`, city/grid.js). On 296 it leaves the city, runs down past the
+ * parks at A5 and A6 outside the ring road, and turns west into the clouds. `x` is where it starts to turn,
+ * `drop` how far toward +Z it comes, `inner` the tight side's radius, `turn` how many degrees off its own
+ * heading it runs in between. The three widths are the river's at its first turn, half way and at the last; 12.2 is what it is through the city.
+ */
+export const RIVER_BENDS = {
+  296: { x: -60, drop: 20.5, inner: 11, turn: 45, wideStart: 16.3, wideMiddle: 21, wideEnd: 22.4 },
+};
+
+/**
+ * What stands across the west ring road, by seed: industry, and the police station (city/policestation.js) in place
+ * of the two sheds that were across from the gas station (Tyler, 2026-12-30: "lets add some the industry buildings here",
+ * on a sketch of two lots, one across from the gas station and one across from A1 and A2). Each lot is a paved yard
+ * (`x0`..`z1`), and `builds` what stands in it: a structure by name, or a shed from the industrial kit, `along`
+ * the street by `deep` with its roller door to the city, under a sawtooth roof (`saw`) or a flat one with a stack.
+ * `col` is one of the kit's own (`KITS.industrial.cols`). A row at the back is taller than the one before it,
+ * or the camera never sees it. The buildings are the taxi's to run into like any other.
+ * `fence` is a run of chain link along z (city/chainlink.js).
+ */
+export const EDGE_LOTS = {
+  296: [
+    // Up against the end of the bend's land, which is on the line of A2's kerb (`bendLand`, city/grid.js).
+    { x0: -77, x1: -64.4, z0: -36.6, z1: -16.6, builds: [
+      { structure: 'police', x: -70.8, z: -30.8, along: 10 },
+    ], fence: { x: -67.5, z0: -43.9, z1: -36 } },
+    // Its walls 2 in from the kerb all round, which is how deep the city's own pavements are.
+    { x0: -82.4, x1: -62.75, z0: -64.8, z1: -42, builds: [
+      { structure: 'factory', x: -67.75, z: -58.7 },
+      { shed: 'lo', x: -68.45, z: -48.5, along: 9, deep: 7.4, col: '#7A4638', saw: true },
+      { shed: 'hi', x: -77.2, z: -58.1, along: 9.4, deep: 6.4, col: '#8F5846', saw: true },
+      { shed: 'hi', x: -77.2, z: -48.2, along: 8.4, deep: 6.4, col: '#9B9A92', saw: false },
+    ] },
+  ],
+};
+
+/**
+ * A loading bay beside the west ring road, by seed (city/layby.js): from `z0` to `z1`, `depth` out from the road's own
+ * kerb, with `flare` of that at each end taken by the kerb swinging out and back. The walk behind it runs on
+ * south into the fog.
+ */
+export const LAY_BYS = {
+  296: { z0: 34, z1: 71.4, depth: 5, flare: 10 },
+};
+
+/**
+ * The line the fog of war keeps to, by seed: a loop of points round the city, joined by a smooth curve
+ * (game/fogline.js), where the bank looks to begin. The **Fog line** tool in Edit mode drags it (game/fogshape.js).
+ * It starts from +X and goes round by +Z. A city without one keeps the fog to its ring road.
+ */
+export const FOG_LINES = {
+  296: [[72.4, 11.7], [68.7, 25.4], [68.7, 42.3], [68.7, 59.3], [67.4, 76.2], [55.6, 87.7], [38.8, 88.9], [21.9, 88.9], [5, 88.9], [-12, 88.9], [-29, 88.9], [-45.9, 88.9], [-59.4, 86.4], [-73.2, 74.4], [-76.5, 58.7], [-78.5, 44.3], [-96.7, 23.2], [-86.4, 2.7], [-75.7, -8.9], [-75.2, -16.4], [-71.8, -40.8], [-80.7, -57.7], [-69, -73.6], [-62.1, -86.3], [-45.8, -88.9], [-28.9, -88.9], [-11.9, -88.9], [5, -88.9], [22, -88.9], [38.9, -88.9], [55.7, -87.6], [67.4, -76.1], [68.7, -59.2], [68.7, -42.2], [68.7, -25.3], [68.7, -8.4]],
+};
+
+// `?handmap=classic` (headless: `HANDMAP=classic`) is the city as the generator made it.
+const CLASSIC = BIG_CITY || (typeof location !== 'undefined'
+  ? new URLSearchParams(location.search).get('handmap')
+  : globalThis.process?.env?.HANDMAP) === 'classic';
+
+// A shape somebody is still trying out in Edit mode (game/mapshape.js), in place of the source's until it is
+// saved. `?dev` on the dev server only: a build never looks.
+export const SHAPE_STASH = 'simtaxi-mapshape';
+function drafted(kind, seed) {
+  if (!import.meta.env?.DEV || typeof location === 'undefined' || !new URLSearchParams(location.search).has('dev')) return null;
+  try { return JSON.parse(localStorage.getItem(SHAPE_STASH))?.[kind]?.[seed] ?? null; } catch { return null; }
+}
+export const sweepsOf = (seed) => (CLASSIC || YJUNCTION_CLASSIC ? []
+  : (ROAD_SWEEPS[seed] ?? []).map((s, k) => ({ ...s, ...drafted('roads', seed)?.[k] })));
+
+export const riverBendOf = (seed) => (CLASSIC || !RIVER_BENDS[seed] ? null : { ...RIVER_BENDS[seed], ...drafted('rivers', seed) });
+
+export const edgeLotsOf = (seed) => (CLASSIC ? [] : EDGE_LOTS[seed] ?? []);
+
+export const fogLineOf = (seed) => (CLASSIC ? null : drafted('fog', seed) ?? FOG_LINES[seed] ?? null);
+
+export const layByOf = (seed) => (CLASSIC ? null : LAY_BYS[seed] ?? null);
+
+export const blockName = (block) => `${String.fromCharCode(65 + block.bi)}${block.bj + 1}`;
+
+/** Mark the blocks of city `seed` that have a swap. Only an ordinary built block can take one. */
+export function planSwaps(blocks, seed) {
+  if (CLASSIC) return blocks;
+  for (const [name, swap] of Object.entries(BLOCK_SWAPS[seed] ?? {})) {
+    const block = blocks.find((b) => blockName(b) === name);
+    if (block?.type !== 'built') throw new Error(`block swap: ${name} is ${block?.type ?? 'not on the map'}, not a built block`);
+    block.swap = swap;
+  }
+  return blocks;
+}
+
+// How deep the row behind the structure is. The kits' 3.4 put its balconies through the church's bell tower
+// once the block was held to the wider pavement.
+const ROW_DEPTH = 2.7;
+// The least depth a structure is stood in. The church is 7.9 deep, and a block beside a boulevard leaves 8.97.
+const ROOM_FOR = 8.9;
+
+const tidy = (parts) => {
+  for (const g of parts) {
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', 'aMat'].includes(k)) g.deleteAttribute(k);
+  }
+  return parts;
+};
+
+const ON_LOTS = { ...STRUCTURES, police: policeStationParts };
+
+/** What stands on the lots across the ring road, one `{ parts, x, z, r }` a building. */
+export function edgeLotParts() {
+  return edgeLots().flatMap((lot) => lot.builds.map((b) => {
+    // A shed is built with its door to +Z, and the city is to the east of it.
+    const parts = b.structure ? ON_LOTS[b.structure]()
+      : KITS.industrial.kit[b.shed](b.along, b.deep, { chance: () => b.saw }, b.col).map((g) => g.rotateY(Math.PI / 2));
+    for (const g of parts) g.translate(b.x, BASE, b.z);
+    return { parts: tidy(parts), x: b.x, z: b.z, r: (b.along ?? 8) / 2 };
+  }));
+}
+
+/** The swapped block's geometry, on a stream of its own, with the anchor it rises from. */
+export function swapParts(block) {
+  const { x0, x1, z0, z1 } = block.lotBounds ?? block.bounds;
+  // The kits lay a row half a unit inside what they are handed; this puts it on the building line
+  // every other block keeps (`INSET`, 0.85, inside the lots' own bounds: the wider pavement is outside those).
+  const lot = { x0: x0 + 0.35, x1: x1 - 0.35, z0: z0 + 0.35, z1: z1 - 0.35 };
+  const parts = rowBlock(lot, block.swap.hood, makeRng(9001 + block.bi * 31 + block.bj * 17), block.swap.structure, 2, 'all', ROW_DEPTH, ROOM_FOR);
+  tidy(parts);
+  return { parts, x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: (x1 - x0) / 2 };
+}

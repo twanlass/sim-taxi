@@ -283,7 +283,9 @@ import { planOrigin, crossingOrigin } from '../src/game/route.js';
 import { HALF_SPAN_X, HALF_SPAN_Z, ROAD_W, LANE, PITCH, BLOCK, HALF_ROAD, HALF_ARTERIAL, lineX, lineZ, GRID_I, GRID_J, isXAxis, leftOf, rightOf, opposite, dirSign, legalExits, riverBanks, riverRow, junctionReach, SANDBAR, BANK_LAND, BANK_CORNER, riverRoadKerbs } from '../src/city/grid.js';
 import { planShore, shoreAt, isleDepth, boatSwing, createSandbar, createBankLand } from '../src/city/sandbar.js';
 import { planRiverwalk, bankFloor } from '../src/city/riverwalk.js';
-import { EDGE_FOG, FOG_HALF_X, FOG_END, FOG_BILLOW } from '../src/game/edgefog.js';
+import { EDGE_FOG, FOG_HALF_X, FOG_HALF_Z, FOG_END, FOG_BILLOW, FOG_LINE_AT, FOG_START, edgeFogDist, setEdgeFogLine } from '../src/game/edgefog.js';
+import { FOG_MAP_SPAN, fogMap } from '../src/game/fogline.js';
+import { FOG_LINES } from '../src/city/blockswaps.js';
 import {
   waterEdges, bridgeSpan, bridgeLines, riverCrossing, drawbridgeLine, archAt, deckHeightAt, createRiver, waterHeightAt,
   WATER_Y, FLAT_SOFFIT, ARCH_SOFFIT, BARGE_AIR, TUG_AIR, ARCH_RISE, DECK_THICK, DECK_OVERHANG,
@@ -6246,7 +6248,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // is a scale and a scale needs the pod's own anchor as its pivot (geometry/lights.js).
       //
       // Seven with the roof sign's lit lens (geometry/roofsign.js), a lamp with a state of its own too, and
-      // eight with the fake siren's (geometry/beacon.js).
+      // eight with the fake siren's (geometry/roofsiren.js).
       dark.filter((h) => h !== 0).length === 8
       && dark.filter((h) => h !== 0).every((h, n) => h === lit.filter((_, i) => dark[i] !== 0)[n]),
       `${dark.filter((h) => h !== 0).length} lamps, unchanged`);
@@ -25197,6 +25199,32 @@ let chopperOrder; // likewise
       `reaches ${reach.toFixed(1)} against a band ending at ${(SLAB_X / 2 + EDGE_FADE).toFixed(1)}`);
     check('and never climbs above the ground it is fading into', above === 0,
       `${above} vertices over y = 0`);
+    if (EDGE_FOG) {
+      // The shaders read the fog's line out of a small map (game/fogline.js), so the map has to say what the line does.
+      const { data, width: n } = fogMap.image;
+      const texel = (2 * FOG_MAP_SPAN) / n;
+      const off = () => {
+        let worst = 0;
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const d = edgeFogDist((i + 0.5) * texel - FOG_MAP_SPAN, (j + 0.5) * texel - FOG_MAP_SPAN);
+          if (Math.abs(d) < 30) worst = Math.max(worst, Math.abs(THREE.DataUtils.fromHalfFloat(data[j * n + i]) - d));
+        }
+        return worst;
+      };
+      setEdgeFogLine(null);
+      const ringed = off();
+      const kerb = edgeFogDist(FOG_HALF_X, 0);
+      for (const [seed, line] of Object.entries(FOG_LINES)) {
+        setEdgeFogLine(line);
+        const drawn = off();
+        const on = Math.max(...line.map(([x, z]) => Math.abs(edgeFogDist(x, z) - FOG_LINE_AT)));
+        check(`the fog keeps to the line drawn for ${seed}, and to the ring road without one`,
+          ringed < 0.05 && drawn < 0.05 && Math.abs(kerb) < 1e-6 && on < 1e-6 && edgeFogDist(0, 0) < FOG_START
+            && edgeFogDist(-FOG_HALF_X - 40, -FOG_HALF_Z - 40) > FOG_END,
+          `map off by ${ringed.toFixed(3)} and ${drawn.toFixed(3)}, points off the line by ${on.toFixed(3)}`);
+      }
+      setEdgeFogLine(null);
+    }
     if (EDGE_FOG && rBanks) {
       // The walls have to run on past the coast into solid fog, or their ends stand in the fog's
       // thinnest billows and the channel reads as stopping. Solid fog: FOG_END + FOG_BILLOW past

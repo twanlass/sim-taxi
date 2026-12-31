@@ -273,7 +273,7 @@ function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot
     const u0 = top.u0 + inset;
     const u1 = top.u1 - inset;
     const corner = (u, v) => ({ u, v, r });
-    return round([
+    return roundOutline([
       corner(u0, top.v0 + inset), corner(u0, curve(u0, off)),
       ...sample(u0, 0, off, r + 0.1, nose), { u: 0, v: curve(0, off), r: nose },
       ...sample(0, u1, off, nose, r + 0.1), corner(u1, curve(u1, off)), corner(u1, top.v0 + inset),
@@ -286,7 +286,7 @@ function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot
     const u0 = side[n].u0 + inset;
     const u1 = side[n].u1 - inset;
     const corner = (u, v) => ({ u, v, r });
-    return round([
+    return roundOutline([
       corner(u0, v1 - inset), corner(u0, curve(u0, off)), ...sample(u0, u1, off, r + 0.1, r + 0.1),
       corner(u1, curve(u1, off)), corner(u1, v1 - inset),
     ]).map((p) => toWorld(p.u, p.v));
@@ -298,10 +298,10 @@ function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot
     const off = HALF_ROAD + GREEN_IN;
     // A V's stops short of the building at its point (city/flatiron.js).
     if (kind === 'v') {
-      return round([-half, half].flatMap((u) => [{ u, v: top.v0 + 1.4, r: 1 }, { u, v: -2.6, r: 1 }])
+      return roundOutline([-half, half].flatMap((u) => [{ u, v: top.v0 + 1.4, r: 1 }, { u, v: -2.6, r: 1 }])
         .map((p, k, all) => all[[0, 1, 3, 2][k]])).map((p) => toWorld(p.u, p.v));
     }
-    return round([
+    return roundOutline([
       { u: -half, v: top.v0 + 1.4, r: 1 }, { u: -half, v: curve(-half, off), r: 0.8 },
       { u: 0, v: curve(0, off), r: 1.4 },
       { u: half, v: curve(half, off), r: 0.8 }, { u: half, v: top.v0 + 1.4, r: 1 },
@@ -429,7 +429,7 @@ export function installBends(plans) {
 }
 
 /** Round each tagged corner of an outline with an arc of its own radius. */
-function round(points) {
+export function roundOutline(points) {
   const out = [];
   points.forEach((p, k) => {
     if (!p.r) { out.push(p); return; }
@@ -568,7 +568,7 @@ export function yJunctionGround(plan, rng, { kerbH }) {
   walk.holes.push(new THREE.Path(lawn.map((p) => new THREE.Vector2(p.x, -p.z))));
   parts.push(paved(walk, plan.upperOutline(0.15, 0.45), PARK_WALK));
   parts.push(flat(shapeOf(lawn), Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));
-  for (const n of [0, 1]) {
+  for (const n of plan.lower.keys()) {
     kerb(plan.lowerOutline(n));
     const pave = shapeOf(plan.lowerOutline(n, 0.15, 0.45));
     // A V's are greens, with the same walk round them as a park's.
@@ -584,6 +584,9 @@ export function yJunctionGround(plan, rng, { kerbH }) {
   }
   return parts;
 }
+
+/** `STOP_FAR` in city/markings.js and a gap. That file reads this one's plans, so it is not imported. */
+const STOP_BACK = 2.3;
 
 /**
  * The arms' centre dashes, laid along the arcs. `net` says where each road's junction boxes end;
@@ -610,7 +613,9 @@ export function yJunctionDashes(plan, net, linePaint, { dash, gap }) {
     };
     const ends = [lane.path.at(0), lane.path.at(lane.length), back.path.at(0), back.path.at(back.length)].map(share);
     ends.sort((a, b) => a - b);
-    for (let s = ends[1] + gap; s + dash < ends[2]; s += dash + gap) {
+    // A sweep's mouth has a crossing and a stop line (city/markings.js): the dashes end behind them.
+    const to = plan.kind === 'sweep' ? Math.min(ends[2], share(lane.path.at(lane.length - STOP_BACK))) : ends[2];
+    for (let s = ends[1] + gap; s + dash < to; s += dash + gap) {
       const p = from.at(s + dash / 2);
       const t = from.tangentAt(s + dash / 2);
       const geo = linePaint(dash, 0.18, p.x, p.z, col);

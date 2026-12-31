@@ -434,7 +434,28 @@ export function streetLamps(rng, blocks, keepOut = [], areas = []) {
   pools.renderOrder = 1;
   pools.name = 'lampPools';
 
-  return { posts: postMesh, heads: headMesh, pools, spots };
+  /** Take down the lamps `gone(px, pz)` names, once something planned later stands there. */
+  const fell = (gone) => {
+    const flatten = (geo, k, n) => {
+      const pos = geo.attributes.position;
+      const each = pos.count / n;
+      for (let v = k * each; v < (k + 1) * each; v++) pos.setXYZ(v, pos.getX(k * each), 0, pos.getZ(k * each));
+      pos.needsUpdate = true;
+    };
+    const n = spots.length;
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    const left = spots.filter((p, k) => {
+      if (!gone(p.px, p.pz)) return true;
+      flatten(postMesh.geometry, k, n);
+      flatten(headMesh.geometry, k, n);
+      pools.setMatrixAt(k, none);
+      return false;
+    });
+    pools.instanceMatrix.needsUpdate = true;
+    spots.splice(0, n, ...left);
+  };
+
+  return { posts: postMesh, heads: headMesh, pools, spots, fell };
 }
 
 /** A flat disc facing up, `uv` running 0..1 across it. */

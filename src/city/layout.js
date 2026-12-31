@@ -1,6 +1,6 @@
 import {
   GRID_I, GRID_J, blockBounds, blockBoundsUnpaved, bankShift, BANK_LAND, HALF_SPAN_X, HALF_SPAN_Z, isRiverBlock, segmentKey,
-  setArterialLines, setClosedSegments, setParkBlocks, setRiverRow, BIG_CITY, setParkwayMid,
+  setArterialLines, setClosedSegments, setParkBlocks, setEdgeLots, setLayBy, setRiverBend, setRiverRow, BIG_CITY, setParkwayMid,
   SIDEWALK_EXTRA,
 } from './grid.js';
 
@@ -13,6 +13,7 @@ import { planCentralPark } from './centralpark.js';
 import { drawbridgeLine, planRiver, setRiverCrossings } from './river.js';
 import { roadNetFromGrid, setCityNetwork } from './roadnet.js';
 import { installBends, planBends } from './yjunction.js';
+import { buildSweep } from './sweep.js';
 import { chooseGarageBlock } from './garage.js';
 import { chooseBurgerBlock } from './burgerjoint.js';
 import { chooseGraveyardBlock, planGraveyardPair, GRAVEYARD_MODE } from './graveyard.js';
@@ -31,7 +32,10 @@ import { configureSignals } from '../sim/traffic.js';
  * `accept(bends)` lets a caller that is rerolling turn a city down on its angled junctions, and get
  * null for it: before the network is baked, which is three quarters of what a layout costs.
  */
-export function createLayout(rng, { accept = () => true } = {}) {
+export function createLayout(rng, { accept = () => true, sweeps = [], bend = null, lots = [], bay = null } = {}) {
+  setRiverBend(bend);
+  setEdgeLots(lots);
+  setLayBy(bay);
   // A new layout is a new city, so the last one's trees are no longer anybody's (`plantedCrowns`).
   clearPlantedCrowns();
   // Nor are its Y and V: the plan below has to read a square grid.
@@ -316,6 +320,11 @@ export function createLayout(rng, { accept = () => true } = {}) {
   blocks.bends = planBends(blocks, shut, drawbridgeLine());
   closed.push(...shut.slice(taken));
   if (!accept(blocks.bends)) return null;
+  // The streets bent by hand (`ROAD_SWEEPS` in city/blockswaps.js), on top of whatever was found.
+  if (sweeps.length) {
+    blocks.bends = [...blocks.bends, ...sweeps.map((s) => buildSweep(s, blocks))];
+    installBends(blocks.bends);
+  }
   // The two blocks a V cuts back to triangles carry no buildings: a lawn each (`plantGreen` in
   // city/yjunction.js). A type of its own, so nothing that builds on a block or furnishes a park takes them.
   for (const bend of blocks.bends) if (bend.kind === 'v') for (const b of bend.lower) b.type = 'green';

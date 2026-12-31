@@ -70,6 +70,41 @@ stone edge with flowers in it. Neither stands above 0.16, because the taxi drive
 
 Off on `?city=big` and under `?river=classic`. The [native app](native.md) still has the straight river.
 
+## The bend past the west ring road (`?handmap=classic`)
+
+On seed 296 the river does not run straight off the west side. It turns down past the parks at A5 and A6,
+outside the ring road, runs about 30 units and turns west again into the clouds (Tyler, 2026-12-30: "can we
+try adding a bend to the river here?"). It is hand-map data, `RIVER_BENDS` in `city/blockswaps.js`: where it
+starts, how far it drops, how round its turns are, and how steep the leg between them is. `createLayout` takes it as `bend`. **Shape the map** in Edit mode drags it
+([city.md](city.md#shaping-the-bends-in-edit-mode)).
+
+**It is still a function of x.** `shoreAt(x)` answers for the bend too, so the walls, the railing, the water
+sheet, the collider and the boats needed no second idea of where the river is. The price is the leg between
+the two turns: 80 degrees off the river's own heading (`turn`) at most, never the full 90.
+
+**The middle of the river is two arcs and a straight, and each bank stands square off it** by half the width
+there (`bankAt`, sandbar.js). The width is given at the first turn, half way and at the last (`wideStart`,
+`wideMiddle`, `wideEnd`; 12.2 is the channel's own) and eased between them, coming in from the first bridge
+(Tyler, 2026-12-30: "can we make it possible to tweak width as well at each blue point?"). The shader
+measures the gap to a bank the same way (`waterBendGaps`, riverwater.js and gpuwater.js), within 0.0015 of
+the walls: the gap along z is up to five times too long on a steep leg.
+
+**The south bank comes into the first turn on a curve of its own** (`southEase`, sandbar.js; Tyler, 2026-12-30:
+"smoother still pls"): one cubic from the bridge to just past that turn. Square off the middle of the river
+it widened, levelled off and then turned on what the width had left of the inner radius, which read as a knuckle. So
+the width at the start is mostly given on the north side, and the water shader carries the same cubic (`uWaterEase`).
+
+**The land either side is new.** The slab is cut back to the ring road's kerb (`bendNotch`, ground.js) and
+the banks run on round the corner as pavement, lawn and trees. The bank roads' bike lanes stop at that kerb.
+
+**The fog of war stands back from it**, on a line drawn by hand (`FOG_LINES`, [city.md](city.md#the-fog-line)). The bank runs from the police station to the loading bay and the bend goes into it about half way
+(Tyler, 2026-12-30: "can we also pull the fog line in here?"; the clearing used to follow the whole bend). No
+grass grows where it has closed (`grassInFog`), and no tree stands more than 4 units in (`TREE_IN_FOG`), where
+its crown came out of the fog and its trunk did not.
+
+**Boats** keep their speed along the river, not along x, and their foam opens across the way they are heading.
+Web only: the [native app](native.md) has the straight river.
+
 ## The city grew a row rather than losing one
 
 The obvious way to put water on this map is to flood a block row. It costs a whole row of land

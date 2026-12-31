@@ -166,12 +166,23 @@ const UNIFORMS = {
   // The river's curves (city/sandbar.js): per swell its two ends in x and how far the north and south
   // banks give way, and the sandbar's lobed outline. All zero on a straight channel.
   uWaterReach: { value: [new THREE.Vector4(-1e5, 1 - 1e5, 0, 0), new THREE.Vector4(-1e5, 1 - 1e5, 0, 0), new THREE.Vector4(-1e5, 1 - 1e5, 0, 0)] },
+  // The bend put in by hand: where it starts, its two radii, and what its straight covers in x. Radius 0 is none.
+  uWaterBend: { value: new THREE.Vector4(-1e5, 0, 0, 0) },
+  // The sine and cosine of how far off the river's heading that straight runs, the angle, and how long it all is.
+  uWaterTurn: { value: new THREE.Vector4(0.9848, 0.1736, 1.3963, 1) },
+  // What the bend adds to the river's width at its start, middle and end, and how far before it that comes in.
+  uWaterWide: { value: new THREE.Vector4(0, 0, 0, 1) },
+  // The south bank's own way into the bend (southEase in city/sandbar.js): where it starts, how far west it
+  // runs, and the two terms of its cubic. A run of 0 is none.
+  uWaterEase: { value: new THREE.Vector4(0, 0, 0, 0) },
   uWaterIsle: { value: new THREE.Vector4(0, 0, 0, 0) },
   uWaterIsleLobes: { value: new THREE.Vector4(0, 0, 0, 0) },
   uWaterSand: { value: new THREE.Color(PALETTE.sandbarDry) },
   uWaterShelf: { value: new THREE.Color(PALETTE.riverShelf) },
   uWaterFoam: { value: new THREE.Color(PALETTE.riverFoam) },
 };
+// How far along a ray the bend's far bank is looked for.
+const BEND_LOOK = 14;
 // How far out from the sandbar the bed takes to fall away: the pale shallows round it.
 const ISLE_SHELF = 2.6;
 
@@ -204,12 +215,62 @@ uniform vec3 uWaterBasin;
 uniform vec3 uWaterQuay;
 uniform float uWaterShore;
 uniform vec4 uWaterReach[3];
+uniform vec4 uWaterBend;
+uniform vec4 uWaterTurn;
+uniform vec4 uWaterWide;
+uniform vec4 uWaterEase;
 uniform vec4 uWaterIsle;
 uniform vec4 uWaterIsleLobes;
 uniform vec3 uWaterSand;
 uniform vec3 uWaterShelf;
 uniform vec3 uWaterFoam;
 varying vec3 vWaterWorld;
+
+// What the river has past its own width s along the middle of the bend (wideAt in city/sandbar.js, same curve).
+float waterWideAt(float s) {
+  float h = uWaterTurn.w * 0.5;
+  if (s <= 0.0) return uWaterWide.x * smoothstep(0.0, 1.0, 1.0 + s / uWaterWide.w);
+  return s < h ? mix(uWaterWide.x, uWaterWide.y, smoothstep(0.0, 1.0, s / h))
+               : mix(uWaterWide.y, uWaterWide.z, smoothstep(0.0, 1.0, (s - h) / h));
+}
+// How far past its straight line the south bank is at x on its way into the bend, and how steeply.
+vec2 waterEaseAt(float x) {
+  float u = max(0.0, (uWaterEase.x - x) / max(uWaterEase.y, 1e-3));
+  return vec2(u * u * (uWaterEase.z + uWaterEase.w * u), u * (2.0 * uWaterEase.z + 3.0 * uWaterEase.w * u) / max(uWaterEase.y, 1e-3));
+}
+// The gap to the south bank, given the one the bend's own arcs would have. Square to the bank but for the first
+// few units, where the river before the bend measures straight down z and the two have to meet.
+float waterEaseGap(vec2 p, float arcs) {
+  float to = uWaterEase.x - uWaterEase.y;
+  if (uWaterEase.y <= 0.0 || p.x <= to) return arcs;
+  vec2 e = waterEaseAt(p.x);
+  float gap = (uWaterEdges.y + e.x - p.y) * mix(1.0, inversesqrt(1.0 + e.y * e.y), smoothstep(0.0, 4.0, uWaterBend.x - p.x));
+  return mix(arcs, gap, smoothstep(0.0, 0.4, p.x - to));
+}
+// How far p is off the north bank and the south round the bend, square to each: out from the first turn's
+// centre, across the straight, then out from the second's. Scaling the gap along z by the bank's slope is only
+// right on the straight, and drew a pale shelf up the middle of the river at both ends of it.
+vec2 waterBendGaps(vec2 p) {
+  float r1 = uWaterBend.y;
+  float r2 = uWaterBend.z;
+  float r = (r1 + r2) * 0.5;
+  vec2 v = p - vec2(uWaterBend.x, uWaterEdges.y + r1);
+  vec2 along = vec2(-uWaterTurn.y, uWaterTurn.x);
+  vec2 across = vec2(-uWaterTurn.x, -uWaterTurn.y);
+  if (dot(v, along) < 0.0) {
+    float e = waterWideAt(r * atan(-v.x, -v.y)) * 0.5;
+    return vec2(r2 - length(v) + e, waterEaseGap(p, length(v) - r1 + e));
+  }
+  vec2 w = v - across * (r1 + r2) - along * (uWaterBend.w / uWaterTurn.y);
+  if (dot(w, along) < 0.0) {
+    float e = waterWideAt(r * uWaterTurn.z + dot(v, along)) * 0.5;
+    return vec2(r2 - dot(v, across) + e, waterEaseGap(p, dot(v, across) - r1 + e));
+  }
+  float o = w.x > 0.0 ? length(w) : w.y;
+  float e = waterWideAt(uWaterTurn.w - (w.x > 0.0 ? r * atan(w.x, w.y) : 0.0)) * 0.5;
+  return vec2(o - r1, r2 - o) + e;
+}
+bool waterBends(float x) { return uWaterBend.y > 0.0 && x < uWaterBend.x; }
 
 // The channel's two edges at this x: the straight ones plus whatever the banks give way by there
 // (shoreAt in city/sandbar.js, same curve).
@@ -221,6 +282,12 @@ vec2 waterShore(float x) {
     float b = smoothstep(0.0, 1.0, (x - r.x) / w) * smoothstep(0.0, 1.0, (r.y - x) / w);
     e += vec2(-r.z, r.w) * b;
   }
+  // Round the bend a bank is no simple answer at one x: waterBendGaps has it, and nothing of the river is outside it.
+  if (waterBends(x)) return vec2(-1e4, 1e4);
+  if (uWaterBend.y > 0.0) {
+    float by = 0.5 * waterWideAt(uWaterBend.x - x);
+    e += vec2(-by, uWaterEase.y > 0.0 ? waterEaseAt(x).x : by);
+  }
   return e;
 }
 
@@ -228,6 +295,16 @@ vec2 waterShore(float x) {
 // onto the curve; only the first few units are ever looked at, and three steps settle those.
 float waterFarBank(vec3 p, vec3 d) {
   float s = 0.0;
+  // Round the bend the bank is steeper than the ray and walking onto it runs away, so it is closed in on.
+  if (waterBends(p.x + d.x * ${num(BEND_LOOK)})) {
+    float hi = ${num(BEND_LOOK)};
+    for (int k = 0; k < 7; k++) {
+      float m = (s + hi) * 0.5;
+      vec2 q = p.xz + d.xz * m;
+      if ((waterBends(q.x) ? waterBendGaps(q).x : q.y - waterShore(q.x).x) > 0.0) s = m; else hi = m;
+    }
+    return hi < ${num(BEND_LOOK)} ? (s + hi) * 0.5 : 1e3;
+  }
   for (int k = 0; k < 4; k++) s = (p.z - waterShore(p.x + d.x * min(s, 12.0)).x) / max(-d.z, 1e-3);
   return s;
 }
@@ -283,6 +360,11 @@ int waterBasinHit(vec3 p, vec3 d, inout float best) {
 float waterEdgeDist(vec2 p) {
   vec2 shore = waterShore(p.x);
   float d = min(p.y - shore.x, shore.y - p.y);
+  // Round the bend the gap straight along z is up to five times the gap to the bank.
+  if (waterBends(p.x)) {
+    vec2 g = waterBendGaps(p);
+    d = min(g.x, g.y);
+  }
   // Short of the mouth but outside the channel is the sea along the seawall, not a channel margin.
   if (uWaterSea.y > 0.0 && p.x <= uWaterSea.x && d < 0.0) return 1e3;
   if (uWaterSea.y > 0.0 && p.x > uWaterSea.x) {
@@ -544,6 +626,8 @@ const compose = () => /* glsl */ `
     // Down through the surface to the bed or the far wall's submerged face.
     vec3 rd = refract(-V, waterN, 0.7518797);
     vec2 shore = waterShore(vWaterWorld.x);
+    // Round the bend, the two banks as far off this point as they really are, square to each.
+    if (waterBends(vWaterWorld.x)) shore = vWaterWorld.z + vec2(-1.0, 1.0) * waterBendGaps(vWaterWorld.xz);
     float isleOut = waterIsleDist(vWaterWorld.xz);
     float shoal = smoothstep(0.0, ${num(ISLE_SHELF)}, isleOut);
     #ifdef WATER_SMOOTH
@@ -638,6 +722,14 @@ export function patchRiverWater(material, { edges, banks, bridges, wall, sea = n
     const r = shore?.reaches[k];
     if (r) v.set(r.x0, r.x1, r.north, r.south); else v.set(-1e5, 1 - 1e5, 0, 0);
   });
+  const bend = shore?.bend;
+  if (bend) {
+    UNIFORMS.uWaterBend.value.set(bend.x, bend.inner, bend.outer, bend.run);
+    UNIFORMS.uWaterTurn.value.set(bend.sin, bend.cos, bend.rad, bend.len);
+    UNIFORMS.uWaterWide.value.set(...bend.wide, bend.lead);
+    const { ease } = bend;
+    UNIFORMS.uWaterEase.value.set(ease?.from ?? 0, ease?.over ?? 0, ease?.A ?? 0, ease?.B ?? 0);
+  } else UNIFORMS.uWaterBend.value.set(-1e5, 0, 0, 0);
   const isle = shore?.isle;
   UNIFORMS.uWaterIsle.value.set(isle?.x ?? 0, isle?.z ?? 0, isle?.rx ?? 0, isle?.rz ?? 0);
   UNIFORMS.uWaterIsleLobes.value.set(isle?.l2 ?? 0, isle?.p2 ?? 0, isle?.l3 ?? 0, isle?.p3 ?? 0);
@@ -664,7 +756,7 @@ let tsl = null;
 const tslConstants = () => (tsl ??= {
   KERB_H, WATER_Y, GRIME_RISE, GRIME_DEPTH, RAIL_H, RAIL_W, DECK_THICK, BED_EDGE, BED_MID, RIM_W, RIM_REFLECT, RIM_GLOW, RIM_GLOW_W,
   SMOOTH_AMP, SMOOTH_DETAIL, EDGE_SOFT, SEA_BED, SEA_RUN_IN, F0, REFLECT_FLOOR, ABSORB, SHINE, GLINT, CAUSTIC,
-  REACH_SHOULDER, ISLE_SHELF, BED_LEDGE, BED_SLOPE, TINT_SHALLOW, TINT_DEEP, CAUSTIC_DEEP, CAUSTIC_SCALE, CAUSTIC_REACH, CAUSTIC_STRETCH, FLOW_SPEED, FLOW_SHADE, FLOW_SHEEN, REFLECT_TINT, FOAM, FOAM_W, ISLE_ROLL,
+  REACH_SHOULDER, BEND_LOOK, ISLE_SHELF, BED_LEDGE, BED_SLOPE, TINT_SHALLOW, TINT_DEEP, CAUSTIC_DEEP, CAUSTIC_SCALE, CAUSTIC_REACH, CAUSTIC_STRETCH, FLOW_SPEED, FLOW_SHADE, FLOW_SHEEN, REFLECT_TINT, FOAM, FOAM_W, ISLE_ROLL,
 });
 let waterNodes = null;
 

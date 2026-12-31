@@ -2731,10 +2731,14 @@ ring road is used only when the inside of the city has no room. It always faces 
 -Z): the bed climbs at 27 degrees and the camera looks down at 33, so from the front there is only a
 sliver of it.
 
+**It stands half on the pavement** (Tyler, 2026-12-30: "halfway on the sidewalk"): centred on the kerb line,
+leaning by the kerb's height (`RIG_ROLL`), with the cones on the road side. The lamp it would stand on is
+taken out, street props and hydrants keep off it, and the taxi leans with the bed as it climbs.
+
 **Traffic goes round without changing lanes.** No lane is closed and no light changes. `setParkedRigs`
 tells the traffic model where they are and `skirtAt` moves the *drawn* car up to `SKIRT` = 1.5
-toward the centreline and back, which puts its far side about 0.1 over the line; the car's place in its queue never changes. The closest any
-passes is 0.15, and it would overlap by 1.35 without the move. Systems that stop things at the kerb
+toward the centreline and back, less for a truck half off the road (`RIG_SKIRT` 0.4); the car's place in its queue never changes. The closest any
+passes is 0.45. Systems that stop things at the kerb
 (bag piles, the fire, roadworks, street props, the race's start line) skip the lane (`isRigLane`).
 
 **The taxi goes up it.** Free driving only: within 14 units and lined up, the collider lets go of

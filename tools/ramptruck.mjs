@@ -91,7 +91,7 @@ const round = traffickRun(true, [3, 11, 296], 180);
 check('traffic goes round it and never touches it', round.worst > 0.05 && round.passed > 10,
   `${round.passed} cars passed, closest ${round.worst.toFixed(2)}, nearest oncoming centre ${round.oncoming.toFixed(2)}`);
 const straight = traffickRun(false, [3], 60);
-check('...which it would without the move over', straight.worst < 0, `${straight.worst.toFixed(2)}`);
+check('...by more than it would without the move over', straight.worst < round.worst - 0.1, `${straight.worst.toFixed(2)}`);
 
 // --- The taxi.
 const seed = 11;
@@ -153,7 +153,7 @@ check('...and comes down past the junction, in its lane, short of the next line'
   runs.map((r) => r.past.toFixed(1)).join(' '));
 check('...with no jerk where the wheels leave the ramp', runs.every((r) => r.pitchJump < 0.2),
   Math.max(...runs.map((r) => r.pitchJump)).toFixed(3));
-const angled = [-20, -10, 10, 20].map((skew) => drive({ v: 22, skew, back: 3, side: -0.6 }));
+const angled = [-20, -10, 10, 20].map((skew) => drive({ v: 22, skew, back: 3, side: -ramp.laneOff + 0.65 }));
 check('up to 20 degrees off square still goes up it', angled.every((r) => r.kind === 'ramp'), angled.map((r) => r.kind).join(' '));
 const slow = drive({ v: 4, side: 0, loco: false, back: 4 });
 check('at a walking pace it is a parked truck', slow.kind === null);
