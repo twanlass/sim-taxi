@@ -4889,6 +4889,8 @@ function updateSantaRun(dt) {
   }
 }
 
+/** The hunt's "Out of time", held until the clock it would cover has sprung open and gone (`letterHunt.timer`). */
+let huntOver = null;
 /** The letter hunt's frame: a dollar pop and a letter of the word on screen for each. */
 function updateLetterHunt(dt) {
   if (!letterHunt) return;
@@ -4911,10 +4913,14 @@ function updateLetterHunt(dt) {
         fares.credit(e.bonus);
         popEarning(e.bonus);
         popLabel(`${letterHunt.word}!`);
-      } else shiftCard('Out of time', `${e.got} of ${e.of} letters`);
+      } else huntOver = `${e.got} of ${e.of} letters`;
       letterWord?.finish(e.whole);
       haptic(e.whole ? 'perfect' : 'snap');
     } else if (e.type === 'withdrawn') letterWord?.hide();
+  }
+  if (huntOver && !letterHunt.timer()) {
+    if (!fares.state.gameOver) shiftCard('Out of time', huntOver);
+    huntOver = null;
   }
   letterWord?.update(dt);
 }
@@ -11413,6 +11419,7 @@ function resetRun({ toTitle = false } = {}) {
   lunchRush?.reset();
   santaRun?.reset();
   letterHunt?.reset();
+  huntOver = null;
   letterWord?.hide();
   cargoChip?.setCarrying(false);
   fences.restore();

@@ -21,6 +21,8 @@ final class OffDuty {
     /// The word's row, up from the first letter until a beat after the event (letterword.js `HOLD_WHOLE`, `HOLD_SHORT`).
     private(set) var letterRow: LetterWordRow? = nil
     private var letterRowLeft = 0.0
+    /// main.js `huntOver`: "Out of time", held until the clock it would cover has sprung open and gone.
+    private var huntOver: String? = nil
     private static let ROW_WHOLE = 2.0, ROW_SHORT = 1.1
     /// How long the snow called in for Santa lasts at least, in seconds: the event and a shift after.
     private static let SNOW_HOLD = 90.0
@@ -181,6 +183,10 @@ final class OffDuty {
             for e in letters.update(dt, at, air: airborneHeight(taxi), open: events.open("letters") && !blocked(fares), taken: marks, over: over) {
                 letterEvent(e, letters, fares)
             }
+            if let sub = huntOver, letters.timer() == nil {
+                if !over { card("Out of time", sub) }
+                huntOver = nil
+            }
         }
         // main.js `endBreakAfterEvent`: one that has just ended ends the break.
         let on = eventOn()
@@ -262,7 +268,7 @@ final class OffDuty {
             if whole {
                 pay(bonus, fares)
                 game.onFlow?(.popLabel("\(HUNT_WORD)!"))
-            } else { card("Out of time", "\(got) of \(of) letters") }
+            } else { huntOver = "\(got) of \(of) letters" }
             letterRow?.whole = whole
             letterRowLeft = whole ? OffDuty.ROW_WHOLE : OffDuty.ROW_SHORT
             haptic(whole ? "perfect" : "snap")
@@ -276,6 +282,7 @@ final class OffDuty {
         lunchCut = false
         santa?.reset()
         letters?.reset()
+        huntOver = nil
         letterRow = nil
         letterRowLeft = 0
         events.reset()

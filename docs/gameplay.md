@@ -3634,7 +3634,8 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   solid white and turn once in 7 s (`TURN_SECS`). The same letters, small, fill in at the bottom center, in the place of the break's Shop button (game/letterword.js,
   drawn on 2D canvases): those rock, since a full turn shows a letter's back half the time, and go once round as they are
   taken. The time left stands where a shift's does, on the front page scrap with "Letters" for the
-  count (`timer` in game/shiftpaper.js; Tyler, 2026-12-30): red from 20 s, the 3D clock from 10, sprung open at nought.
+  count (`timer` in game/shiftpaper.js; Tyler, 2026-12-30): red from 20 s, the 3D clock from 10, sprung open at nought, and
+  "Out of time" only once it has gone, or the words cover it.
   The edge arrow points at the nearest one.
   `?letterhunt=classic` leaves it out.
 
