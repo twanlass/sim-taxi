@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GARAGE_ROOM as C, PALETTE } from '../palette.js';
 import { FINISH, bakeColor, propMaterial, unlitMaterial } from '../util/geo.js';
 import { bench, wrench } from './garageroom.js';
+import { CAR_SCALE } from './wheels.js';
 import { inkAs, inkStamp } from '../game/inkclass.js';
 
 /**
@@ -21,7 +22,7 @@ import { inkAs, inkStamp } from '../game/inkclass.js';
 /** How many lumps the cloud is made of. */
 export const LUMPS = 74;
 /** The car on the street is drawn this much over its own numbers, and so is the smear of it. */
-const CAR = 1.18;
+const CAR = CAR_SCALE;
 
 const fract = (x) => x - Math.floor(x);
 const hash = (x, y) => fract(Math.sin(x * 41.3 + y * 289.1) * 43758.5);

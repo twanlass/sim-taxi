@@ -67,7 +67,7 @@ const HALF_WIDTH = WIDTH / 2;
 // The head end holds off entirely first. The band is what the taxi is about to drive over, not
 // something it is dragging, and paint emerging from under the bumper reads as the latter — so
 // nothing is drawn for the first HEAD_GAP units. The taxi's nose is (CAR_LEN / 2) * TAXI_SCALE ≈
-// 2.0 units ahead of its centre, which the path measures from, so 4 leaves a clear couple of units
+// 1.85 units ahead of its centre, which the path measures from, so 4 leaves a clear couple of units
 // of bare road in front of the car before the fade even starts.
 // Exported because `game/pathdrag.js` refuses a grab inside it: nothing is drawn here, and a band
 // you cannot see is not one the player can have meant to take hold of.

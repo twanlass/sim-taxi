@@ -87,7 +87,7 @@ final class CashTrail {
     let LIFT = 0.15
     /// How far above the road surface a settled note or bundle lies.
     let SETTLE = 0.02
-    /// How far behind the car's own origin a note appears: the drawn half-length (4.01 / 2).
+    /// How far behind the car's own origin a note appears: the drawn half-length (3.71 / 2).
     let TAIL_BACK = TAXI_TAILPIPE_BACK
 
     // The bundles.

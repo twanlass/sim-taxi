@@ -129,8 +129,8 @@ private func racePlay(_ ctx: TraceCtx, _ script: RaceScript) {
     rubber.puff = { x, z, yaw, scale, spread in puffs.append(J.nums([x, z, yaw, scale, spread])) }
     rubber.rearRubber = { car in rears.append(J.nums([car.x, car.z, car.yaw])) }
     // geometry/taxi.js TAXI_REAR_AXLE_BACK / TAXI_REAR_TRACK: the rear anchor under TAXI_SCALE.
-    rubber.rearAxleBack = -COP_REAR.x * TAXI_SCALE
-    rubber.rearTrack = COP_REAR.z * TAXI_SCALE
+    rubber.rearAxleBack = -COP_REAR.x
+    rubber.rearTrack = COP_REAR.z
     var rivalRimOpacity = 0.85
     let noCar: LocoFlameCar = { var c = LocoFlameCar(); c.crashed = true; return c }()
 

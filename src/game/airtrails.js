@@ -18,7 +18,7 @@ import { VIEW_DIR } from './camera.js';
 // (game/highlights.js) draws the wind that was there by asking for the clip's own second.
 
 /** Where the wind comes off, in the drawn taxi's own space: the back corners, level with the deck. */
-export const CORNER = { back: TAXI_TAILPIPE_BACK - 0.15, y: TAXI_DECK_Y, side: 1.12 };
+export const CORNER = { back: TAXI_TAILPIPE_BACK - 0.15, y: TAXI_DECK_Y, side: 1.03 };
 /** How long the air stays marked, in sim seconds: about 18 units of it at a first kick's 31 u/s. */
 export const TRAIL_LIFE = 0.6;
 // One point every this many units flown. The roll turns once in about 17, so 0.4 is 8° a step.

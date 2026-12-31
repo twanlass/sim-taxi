@@ -1,6 +1,5 @@
 import { CAR_LEN, CAR_W } from '../sim/traffic.js';
 import { MONSTER } from '../geometry/streettaxi.js';
-import { TAXI_SCALE } from '../geometry/taxi.js';
 
 /**
  * The monster wheels driving over cars (shop part `monster`; Tyler, 2026-12-27: "Roll over cars").
@@ -27,9 +26,10 @@ const BACK_AFTER = 3;          // s after that before it is somewhere else in th
 const NEAR = 5;                // a taxi this close is still on it: no getting up yet
 const SHAKE = 0.09;            // units and radians, at the end of the rattle
 const HOP = 0.55;              // units it jumps off the road as it pops
-// The drawn taxi's four contact points, off its middle.
-const ALONG = MONSTER.axle * TAXI_SCALE;
-const ACROSS = MONSTER.z * TAXI_SCALE;
+// The taxi's four contact points, off its middle. At the 1.18 it was drawn at when the climb was tuned,
+// not today's `TAXI_SCALE`: at 1.09 the wheels' kicks fall together and the pop goes 2.8 up, not under 2.
+const ALONG = MONSTER.axle * 1.18;
+const ACROSS = MONSTER.z * 1.18;
 const CLIMB = 17;              // u/s, the fastest a wheel is lifted
 const POP = 14;                 // u/s, the most a wheel keeps of that as it leaves the top. 4.5 cleared the car and no more
 const KICK = 13;                // u/s, and the one kick each wheel gets off each car, or a slow one only trundles over

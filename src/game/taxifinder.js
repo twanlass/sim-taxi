@@ -147,7 +147,7 @@ export function createTaxiFinder({ project, frame, pixelsPerUnit, sun, hemi, onT
   taxi.setOccupied(true);
 
   // Turned about a parent rather than about the mesh itself, so the taxi keeps whatever local
-  // transform `createTaxiMesh` gave it (the 1.18 scale, the YXZ rotation order for roll).
+  // transform `createTaxiMesh` gave it (its scale, the YXZ rotation order for roll).
   const pivot = new THREE.Group();
   pivot.rotation.y = CHIP_YAW;
   pivot.add(taxi.group);

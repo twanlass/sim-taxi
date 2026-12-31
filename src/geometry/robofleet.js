@@ -8,6 +8,7 @@ import {
 import { PALETTE, color } from '../palette.js';
 import { outlineVehicle, VEHICLE_RIM, WHEEL_RIM } from './ghostoutline.js';
 import { popArc, POP_IN } from './roofsign.js';
+import { CAR_SCALE } from './wheels.js';
 
 // The robo-taxi fleet: three cars from one rival company, folded out of white card and black glass.
 //
@@ -32,7 +33,7 @@ import { popArc, POP_IN } from './roofsign.js';
 // at the length they are drawn.
 
 export const FLEET_LOOKS = Object.freeze(['arrow', 'blade', 'prism']);
-export const FLEET_SCALE = 1.1;
+export const FLEET_SCALE = CAR_SCALE;
 /** Bumper to bumper on the road, for sim/traffic.js `car.len`. The longest of the three draws 5.6. */
 export const FLEET_LEN = 5.6;
 /** The gull-wing pod's opening angle is the door's "fully open" for every look (game/robotaxi.js). */

@@ -55,13 +55,12 @@ export const GHOST_RIM_ORDER = 9991;
 export const CAR_GHOST_MASK_ORDER = 9992;
 export const CAR_GHOST_RIM_ORDER = 9993;
 
-// Rim thickness in world units, before the taxi group's 1.18 scale. At play zoom 1 world unit
+// Rim thickness in world units, before the taxi group's scale (`CAR_SCALE`). At play zoom 1 world unit
 // ≈ 7.7px, so 0.3 renders as a ~2.7px trace — bold enough to find at a glance, thin enough to
 // still read as an outline of the car rather than a blob wearing its shape.
 const RIM = 0.3;
 
-// The same trace on a vehicle with no group scale (every `outlineVehicle` car): the taxi's 0.3 and
-// its wheels' 0.12 *as drawn*, under TAXI_SCALE = 1.18. game/carghosts.js's 0.35 is the same number.
+// The other vehicles' (every `outlineVehicle` car), the same number as game/carghosts.js's 0.35.
 export const VEHICLE_RIM = 0.35;
 export const WHEEL_RIM = 0.14;
 

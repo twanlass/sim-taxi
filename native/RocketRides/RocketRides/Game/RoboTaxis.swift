@@ -27,7 +27,7 @@ enum RoboK {
     /// DOWN_SECONDS: how long a ram stands one down.
     static let DOWN_SECONDS = 10.0
     /// FLEET_SCALE and FLEET_LEN (geometry/robofleet.js).
-    static let SCALE = 1.1
+    static let SCALE = CAR_SCALE
     static let LEN = 5.6
     /// PALETTE.roboDown (palette.js); `roboGlow` is UrgencyPalette's.
     static let DOWN_HEX = "#FF8A1F"
@@ -361,8 +361,8 @@ final class RoboTaxi: TapedGuest {
             fill.glow = 0
             fill.lift = hue * Float(Diamond.EMISSIVE)
         }
-        // The wreck's clone is the live group posed as it; the group's own scale rides on the pose.
-        if painter?.pose(lastWreck) == true, let g = group { g.scale *= Float(RoboK.SCALE) }
+        // The wreck's clone is the live group posed as it, scale and all.
+        painter?.pose(lastWreck)
     }
 
     var tapeRoot: AnyObject { group ?? self }

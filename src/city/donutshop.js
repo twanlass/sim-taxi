@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODY_EULER_ORDER, bakeColor, hash01, propMaterial, stampEntry, unlitMaterial } from '../util/geo.js';
 import { color } from '../palette.js';
 import { GRID_I, GRID_J, LANE_TO_KERB, SIDEWALK_EXTRA, lineX, lineZ } from './grid.js';
+import { CAR_SCALE } from '../geometry/wheels.js';
 import { KERB_H } from './ground.js';
 import { cityNetwork } from './roadnet.js';
 import { clearOf, hasWaterTower, openSignParts, preferLandmarkShops, signSpot } from './vetclinic.js';
@@ -470,13 +471,13 @@ export function glassDoorGeometry(tower, door) {
  * pavement again would stand all four wheels on it, and the lean is the joke.
  */
 export const CAR_OUT = Math.max(-0.4, 0.35 - SIDEWALK_EXTRA);
-/** Half the wheel track (wheelAnchors at CAR_W): what the lean is worked out from. */
-const HALF_TRACK = 0.7;
-/** Kerb-side wheels up by a kerb's height over the track: about 14°. */
+/** Half the wheel track as drawn (wheelAnchors at CAR_W): what the lean is worked out from. */
+const HALF_TRACK = 0.7 * CAR_SCALE;
+/** Kerb-side wheels up by a kerb's height over the track: about 13°. */
 export const CAR_ROLL = Math.atan2(KERB_H, HALF_TRACK * 2);
 /** ...and the body's centre up by half of that. */
 export const CAR_LIFT = KERB_H / 2;
-/** The cruiser's drawn half-length, bumpers in. */
+/** Half the room its parking place is kept to, along the street. Drawn it is 0.1 or so longer (`CAR_SCALE`). */
 const CAR_HALF = 1.85;
 /**
  * The nose's distance back from the block's corner. A rider stands on the corner (game/fares.js)
