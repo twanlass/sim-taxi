@@ -15,7 +15,7 @@ import { FREE_TUNING, PAD_STEER } from './freedrive.js';
 import { QUARTER_VIEW } from './camera.js';
 import { SHIPPED_MIX } from './sfx.js';
 import { PALETTE } from '../palette.js';
-import { FOG_LINES, RIVER_BENDS, ROAD_SWEEPS, SHAPE_STASH } from '../city/blockswaps.js';
+import { FOG_LINES, PLACED_PROPS, RIVER_BENDS, ROAD_SWEEPS, SHAPE_STASH } from '../city/blockswaps.js';
 
 // The Save button, top right (Tyler, 2026-12-05: "a simple save button top right that lets me
 // commit those changes so that I don't have to copy/paste values from the game dev ui to my
@@ -51,7 +51,7 @@ import { FOG_LINES, RIVER_BENDS, ROAD_SWEEPS, SHAPE_STASH } from '../city/blocks
 export const TUNE_TARGETS = [
   'procmat', 'proccolor', 'roadtex', 'finish', 'gloss', 'rim', 'shadow', 'palette', 'grade', 'crt', 'bloom',
   'loco', 'daylight', 'softness', 'haze', 'difficulty', 'routeblend', 'wreck', 'aogl', 'aogpu', 'clouds',
-  'entrance', 'freedrive', 'quarter', 'dead', 'mix', 'rivers', 'roads', 'fogline',
+  'entrance', 'freedrive', 'quarter', 'dead', 'mix', 'rivers', 'roads', 'fogline', 'smash',
 ];
 
 const MAT_NAME = Object.fromEntries(Object.entries(MAT).map(([name, id]) => [id, name]));
@@ -264,6 +264,7 @@ function registry(s) {
     });
   }
   if (s.mapShape) add({ id: 'fogline', label: 'Fog line', base: () => FOG_LINES, live: s.mapShape.fog.live, insert: true, stash: SHAPE_STASH });
+  if (s.mapShape?.smash) add({ id: 'smash', label: 'Destructibles', base: () => PLACED_PROPS, live: s.mapShape.smash.live, insert: true, stash: SHAPE_STASH });
   if (s.loco) add({ id: 'loco', label: 'Loco Mode', base: () => LOCO_DEFAULTS, live: s.loco.get, stash: 'simtaxi.loco.v1' });
 
   // --- The world ----------------------------------------------------------------------------------

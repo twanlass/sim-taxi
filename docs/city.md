@@ -165,6 +165,28 @@ the fog as it was when the city was built, so **Rebuild** replants them. Every d
 collision follow the fog line?"), read off the same map as the shaders, so it moves under the drag too. The roads are open
 whatever the line does, and nothing stops it being dragged in over one: the first wisps are 7 units inside it.
 
+### Placing destructibles
+
+**Destructibles**, beside the Fog line (Tyler, 2026-12-31: "Add support to our ?dev editor to place destructibles";
+`game/propplace.js`, dev server only). Pick a hydrant, a wood fence, a mailbox, a hot dog cart, a newspaper box, a sandwich
+board, a café table or a bench and click the map: the thing itself is there at once, and Play drives into it. The white
+dots are the ones the generator stood and the orange ones were put down by hand. Drag a dot to move it, **R** turns it,
+right-click or Delete takes it away, ⌘Z undoes, and a dashed dot is one taken away, which a click puts back. A
+fence has a white grip at each end for its length.
+
+A hydrant, a mailbox, a newspaper box and a cart let go near a kerb stand at it and face the road (`kerbSpot`; Shift
+holds that off). Nothing goes on a road, since the traffic would drive through it, or in the water or a wall. The
+outline goes amber where a building or a tree is in front of the spot.
+
+**Save** writes `PLACED_PROPS` (`city/blockswaps.js`): `add` is what was put down and `gone` what the generator stood and
+a hand took away, so moving one of its own is a row in each. Both go over the planners' answers (`createPlacedProps`,
+`city/placedprops.js`) and not into them, so one hydrant put down moves none of the others. The numbers wait in
+`SHAPE_STASH` until then. **Rebuild** is only for the people on the pavement, whose walks are planned round everything at boot.
+Opening the tool stands up whatever the run had knocked over.
+
+The [native app](native.md) has what is saved after its next bake. `tools/worldstate.mjs` reads the first three street props
+off the kit as the generator's cart and two mailboxes, and stops if one of those was moved or taken away.
+
 ## Direction encoding
 
 Directions are `0..3` meaning `+X, +Z, -X, -Z`. The ordering is chosen so that:

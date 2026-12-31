@@ -226,18 +226,19 @@ export function swipeShape(d) {
 
 /**
  * Build the props and their spray. `update(dt, taxi)` must run **before** `traffic.update`, which is
- * what draws the taxi at the offset this sets.
+ * what draws the taxi at the offset this sets. `live` builds every kind and room for more of them than the
+ * plan has: Edit mode may put them down (game/propplace.js).
  */
-export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSMASH_MODE } = {}) {
+export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSMASH_MODE, live = false } = {}) {
   const group = new THREE.Group();
   group.name = 'streetProps';
   const none = { props: [], entryObjects: [], benchUp: () => true, update: () => {}, onSmash: () => {}, smash: () => {}, settle: () => {} };
-  if (!plan.length) return none;
+  if (!plan.length && !live) return none;
   scene.add(group);
 
   const material = propMaterial();
   // Built only for the kinds this city has: most of these stand on one square.
-  const has = (kind) => plan.some((p) => p.kind === kind);
+  const has = (kind) => live || plan.some((p) => p.kind === kind);
   // The riverwalk's umbrellas are not the square's green (city/riverwalk.js): a spot that says so gets a
   // geometry of its own, shared by those like it.
   const own = new Map();
@@ -260,14 +261,15 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     mailbox: MAILBOX_HALF, cart: CART_HALF, cafe: CAFE_HALF, sandwich: SANDWICH_HALF, newsbox: NEWSBOX_HALF,
   };
   const dealt = {};
-  const props = plan.map((p) => {
+  const make = (p) => {
     // `holder` is where it stands and is what the city's entrance wave scales; `body` is what
     // falls over inside it.
     const holder = new THREE.Group();
     holder.name = `streetprop-${p.kind}`;   // the native kit poses these by name (docs/native.md)
     holder.position.set(p.x, KERB_H + 0.01, p.z);
-    dealt[p.kind] = (dealt[p.kind] ?? -1) + 1;
-    const plain = geos[p.kind][dealt[p.kind] % geos[p.kind].length];
+    // Red and blue newspaper boxes turn about, unless the plan says which (`coat`).
+    if (p.coat === undefined) dealt[p.kind] = (dealt[p.kind] ?? -1) + 1;
+    const plain = geos[p.kind][(p.coat ?? dealt[p.kind]) % geos[p.kind].length];
     const whole = dressed(p, plain, (canopy) => cafeTableGeometry({ canopy }));
     const after = spent[p.kind] && dressed(p, spent[p.kind], (canopy) => cafeTableGeometry({ canopy, stools: false }));
     const body = new THREE.Mesh(whole, material);
@@ -285,7 +287,8 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
       state: 'standing', t: 0, hit: null,
       entry: { object: holder, x: p.x, z: p.z, rand: hash01(p.x, p.z) },
     };
-  });
+  };
+  const props = plan.map(make);
 
   // --- The spray: one instanced pool per kind ------------------------------
   const pools = {};
@@ -294,7 +297,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   if (has('bench')) sprays.push(['bench', plankGeometry(), 'planks']);
   if (has('newsbox')) sprays.push(['newsbox', newspaperGeometry(), 'papers']);
   for (const [kind, geo, name] of sprays) {
-    const max = SPRAY[kind].count * Math.min(POOL_PROPS, Math.max(COUNTS[kind] ?? 0, plan.filter((p) => p.kind === kind).length));
+    const max = SPRAY[kind].count * (live ? POOL_PROPS : Math.min(POOL_PROPS, Math.max(COUNTS[kind] ?? 0, plan.filter((p) => p.kind === kind).length)));
     const mesh = new THREE.InstancedMesh(geo, material, max);
     mesh.name = `streetprop-${name}`;
     // Moving instances: the bounding sphere three latches on the first cull would be wrong by the
@@ -398,6 +401,8 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     }
   }
 
+  // Taken away by Edit mode, for `benchUp`.
+  const away = new Set();
   const listeners = [];
   function smash(prop, taxi) {
     prop.state = 'falling';
@@ -470,6 +475,18 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
         body.visible = !prop.standIn;
       }
     }
+  }
+
+  /** Back on its feet at once, whatever had become of it. */
+  function stand(prop) {
+    prop.state = 'standing';
+    prop.t = 0;
+    prop.holder.position.y = KERB_H + 0.01;
+    prop.body.quaternion.copy(prop.base);
+    prop.body.position.set(0, 0, 0);
+    prop.body.geometry = prop.whole;
+    prop.standIn?.(true);
+    prop.body.visible = !prop.standIn;
   }
 
   /** How far a prop reaches from its middle along the unit direction (ux, uz), however it is turned. */
@@ -564,7 +581,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     props,
     entryObjects: props.filter((p) => !p.standIn).map((p) => p.entry),
     /** Whether the bench at (x, z) is there to sit on. */
-    benchUp: (x, z) => (props.find((p) => p.kind === 'bench' && p.x === x && p.z === z)?.state ?? 'standing') === 'standing',
+    benchUp: (x, z) => ![...away].some((p) => p.x === x && p.z === z) && (props.find((p) => p.kind === 'bench' && p.x === x && p.z === z)?.state ?? 'standing') === 'standing',
     /** Before `traffic.update`. */
     update(dt, taxi) {
       steer(taxi);
@@ -572,6 +589,15 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
       stepPieces(dt);
     },
     onSmash(fn) { listeners.push(fn); },
+    /**
+     * Edit mode's (game/propplace.js): a new one from a plan's entry, one taken away or put back, all of them
+     * stood up again, and a bench of the parks' own mesh lifted out of it to be moved.
+     */
+    add(p) { const prop = make(p); props.push(prop); return prop; },
+    take(prop) { props.splice(props.indexOf(prop), 1); away.add(prop); prop.standIn?.(false); prop.holder.removeFromParent(); },
+    put(prop) { props.push(prop); away.delete(prop); group.add(prop.holder); stand(prop); },
+    restore() { for (const p of props) stand(p); },
+    lift(prop) { prop.standIn?.(false); prop.body.visible = true; },
     /** Knock one over by hand, for shot mode and the probe: as if `taxi` had just swiped it. */
     smash: (prop, taxi) => smash(prop, taxi),
     /** Advance just the spray and the fall, `seconds` of it, for a still. */

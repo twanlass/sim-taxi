@@ -7,7 +7,7 @@ import { instanceAlpha } from '../util/gpunodes.js';
 import { skipWhenEmpty } from '../util/emptypools.js';
 import { KERB_H } from '../city/ground.js';
 import { KERB_IN } from '../city/hydrants.js';
-import { markOccluder } from './ssao.js';
+import { markOccluder, unmarkOccluder } from './ssao.js';
 
 // The fire hydrants (Tyler, 2026-12-28: "When hit, water shoots into the air for a bit until turned
 // off"). city/hydrants.js says where they stand.
@@ -107,15 +107,17 @@ export function hydrantGeometry() {
  * @param plan      `planHydrants`' answer
  * @param airborne  (taxi) => how far off the ground it is
  *
+ * @param live      build the water even for an empty plan: Edit mode may put the first one down (game/propplace.js)
+ *
  * `update(dt, taxi, groundAt, dark)` runs after the traffic step; `groundAt(x, z)` is the surface
  * there, and `dark` is 0 at noon and 1 at night.
  */
-export function createHydrants(scene, plan, { rng, airborne = () => 0 } = {}) {
+export function createHydrants(scene, plan, { rng, airborne = () => 0, live: editable = false } = {}) {
   const group = new THREE.Group();
   group.name = 'hydrants';
   const listeners = [];
   const none = { group, list: [], entryObjects: [], drops: null, onSmash() {}, update() {}, restore() {}, smash() {} };
-  if (!plan.length) return none;
+  if (!plan.length && !editable) return none;
   scene.add(group);
 
   const material = propMaterial({ smooth: true });
@@ -123,7 +125,7 @@ export function createHydrants(scene, plan, { rng, airborne = () => 0 } = {}) {
   // Two small meshes a hydrant, sharing two geometries.
   const whole = hydrantGeometry();
   const flange = flangeGeometry();
-  const list = plan.map((p) => {
+  const make = (p) => {
     const holder = new THREE.Group();
     holder.name = 'hydrant';
     holder.position.set(p.x, FLOOR, p.z);
@@ -144,7 +146,8 @@ export function createHydrants(scene, plan, { rng, airborne = () => 0 } = {}) {
       vel: new THREE.Vector3(), axis: new THREE.Vector3(), spin: 0, down: null,
       entry: { object: holder, x: p.x, z: p.z, rand: hash01(p.x, p.z) },
     };
-  });
+  };
+  const list = plan.map(make);
   markOccluder(group);
 
   // --- The water ---------------------------------------------------------------
@@ -372,6 +375,10 @@ export function createHydrants(scene, plan, { rng, airborne = () => 0 } = {}) {
     onSmash(fn) { listeners.push(fn); },
     /** Knock one off by hand, for the tools. */
     smash,
+    /** Edit mode's (game/propplace.js): a new one from a plan's entry, and one taken away or put back. */
+    add(p) { const h = make(p); markOccluder(h.holder); list.push(h); return h; },
+    take(h) { list.splice(list.indexOf(h), 1); unmarkOccluder(h.holder); h.holder.removeFromParent(); },
+    put(h) { list.push(h); group.add(h.holder); markOccluder(h.holder); },
     update(dt, taxi, groundAt, dark = 0) {
       // The glow is a floor under the lamps' light and the puddle is unlit, so neither knows it is night:
       // left alone, the puddle is the palest thing on a dark street.
