@@ -1,7 +1,6 @@
-import { planOutskirts } from './outskirts/index.js';
 import {
   GRID_I, GRID_J, blockBounds, blockBoundsUnpaved, bankShift, BANK_LAND, HALF_SPAN_X, HALF_SPAN_Z, isRiverBlock, segmentKey,
-  setArterialLines, setClosedSegments, setParkBlocks, setEdgeLots, setLayBy, setRiverBend, setRiverRow, BIG_CITY, OUTSKIRTS, setParkwayMid,
+  setArterialLines, setClosedSegments, setParkBlocks, setEdgeLots, setLayBy, setRiverBend, setRiverRow, BIG_CITY, setParkwayMid,
   SIDEWALK_EXTRA,
 } from './grid.js';
 
@@ -335,9 +334,6 @@ export function createLayout(rng, { accept = () => true, sweeps = [], bend = nul
   // needs, so this is the one place in the codebase that has it all in hand. Callers get the
   // network by asking `cityNetwork()` rather than by being handed one.
   setCityNetwork(roadNetFromGrid(blocks));
-
-  // The ring's blocks learn which neighbourhood they are (city/outskirts/index.js). No draw.
-  if (OUTSKIRTS) planOutskirts(blocks);
 
   return blocks;
 }

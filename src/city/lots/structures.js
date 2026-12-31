@@ -1,4 +1,4 @@
-// The outskirts' landmark structures (city/outskirts/index.js), built from boxes, frusta and gables.
+// Landmark structures to place on the map by hand (city/blockswaps.js), built from boxes, frusta and gables.
 // First modelled for the River Bend test map on PR #1079; the rules they follow are docs/landmarks.md.
 import * as THREE from 'three';
 import { bakeColor } from '../../util/geo.js';

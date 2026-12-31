@@ -1,5 +1,5 @@
-// The outskirts' ordinary buildings: a kit of house and row types per neighbourhood (`KITS`), and
-// the block fillers that lay them out (`fillBlock`, `rowBlock`, `mixBlock`).
+// Ordinary buildings for lots placed by hand (city/blockswaps.js): a kit of house and row types per neighbourhood (`KITS`), and
+// the block fillers that lay them out (`fillBlock`, `rowBlock`).
 import * as THREE from 'three';
 import { PALETTE } from '../../palette.js';
 import { MAT } from '../procmat.js';
@@ -158,14 +158,6 @@ export function rowBlock(b, styleId, rng, landmark = null, cap = 4, sides = 'all
     if (span >= 2.9) { run(span, mixed, (g, t) => { g.rotateY(Math.PI / 2); g.translate(X1 - DEP / 2, y, Z1 - DEP - t); }); run(span, mixed, (g, t) => { g.rotateY(-Math.PI / 2); g.translate(X0 + DEP / 2, y, Z0 + DEP + t); }); }
   }
   return out;
-}
-/** Village and street wall in one city: a block is a full perimeter of rows, all detached lots, or a row on its street side with lots behind. */
-export function mixBlock(b, styleId, rng, landmark = null) {
-  const deep = b.z1 - b.z0 >= 9.5; const t = rng.next();
-  if (landmark || !deep) return t < 0.5 ? rowBlock(b, styleId, rng, landmark, 3) : fillBlock(b, styleId, rng, landmark);
-  if (t < 0.35) return rowBlock(b, styleId, rng, null, 3);
-  if (t < 0.65) return fillBlock(b, styleId, rng);
-  return [...rowBlock(b, styleId, rng, null, 3, 'front'), ...fillBlock({ ...b, z1: b.z1 - 4.3 }, styleId, rng)];
 }
 export const KITS = {
   mision: { kit: MISION, small: ['casa', 'tienda', 'casa'], big: ['balcon'], cols: ['#F3E9D8', '#DDA347', '#E7A9A0', '#7FB1A6', '#F3E9D8', '#E8C27A'] },

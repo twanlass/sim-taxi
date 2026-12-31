@@ -2,16 +2,16 @@
 // generator would have built there (Tyler, 2026-12-30: "pick a block, pick a building, swap it there").
 //
 // Blocks are named by column A.. (`bi`) and row 1.. (`bj`), so E3 is bi 4, bj 2. A structure is a name
-// from `STRUCTURES` (city/outskirts/structures.js), and `hood` is the kit (`KITS`, kits.js) its row of
+// from `STRUCTURES` (city/lots/structures.js), and `hood` is the kit (`KITS`, kits.js) its row of
 // houses comes from. Keyed by seed because a block's name only means something in one city.
 //
 // The block's own lots are still split and drawn, then thrown away (`ghost` in city/buildings.js), so
 // a swap moves no other building in the city.
 import { makeRng } from '../util/rng.js';
-import { BIG_CITY, OUTSKIRTS, edgeLots } from './grid.js';
+import { BIG_CITY, edgeLots } from './grid.js';
 import { YJUNCTION_CLASSIC } from './yjunction.js';
-import { BASE, KITS, rowBlock } from './outskirts/kits.js';
-import { STRUCTURES } from './outskirts/structures.js';
+import { BASE, KITS, rowBlock } from './lots/kits.js';
+import { STRUCTURES } from './lots/structures.js';
 import { policeStationParts } from './policestation.js';
 
 export const BLOCK_SWAPS = {
@@ -79,11 +79,11 @@ export const LAY_BYS = {
  * It starts from +X and goes round by +Z. A city without one keeps the fog to its ring road.
  */
 export const FOG_LINES = {
-  296: [[68.7, 8.5], [68.7, 25.4], [68.7, 42.3], [68.7, 59.3], [67.4, 76.2], [55.6, 87.7], [38.8, 88.9], [21.9, 88.9], [5, 88.9], [-12, 88.9], [-29, 88.9], [-45.9, 88.9], [-61.7, 84.1], [-75.2, 75.3], [-76.2, 58.5], [-76.2, 41.6], [-78.4, 24.7], [-80.7, 8], [-82.7, -8.8], [-81, -24.8], [-81, -41.7], [-80.5, -58.6], [-68.7, -69.3], [-61.6, -84.2], [-45.8, -88.9], [-28.9, -88.9], [-11.9, -88.9], [5, -88.9], [22, -88.9], [38.9, -88.9], [55.7, -87.6], [67.4, -76.1], [68.7, -59.2], [68.7, -42.2], [68.7, -25.3], [68.7, -8.4]],
+  296: [[72.4, 11.7], [68.7, 25.4], [68.7, 42.3], [68.7, 59.3], [67.4, 76.2], [55.6, 87.7], [38.8, 88.9], [21.9, 88.9], [5, 88.9], [-12, 88.9], [-29, 88.9], [-45.9, 88.9], [-59.4, 86.4], [-73.2, 74.4], [-76.5, 58.7], [-78.5, 44.3], [-96.7, 23.2], [-86.4, 2.7], [-75.7, -8.9], [-75.2, -16.4], [-71.8, -40.8], [-80.7, -57.7], [-69, -73.6], [-62.1, -86.3], [-45.8, -88.9], [-28.9, -88.9], [-11.9, -88.9], [5, -88.9], [22, -88.9], [38.9, -88.9], [55.7, -87.6], [67.4, -76.1], [68.7, -59.2], [68.7, -42.2], [68.7, -25.3], [68.7, -8.4]],
 };
 
 // `?handmap=classic` (headless: `HANDMAP=classic`) is the city as the generator made it.
-const CLASSIC = BIG_CITY || OUTSKIRTS || (typeof location !== 'undefined'
+const CLASSIC = BIG_CITY || (typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('handmap')
   : globalThis.process?.env?.HANDMAP) === 'classic';
 

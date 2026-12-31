@@ -7,7 +7,7 @@ import { lettering } from '../geometry/lettering.js';
 import { MAT } from './procmat.js';
 import { createCityFlag } from './cityflag.js';
 import { edgeLots } from './grid.js';
-import { B, CY, INK, S, fin } from './outskirts/structures.js';
+import { B, CY, INK, S, fin } from './lots/structures.js';
 
 // The police station: an old New York precinct house, brick over a stone ground floor with three arches, and a
 // stone garage beside it with two tall blue doors and two cruisers out front. Put on the map by hand (`EDGE_LOTS`,

@@ -61,7 +61,7 @@ import { parkedCruiser } from '../src/sim/police.js';
 import { setEdgeFogLine } from '../src/game/edgefog.js';
 import { createChainlink } from '../src/city/chainlink.js';
 import { createPoliceYard } from '../src/city/policestation.js';
-import { BASE as LOT_BASE } from '../src/city/outskirts/kits.js';
+import { BASE as LOT_BASE } from '../src/city/lots/kits.js';
 import { createBillboard } from '../src/city/billboard.js';
 import { createCrane } from '../src/city/crane.js';
 import { planFences } from '../src/city/fences.js';

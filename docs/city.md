@@ -120,7 +120,7 @@ kerb (`bendLand`, grid.js), and the factory with three sheds round it across fro
 own with pavements 2 deep, as the city's are. An alley runs between the two, shut off by a chain link fence
 (`city/chainlink.js`; Tyler, 2026-12-30: "add a lil chainlink fence between the buildings") that the taxi cannot get through. The station is an old New York precinct house, brick over
 three stone arches with Cloud City's flag flying on its roof (`city/cityflag.js`), and a stone garage beside it with two tall blue doors; its lamps glow, its flag moves and its two parked cruisers are models of their own, so those are not in the
-city's mesh (`createPoliceYard`). The sheds come from the outskirts' industrial kit. The buildings are merged into the city's mesh, so they
+city's mesh (`createPoliceYard`). The sheds come from the industrial kit (`city/lots/kits.js`). The buildings are merged into the city's mesh, so they
 rise with it and the taxi hits them. No road reaches them, so nobody hails or is dropped off there. The fog of war
 comes in to the backs of both (`FOG_LINES`, [below](#the-fog-line)), and their roofs stand up out of it.
 

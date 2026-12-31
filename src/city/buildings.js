@@ -1916,8 +1916,6 @@ export function createBuildings(rng, blocks) {
   const lots = [];
   for (const block of blocks) {
     if (block.type !== 'built' && block.type !== 'roadside') continue;
-    // A block of the outskirts is built from its neighbourhood's kit (city/outskirts/index.js).
-    if (block.hood && block.type === 'built') continue;
     const { x0, z0, x1, z1 } = block.lotBounds ?? block.bounds;
     // The two blocks below a Y intersection lose their street edge to the curve: split as ever, so
     // the draws hold, then each lot is moved back behind it (`fitLot` in city/yjunction.js).

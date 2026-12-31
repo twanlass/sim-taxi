@@ -32,15 +32,7 @@ export const BIG_CITY = typeof location !== 'undefined'
     ? new URLSearchParams(location.search).get('city') === 'big'
     : storedBigCity())
   : globalThis.process?.env?.CITY === 'big';
-// **The outskirts**, only under `?city=outskirts` (`CITY=outskirts` headless): the island a block
-// bigger on every side, 7 × 8 with 49 of them land, and that ring built as four neighbourhoods of
-// its own rather than as more downtown (city/outskirts/index.js). Tried as the default from
-// 2026-12-28 to 2026-12-30, when Tyler took the map back to the 5 × 6 island to place new blocks and
-// roads on it by hand.
-export const OUTSKIRTS = !BIG_CITY && (typeof location !== 'undefined'
-  ? new URLSearchParams(location.search).get('city') === 'outskirts'
-  : globalThis.process?.env?.CITY === 'outskirts');
-export const GRID_I = BIG_CITY ? 6 : OUTSKIRTS ? 7 : 5;  // block columns
+export const GRID_I = BIG_CITY ? 6 : 5;  // block columns
 // The L train runs north-south, down the north-south arterial (Tyler, 2026-10-13: across the river
 // rather than beside it). `?lroute=classic` keeps the old east-west line. Here rather than in
 // game/ltrain.js because the river has to know: the drawbridge cannot lift under the deck, so it
@@ -61,7 +53,7 @@ export const LTRAIN_WEST = BIG_CITY && LTRAIN_NS && (typeof location !== 'undefi
 // A row more than columns, because **one of the rows is the river** (`city/river.js`). The city is
 // a block row taller than it is wide so that the water costs it neither a street nor a buildable
 // block: 36 of the 42 blocks are land, a 6×6 city's worth (25 of 30, a 5×5's, on the default island).
-export const GRID_J = BIG_CITY ? 7 : OUTSKIRTS ? 8 : 6;  // block rows, one of them water
+export const GRID_J = BIG_CITY ? 7 : 6;  // block rows, one of them water
 // How wide an ordinary street is (Tyler, 2026-10-17: "making the streets a little bit wider ... I
 // want to see if it helps gameplay feel less cramped"). `touch` takes a street from 8 to 9;
 // `?streets=classic` keeps the 8-unit one. A 10-unit `half` was tried beside it and Tyler called it
