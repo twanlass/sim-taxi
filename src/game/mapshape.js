@@ -4,6 +4,7 @@ import { BEND_LIMITS, bendLines, fitBend, onEase } from '../city/sandbar.js';
 import { SWEEP_ANGLE, SWEEP_LIMITS } from '../city/sweep.js';
 import { HALF_ROAD, PITCH, lineX, lineZ } from '../city/grid.js';
 import { createFogShape } from './fogshape.js';
+import { createPropPlace } from './propplace.js';
 
 // Shape the map: handles and sliders in Edit mode for the river's bend and the hand-curved street (Tyler,
 // 2026-12-30: "can you give me a tool to adjust the bend / curve?"). Dev server only, like Save.
@@ -40,15 +41,16 @@ const RIVER_ROWS = [
  * @param aspect      () => viewport aspect ratio
  * @param seed        the city seed
  * @param ready       () => true once the city has finished arriving, so freezing it does not freeze it half built
+ * @param smash       the city's destructibles, for game/propplace.js
  */
-export function createMapShape({ inspect, controller, canvas, aspect, seed, ready }) {
+export function createMapShape({ inspect, controller, canvas, aspect, seed, ready, smash: smashables = null }) {
   const river = riverBendOf(seed);
   if (river) delete river.clear;   // from a stash older than the fog's own line
   const roads = sweepsOf(seed).map((s) => ({ ...s, angle: s.angle ?? SWEEP_ANGLE }));
   const draft = { river: river && { ...river }, roads: roads.map((r) => ({ ...r })) };
   const built = structuredClone(draft);
   const rebuilt = () => JSON.stringify(draft) === JSON.stringify(built);
-  // Which tool is open: 'shape', 'fog' (game/fogshape.js) or none.
+  // Which tool is open: 'shape', 'fog' (game/fogshape.js), 'smash' (game/propplace.js) or none.
   let open = null;
 
   // --- Where things are on screen ---------------------------------------------------------------
@@ -256,10 +258,12 @@ export function createMapShape({ inspect, controller, canvas, aspect, seed, read
   if (!river && !roads.length) toggle.style.display = 'none';
   const fogToggle = button('Fog line', flip('fog'), 'Drag the line where the fog begins');
   const fog = createFogShape({ seed, toScreen, toGround, button, look, rebuild: () => reload() });
+  const smashToggle = button('Destructibles', flip('smash'), 'Put down, move and take away the things the taxi smashes');
+  const smash = smashables && createPropPlace({ seed, canvas, toScreen, toGround, button, look, rebuild: () => reload(), ...smashables });
   const tools = document.createElement('div');
   css(tools, { display: 'flex', gap: '8px' });
-  tools.append(toggle, fogToggle);
-  wrap.append(box, fog.box, tools);
+  tools.append(toggle, fogToggle, ...(smash ? [smashToggle] : []));
+  wrap.append(box, fog.box, ...(smash ? [smash.box] : []), tools);
   document.body.append(wrap);
 
   function look(x, z, zoom) {
@@ -277,15 +281,17 @@ export function createMapShape({ inspect, controller, canvas, aspect, seed, read
   }
   // The camera moves from input events with no hook to hear it by, so the outline is laid again each frame.
   let frame = 0;
-  const follow = () => { if (open === 'fog') fog.trace(); else trace(); frame = requestAnimationFrame(follow); };
+  const follow = () => { if (open === 'fog') fog.trace(); else if (open === 'smash') smash.trace(); else trace(); frame = requestAnimationFrame(follow); };
   function show() {
     const on = inspect.state.on;
     wrap.style.display = on ? 'flex' : 'none';
     box.style.display = open === 'shape' ? 'block' : 'none';
     svg.style.display = on && open === 'shape' ? '' : 'none';
     fog.show(on && open === 'fog');
+    smash?.show(on && open === 'smash');
     toggle.textContent = open === 'shape' ? 'Done shaping' : 'Shape the map';
     fogToggle.textContent = open === 'fog' ? 'Done with the fog' : 'Fog line';
+    smashToggle.textContent = open === 'smash' ? 'Done placing' : 'Destructibles';
     cancelAnimationFrame(frame);
     if (on && open) { if (open === 'shape') draw(); follow(); }
   }
@@ -305,9 +311,9 @@ export function createMapShape({ inspect, controller, canvas, aspect, seed, read
   function reload() {
     const { target } = controller.state;
     try {
-      // The fog's own line is kept as it is dragged (game/fogshape.js).
-      const kept = JSON.parse(localStorage.getItem(SHAPE_STASH))?.fog;
-      const changed = { ...differing(), ...(kept ? { fog: kept } : {}) };
+      // The fog's own line and what was put down are kept as they change (game/fogshape.js, game/propplace.js).
+      const { fog: line, smash: put } = JSON.parse(localStorage.getItem(SHAPE_STASH)) ?? {};
+      const changed = { ...differing(), ...(line ? { fog: line } : {}), ...(put ? { smash: put } : {}) };
       if (Object.keys(changed).length) localStorage.setItem(SHAPE_STASH, JSON.stringify(changed));
       else localStorage.removeItem(SHAPE_STASH);
       sessionStorage.setItem(VIEW, JSON.stringify({ x: target.x, z: target.z, tall: controller.camera.top, tool: open }));
@@ -335,6 +341,7 @@ export function createMapShape({ inspect, controller, canvas, aspect, seed, read
   // For Save: what the source says and what is on the sliders, in the shape of the two consts.
   return {
     fog,
+    smash,
     rivers: () => (draft.river ? { [seed]: draft.river } : {}),
     roads: () => (!draft.roads.length ? {} : { [seed]: { ...draft.roads.map(({ angle }) => ({ angle })) } }),
   };

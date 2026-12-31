@@ -65,6 +65,7 @@ import { BASE as LOT_BASE } from '../src/city/lots/kits.js';
 import { createBillboard } from '../src/city/billboard.js';
 import { createCrane } from '../src/city/crane.js';
 import { planFences } from '../src/city/fences.js';
+import { STREET_KINDS, createPlacedProps } from '../src/city/placedprops.js';
 import { createFences } from '../src/game/fencesmash.js';
 import { planHydrants } from '../src/city/hydrants.js';
 import { planRiverwalk } from '../src/city/riverwalk.js';
@@ -151,14 +152,16 @@ function buildCity(seed) {
   add('pond', props.pondMesh);
   add('court', props.courtMesh);
   add('skatepark', props.skateMesh);
-  add('fences', createFences(planFences(layout, props, city.mesh)).group);
+  const placed = createPlacedProps(seed);
+  add('fences', createFences(placed.settle(['fence'], planFences(layout, props, city.mesh))).group);
   // No height field here either, so more kerbs qualify than any one game uses.
   const hydrantScene = new THREE.Scene();
   const riverwalk = planRiverwalk();
-  add('hydrants', createHydrants(hydrantScene, [...planHydrants(makeRng(seed + 827), layout), ...riverwalk.hydrants], { rng: makeRng(1) }).group);
-  if (riverwalk.props.length) {
+  add('hydrants', createHydrants(hydrantScene, placed.settle(['hydrant'], [...planHydrants(makeRng(seed + 827), layout), ...riverwalk.hydrants]), { rng: makeRng(1) }).group);
+  const walkProps = placed.settle(STREET_KINDS, riverwalk.props);
+  if (walkProps.length) {
     const walkScene = new THREE.Scene();
-    createStreetProps(walkScene, riverwalk.props, { rng: makeRng(1) });
+    createStreetProps(walkScene, walkProps, { rng: makeRng(1) });
     add('riverwalk-props', walkScene);
   }
   if (layout.graveyardBlock) add('graveyard', createGraveyard(layout.graveyardBlock, makeRng(seed + 131)).group);

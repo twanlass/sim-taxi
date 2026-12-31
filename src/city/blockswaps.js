@@ -94,6 +94,15 @@ export const FOG_LINES = {
   296: [[72.4, 11.7], [68.7, 25.4], [68.7, 42.3], [68.7, 59.3], [67.4, 76.2], [55.6, 87.7], [38.8, 88.9], [21.9, 88.9], [5, 88.9], [-12, 88.9], [-29, 88.9], [-45.9, 88.9], [-59.4, 86.4], [-73.2, 74.4], [-76.5, 58.7], [-78.5, 44.3], [-96.7, 23.2], [-86.4, 2.7], [-75.7, -8.9], [-75.2, -16.4], [-71.8, -40.8], [-80.7, -57.7], [-69, -73.6], [-62.1, -86.3], [-45.8, -88.9], [-28.9, -88.9], [-11.9, -88.9], [5, -88.9], [22, -88.9], [38.9, -88.9], [55.7, -87.6], [67.4, -76.1], [68.7, -59.2], [68.7, -42.2], [68.7, -25.3], [68.7, -8.4]],
 };
 
+/**
+ * What there is to smash, by hand and by seed (city/placedprops.js). The **Destructibles** tool in Edit mode writes both
+ * (game/propplace.js). `add` is what was put down, `[kind, x, z, degrees]` and what else its kind has to say (`placedPlan`); `gone` is
+ * what the generator stood there and a hand took away, `[kind, x, z]`.
+ */
+export const PLACED_PROPS = {
+  296: { add: [], gone: [] },
+};
+
 // `?handmap=classic` (headless: `HANDMAP=classic`) is the city as the generator made it, and `trades` is that
 // with only the blocks that trade places: the native app's, which has the trade and not yet the rest.
 const HANDMAP = typeof location !== 'undefined'
@@ -117,6 +126,11 @@ export const riverBendOf = (seed) => (CLASSIC || !RIVER_BENDS[seed] ? null : { .
 export const edgeLotsOf = (seed) => (CLASSIC ? [] : EDGE_LOTS[seed] ?? []);
 
 export const fogLineOf = (seed) => (CLASSIC ? null : drafted('fog', seed) ?? FOG_LINES[seed] ?? null);
+
+export function placedPropsOf(seed) {
+  if (CLASSIC) return { add: [], gone: [] };
+  return { add: [], gone: [], ...PLACED_PROPS[seed], ...drafted('smash', seed) };
+}
 
 export const layByOf = (seed) => (CLASSIC ? null : LAY_BYS[seed] ?? null);
 
