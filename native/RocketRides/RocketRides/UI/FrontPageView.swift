@@ -86,7 +86,7 @@ struct FrontPageView: View {
                         page(card, paper, ms, s)
                         choices(s)
                             .opacity(CubicBezier.ease((ms - FrontPage.READY) / 280))
-                            .offset(x: s.origin.x, y: s.origin.y + (s.h - (s.tall ? 52 : 44)) * s.k)
+                            .offset(x: s.origin.x, y: s.origin.y + (s.h - (s.tall ? 52 : 44 + 6)) * s.k)
                     }
                 }
                 // Up out of the keys' way while the byline is being typed in.
@@ -125,11 +125,14 @@ struct FrontPageView: View {
 
     /// Either side of the middle, each a thumb tall down to the stage's edge (`.paper-choices`).
     private func choices(_ s: PressStage) -> some View {
-        HStack(spacing: (s.tall ? 20 : 40) * s.k) {
+        // `.paper-choices`: in the bottom right corner, where the page's tilt leaves the most room under it and
+        // the words stand clear of its fold and of the screen's edge. Upright, either side of the middle.
+        HStack(spacing: (s.tall ? 20 : 0) * s.k) {
             choice("Main menu", s, back: true) { actions.quitToTitle() }
             choice("Play again", s, back: false) { playAgain() }
         }
-        .frame(width: s.w * s.k, height: (s.tall ? 52 : 44) * s.k)
+        .padding(.trailing, (s.tall ? 0 : 20) * s.k)
+        .frame(width: s.w * s.k, height: (s.tall ? 52 : 44) * s.k, alignment: s.tall ? .center : .trailing)
     }
 
     @ViewBuilder private func choice(_ title: String, _ s: PressStage, back: Bool, _ way: @escaping () -> Void) -> some View {
@@ -143,7 +146,7 @@ struct FrontPageView: View {
         Button {
             // A tap away from the byline being typed in is the end of the typing, not of the page.
             if typing { typing = false } else { leave(way) }
-        } label: { words.frame(width: 150 * k, height: (s.tall ? 52 : 44) * k).contentShape(Rectangle()) }
+        } label: { words.frame(width: (s.tall ? 150 : 120) * k, height: (s.tall ? 52 : 44) * k).contentShape(Rectangle()) }
         .buttonStyle(.plain)
         #endif
     }
@@ -158,24 +161,13 @@ struct FrontPageView: View {
 
     // MARK: The page
 
-    /// `paper-spin`: two turns in from nothing, a little past its size, and down.
     private func page(_ card: HUDModel.RunEnd, _ paper: HUDModel.Paper, _ ms: Double, _ s: PressStage) -> some View {
         let k = s.k, still = UIAccessibility.isReduceMotionEnabled
-        let t = still ? 1 : min(1, max(0, ms / 910))
-        let p = CubicBezier(x1: 0.2, y1: 0.6, x2: 0.3, y2: 1)(min(1, t / 0.84))
-        let scale = t < 0.84 ? 0.02 + 1.03 * p : 1.05 - 0.05 * CubicBezier.ease((t - 0.84) / 0.16)
         let marker = still ? 1 : CubicBezier(x1: 0.3, y1: 0.1, x2: 0.25, y2: 1)((ms - 1240) / 380)
         return Group {
             if s.tall { upright(card, paper, marker, s) } else { sideways(card, paper, marker, s) }
         }
-        .foregroundColor(Color(hex: Press.ink))
-        .background(Color(hex: Press.paper).contentShape(Rectangle()))
-        // The rest of the paper, folded under it.
-        .background(Color(hex: Press.fold).padding(4 * k).offset(y: 14 * k))
-        .compositingGroup()
-        .shadow(color: .black.opacity(0.5), radius: 25 * k, y: 24 * k)
-        .scaleEffect(scale)
-        .rotationEffect(.degrees(-723 + 721 * p))
+        .paperPage(ms, k)
         .offset(x: s.origin.x + (s.tall ? 18 : 77) * k, y: s.origin.y + (s.tall ? 36 : 24) * k)
     }
 

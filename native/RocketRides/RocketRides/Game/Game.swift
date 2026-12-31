@@ -85,6 +85,8 @@ final class Game {
     var shiftStartDue: Double? = nil
     /// ...started on the way out of the garage, so it comes up over its shut door (`leaveForShift`).
     var shiftAtDoor = false
+    /// Shift 1 has been started by `beginFirstShift` and its strips are not up yet (`firstShiftComing`).
+    var firstShiftCued = false
     /// The torn strips that say both now, and a miss (Game/ShiftStrips.swift), with when that one is due.
     let shiftStrips = ShiftStrips()
     var failStripAt: Double? = nil
@@ -205,9 +207,24 @@ final class Game {
     var stick: StickVector?
     private(set) var brakeHeld = false
 
+    /// The shift strips take the controls off the screen, and what cannot be seen takes no input (main.js
+    /// `followControlsHidden`): the pedal comes up as they land and the stick reads as let go, a thumb's or a
+    /// pad's. One still held when the controls come back takes hold there.
+    private var controlsHidden = false
+    private var askedPedal: String?
+    private func followControlsHidden() {
+        if (shiftStrips.hidesControls || firstShiftComing) == controlsHidden { return }
+        controlsHidden.toggle()
+        movePedal(controlsHidden ? nil : askedPedal)
+    }
+
     /// The pedals, as main.js `holdLocoMode` / `holdBrake` take them: "gas", "brake" or nil. One
     /// thumb slides between the two, so pressing one lets go of the other.
     func setPedal(_ p: String?) {
+        askedPedal = p
+        movePedal(controlsHidden ? nil : p)
+    }
+    private func movePedal(_ p: String?) {
         if p == pedal { return }
         if p != nil && (flow?.parked() ?? false) { return }      // the title is up: pedalsLive() is false
         let taxi = traffic.taxi
@@ -287,7 +304,7 @@ final class Game {
             freeDrive = FreeDrive(
                 taxi: taxi,
                 stick: { [unowned self] in
-                    self.stick == nil || self.stick!.len < STICK_DEAD_ZONE || (self.flow?.parked() ?? false) ? nil : self.stick },
+                    self.stick == nil || self.stick!.len < STICK_DEAD_ZONE || self.controlsHidden || (self.flow?.parked() ?? false) ? nil : self.stick },
                 toScreen: { [unowned self] dx, dz in self.steerToScreen(dx, dz) },
                 live: { [unowned self] in taxi.pendingTarget == nil && !taxi.crashed && !(self.story?.race?.holdsTaxi() ?? false) },
                 assist: true, net: net, edges: g.edges, boxes: g.boxes, posts: g.posts, capsules: g.capsules,
@@ -300,6 +317,8 @@ final class Game {
                 nearby: { [unowned traffic] in traffic.cars })
             // main.js `nudgePosts`: the L's columns, steered round.
             freeDrive?.nudgePosts = g.nudgePosts
+            // The Pass assist row in Settings; UI/GameBridge.swift `settingsChanged` keeps it live.
+            freeDrive?.tune.passAssist = GameSettings.shared.get().passAssist ? 1 : 0
             // The parked ramp trucks, that traffic goes round and the taxi goes up and off.
             freeDrive?.ramps = g.ramps
             parkedRigs = g.ramps.map { ParkedRig(lane: $0.lane, s0: $0.s0, s1: $0.s1) }
@@ -374,7 +393,7 @@ final class Game {
             // The race from the tap to the line, the getaway to its drop-off, the garage from the door
             // in, and the off-duty events on a clock.
             o.errand = { [unowned self] in
-                (self.offDuty?.eventOn() ?? false) || (self.opening?.visiting() ?? false)
+                (self.offDuty?.eventOn() ?? false) || (self.offDuty?.arrestWatch ?? 0) > 0 || (self.opening?.visiting() ?? false)
             }
             // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
             o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
@@ -422,7 +441,9 @@ final class Game {
                 drawbridge = Drawbridge(net: net)
                 if let drawbridge { setBridgeStunt(drawbridge.stunt) }
                 // main.js `onSnap`: a pole going, not a trestle — the crash, half a smash's shake, a puff.
-                drawbridge?.onSnap = { [unowned self] x, z, dir in
+                drawbridge?.onSnap = { [unowned self] x, z, dir, arms in
+                    // The first arm of a lift is a half step on the meter.
+                    if arms == 1 && !(self.fares?.state.gameOver ?? false) { self.shell?.landCombo("gate") }
                     self.onSound?(.armSnap)
                     self.camera.kickShake(0.55)
                     self.fx?.dust.burst(x, z, dir > 0 ? -Double.pi / 2 : Double.pi / 2, 8, 0.6)
@@ -499,7 +520,8 @@ final class Game {
             // (`-depotcall 1` keeps the line forced, for a still).
             if let errands, let shell {
                 if !UserDefaults.standard.bool(forKey: "depotcall") { shell.canRepair = { errands.canRepair() } }
-                shell.holdsTaxiInLot = { errands.burgerHoldsTaxi() }
+                // Not on the lunch rush's visit: the words would sit over the orders coming out of the window.
+                shell.holdsTaxiInLot = { [unowned self] in errands.burgerHoldsTaxi() && !(self.offDuty?.lunch?.ordering() ?? false) }
             }
         }
     }
@@ -596,7 +618,8 @@ final class Game {
             own.put((parts?.named ?? []).map { (id: $0, level: 1) })
             let worn = own.wearOut("bench \(no)")
             room.open(ShopVisit(cash: 600, parts: own.parts(), offer: show(own.offer("bench \(no)", rng)), health: 0.5, flat: nil, worn: worn),
-                      ShopTill(onPay: { own.fit($0) }, onReroll: { _ in show(own.reroll(rng)) }, onLeave: visit, onFail: {}))
+                      ShopTill(onPay: { own.fit($0) }, onReroll: { _ in show(own.reroll(rng)) }, onLeave: visit, onFail: {},
+                               onLesson: { $0.filter { PartsWire.hasLesson($0) } }))
         }
         visit()
     }
@@ -606,6 +629,7 @@ final class Game {
         shopOpen = true
         onSound?(.still)
         var inside = till
+        inside.onLesson = { [unowned self] in parts?.shopLesson($0) ?? [] }
         inside.onLeave = { [unowned self] in
             self.shopOpen = false
             self.onGarage?(false)
@@ -627,14 +651,21 @@ final class Game {
                         burger: data.burger, gas: data.gas, foodPickups: data.foodPickups)
         e.board = Errands.Board(
             money: { fares.state.money }, delivered: { fares.state.delivered }, over: { fares.state.gameOver },
-            concealed: { fares.concealed() }, fareSpots: { fares.occupiedSpots() },
+            // main.js `lunchHasBoard`: no packages from the lunch rush's offer to its last bag.
+            concealed: { [unowned self] in fares.concealed() || (self.offDuty?.lunchHasBoard() ?? false) }, fareSpots: { fares.occupiedSpots() },
             charge: { fares.charge($0) }, credit: { fares.credit($0) }, riding: { fares.carrying() != nil },
             directRider: {
                 if let riding = fares.carrying(), !riding.veiled, !riding.hot { fares.markDirected(riding, pop: false) }
             })
         // `-parcel 1`: the courier's gate opened at once, as shot mode's `untilParcel` does
         // (`delivered` faked past PARCEL_MIN_DELIVERED), for a still of a package on its pad.
-        if UserDefaults.standard.bool(forKey: "parcel") { e.board.delivered = { max(9, fares.state.delivered) } }
+        if UserDefaults.standard.bool(forKey: "parcel") { e.board.delivered = { max(9, fares.state.delivered) } } else {
+            e.board.parcelRate = { [unowned self] in    // main.js `parcelRate`: a timed shift's own
+                guard let flow = self.flow, flow.wavesOn(), flow.waves.timed else { return 1 }
+                // The break goes by the shift behind it: `wave` has already moved on.
+                return Double(ShiftPlan.planned(.parcels, flow.waves.state.wave - (flow.waves.breakLeft(fares.state.elapsed) > 0 ? 1 : 0)))
+            }
+        }
         e.hooks = Errands.Hooks(
             freeActive: { [unowned self] in self.freeDrive?.active() ?? false },
             getaway: { [unowned self] in self.story?.getaway() ?? false },
@@ -833,7 +864,7 @@ final class Game {
         let pin: Double? = d.object(forKey: "snow") != nil ? d.double(forKey: "snow") : nil
         let kind = d.string(forKey: "weather").flatMap { WEATHER_KINDS.contains($0) ? $0 : nil }
         // main.js L604 `holiday = getHoliday()`: the dressing by the calendar, apart from the snow.
-        let w = WeatherGlue(runSeed: Int(runSeed), snowDay: snowDay || pin != nil, holiday: Holiday.season(), kind: kind, snowPin: pin)
+        let w = WeatherGlue(runSeed: Int(runSeed), snowDay: snowDay || pin != nil, holiday: Holiday.season(xmas: GameSettings.shared.get().xmas), kind: kind, snowPin: pin)
         let taxi = traffic.taxi
         // main.js L2287 `snowTracks`: every car's tyres in the cover, the taxi's lifted while airborne.
         // `airborneHeight`, as on the web, and not the drawn pose's height: that height is the whole
@@ -852,6 +883,7 @@ final class Game {
         // a fresh hat; a season turned here settles it.
         if TaxiMesh.holiday != w.holiday { taxiMesh?.santaHat.settle() }
         TaxiMesh.holiday = w.holiday
+        Holiday.built = w.holiday
         // The holidays' and the snow's half of the boot (main.js L1286 the rink, L2827 the plow): no
         // ducks on the ice (`frozenPond ? null`) and no splash through it, at the holidays.
         snowScene?.reset()
@@ -867,6 +899,18 @@ final class Game {
                           plowSpray: fx?.ambient.color("plowSpray") ?? V3(1, 1, 1),
                           wreckSmoke: fx?.ambient.color("wreckSmoke") ?? V3(1, 1, 1),
                           blocked: { taxi.staged })
+    }
+
+    /// The Xmas mode row was flipped since the city was dressed (main.js `holidayMismatch`). The web reloads;
+    /// here the weather is built again with everything that hangs off the season, and the breaks' events, which
+    /// have Santa's sleigh among them only then. Under the title at once, and otherwise as a new run is staged.
+    func turnHoliday() {
+        guard let w = weather, w.holiday != Holiday.season(xmas: GameSettings.shared.get().xmas) else { return }
+        makeWeather(snowDay: w.snowDay)
+        if offDuty != nil {
+            offDuty?.reset()
+            offDuty = OffDuty(game: self, lunchPickup: OpeningData.shared.foodPickups["food"])
+        }
     }
 
     /// What the renderer draws the weather from (Render/WeatherRender.swift): the look, and the
@@ -1179,7 +1223,7 @@ final class Game {
                 case .holdFareClocks: holdFareClocks()
                 case .taxiRebaseline: shell?.rebaseline()
                 case .runVarsZero: shell?.resetRun(); mapCamera.reset(); resetShiftDone(); resetShiftStart(); shiftStrips.reset(); failStripAt = nil; nearMiss = nil
-                case .stageOpening: stageOpening()
+                case .stageOpening: turnHoliday(); stageOpening()
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
                 case .titleReopen: titleCam.title.reopen()   // titlescreen.js `reopen`: the drift's clock from 0
@@ -1266,6 +1310,7 @@ final class Game {
             if !shiftStrips.isUp(.failed) { shiftStrips.reset() }
         }
         stepStrips(wallDt * 1000)
+        followControlsHidden()
         if story?.frozen(wallDt) == true {                   // story: the robber's line, the bank job's cut, the racer's question (L9185-9214)
             onSound?(.still)
             return
@@ -1284,6 +1329,7 @@ final class Game {
             parts?.trail.wipe()
             // And a crew has been round the hydrants.
             hydrants?.restore()
+            if shiftStart.scale() == 0 || shiftStrips.isUp(.next) { story?.callOffPolice() }
             onSound?(.still)
             return
         }
@@ -1384,7 +1430,12 @@ final class Game {
             }
         }
         // main.js L9461 `applyWorldPressure()`: the car count and the patrol's cooldown off the curve.
-        applyCarRamp(traffic, delivered: fares?.state.delivered ?? 0)
+        var room: Int? = nil
+        if !ShiftPlan.classic, let flow, flow.wavesOn(), flow.waves.timed {
+            let n = flow.waves.state.wave
+            room = ShiftPlan.room(cops: patrolsFor(n), robos: shiftRobos(n).count)
+        }
+        applyCarRamp(traffic, delivered: fares?.state.delivered ?? 0, room: room)
         story?.applyPressure()
         // Before the traffic: the vignette *is* the taxi's physics while it runs (main.js L9457).
         opening?.update(dt)
@@ -1551,6 +1602,7 @@ final class Game {
         guard let fares, !fares.state.gameOver, !(flow?.parked() ?? false) else { return false }
         if story?.tap(ndc) == true { return true }   // story: the racer (L4922-4925, L4962)
         let r = camera.ray(ndc)
+        if let offDuty, offDuty.lunchHit(r.point, r.look), offDuty.startLunch() { onSound?(.haptic("pick")); return true }
         var hit = pickFare(fares, at: r.point, viewDir: r.look)
         let errandHits = errands?.hits(at: r.point, look: r.look) ?? []
         var parcel = errandHits.first { !$0.drawn }
@@ -1567,7 +1619,11 @@ final class Game {
         } else if standDepth == nil {
             return false
         }
-        if pickBuilding { return true }
+        // The joint, while the lunch rush is offered there: the one building a tap sends the taxi to.
+        if pickBuilding {
+            if building?.kind == "burger", offDuty?.startLunch() ?? false { onSound?(.haptic("pick")) }
+            return true
+        }
         // **A tap on the taxi honks it** (L4940-4954), and the car flashes the way a tapped rider
         // does: the picker takes the nearest hit, so the taxi wins only over a pin behind it. Not
         // while the opening runs: a tap there is the skip.
@@ -2044,9 +2100,11 @@ extension FareSystem: RunFares {
 extension Traffic {
     /// Every (pool, slot) a car's body is drawn at by `writeAmbient`/`writeWreckShell`: the body
     /// meshes, the wheels, the bumpers and, for a car, the police cab and siren housing. The lamps
-    /// are left out: their level already carries a fade (`skinLamps`).
+    /// are left out: their level already carries a fade (`skinLamps`). None for a guest, which has no slot:
+    /// its owner fades its wreck (Game/GuestWreck.swift). Fading slot -1 crashed the app on every guest crushed.
     func slotsOf(_ car: Car) -> [(Mesh, Int)] {
         let i = car.instanceIndex
+        guard i >= 0 else { return [] }
         var out: [(Mesh, Int)] = []
         if car.isTruck {
             out += [(.trucks, i), (.truckBoxes, i)]

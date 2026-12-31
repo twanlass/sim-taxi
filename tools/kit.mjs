@@ -251,6 +251,9 @@ dump.header.cityBlending = Object.fromEntries(baseSigs.filter((m) => cityKeySet.
 // Likewise the bake's draws whose emissive is mapped by their own colour map (the billboard's poster:
 // its art glows at POSTER_GLOW). Drawn flat, the emissive washed the whole poster pale.
 dump.header.cityEmissiveMap = baseSigs.filter((m) => cityKeySet.has(m.key) && m.emissiveMapped).map((m) => m.key);
+// And the bloom: the bake runs with it off and says 0 for every mesh, so the glowing billboards
+// (city/glowboard.js) had no halo in the app.
+dump.header.cityBloom = Object.fromEntries(baseSigs.filter((m) => cityKeySet.has(m.key) && m.bloom > 0 && m.name.startsWith('billboard-')).map((m) => [m.key, m.bloom]));
 // The road's wear (game/roadpaint.js): the splat map the ground's shader reads, as RGBA8 after the blob.
 const wear = await page.evaluate(async () => {
   const geo = await import('/src/util/geo.js');
@@ -419,9 +422,13 @@ async function swayRuns(page) {
  * `under`, only the meshes under the node of that name.
  */
 async function signatures(page, under = null) {
-  return page.evaluate((under) => {
+  return page.evaluate(async (under) => {
     const { scene } = window.__taxi;
     scene.updateMatrixWorld(true);
+    const { BLOOM_INTENSITY, emissiveList } = await import('/src/game/bloom.js');
+    const { glowState } = await import('/src/game/gpubloom.js');
+    const marked = emissiveList();
+    const bloomOf = (o) => (marked.has(o) ? (BLOOM_INTENSITY[o.userData.bloomKind] ?? 1) * glowState.intensity : 0);
     const fnv = (h, arr) => {
       const u = new Uint32Array(arr.buffer, arr.byteOffset, arr.byteLength >> 2);
       let a = h[0], b = h[1];
@@ -452,7 +459,7 @@ async function signatures(page, under = null) {
       const m = Array.isArray(o.material) ? o.material[0] : o.material;
       const look = [m?.type, m?.color?.getHexString?.(), m?.userData?.water?.kind ?? null, m?.userData?.snow ?? null, Boolean(m?.map)];
       out.push({ key: hex(h), name: o.name || '', content: `${hex(c)}|${JSON.stringify(look)}`, blending: m?.blending ?? 1,
-        emissiveMapped: Boolean(m?.emissiveMap && m.emissiveMap === m.map) });
+        emissiveMapped: Boolean(m?.emissiveMap && m.emissiveMap === m.map), bloom: bloomOf(o) });
     });
     return out;
   }, under);

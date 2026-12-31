@@ -501,6 +501,8 @@ function wheelGeometry(r) {
 
 /** Everything on one of the bodies, unmerged, for tools/probe.mjs to check. */
 export const fleetParts = (look) => BODIES[look]();
+/** One of their wheels, for a robo-taxi built standing still (city/roboboard.js). */
+export const fleetWheels = (r) => wheelGeometry(r);
 export const fleetDoors = (look) => doorGeometries(BODIES[look]().door);
 /** The shapes the rig below swaps in, for the native kit (tools/rrsc.mjs `standRoboFleet`). */
 export const fleetVariants = (look) => {

@@ -1,7 +1,7 @@
 /**
  * The off-duty events (docs/native.md), traced for the native port: the shuffle of which event a
  * break offers (game/breakevents.js), the lunch rush (game/lunchrush.js), Santa's sleigh
- * (game/santarun.js) and the snow called in for it (game/weather.js `snowIn`).
+ * (game/santarun.js), the letter hunt (game/letterhunt.js) and the snow called in for it (game/weather.js `snowIn`).
  *
  *   node tools/offdutytrace.mjs --out offduty-web.jsonl
  *   native/RocketRides/tools/offdutytrace/build.sh
@@ -33,8 +33,10 @@ const { burgerSite } = await import('../src/city/burgerjoint.js');
 const { setTapSites, cornerFor } = await import('../src/game/fares.js');
 const { setHeightField } = await import('../src/game/sightline.js');
 const { createBreakEvents } = await import('../src/game/breakevents.js');
-const { createLunchRush } = await import('../src/game/lunchrush.js');
+const { createLunchRush, BAGS } = await import('../src/game/lunchrush.js');
 const { createSantaRun } = await import('../src/game/santarun.js');
+const { createLetterHunt } = await import('../src/game/letterhunt.js');
+const { intersectionCentre } = await import('../src/game/fares.js');
 const { createWeatherTurn } = await import('../src/game/weather.js');
 
 const layout = createLayout(makeRng(NATIVE_CITY));
@@ -57,7 +59,7 @@ const v = (p) => [p.x, p.y, p.z];
 
 // --- Which event ------------------------------------------------------------------------------------
 for (const seed of [1, 296, 7401, 90210]) {
-  for (const names of [['race', 'bank', 'lunch', 'santa'], ['race', 'bank'], ['bank']]) {
+  for (const names of [['race', 'bank', 'lunch', 'santa', 'letters'], ['race', 'bank'], ['bank']]) {
     let shift = 1;
     let on = false;
     const be = createBreakEvents({ rng: makeRng(seed), names, shift: () => shift, onBreak: () => on });
@@ -106,14 +108,30 @@ const TAKEN = [{ i: 1, j: 1 }, { i: 4, j: 3 }];
 
 for (const seed of [NATIVE_CITY, 11, 4242]) {
   const scene = new THREE.Scene();
-  const lunch = createLunchRush({ scene, rng: makeRng(seed + 7411), pickup });
-  const pins = scene.children.slice(0, 4);
+  const rush = createLunchRush({ scene, rng: makeRng(seed + 7411), pickup });
+  // The drive-through, as far as the event sees it: four seconds in the lot, at the window from the second one on.
+  let visit = null;
+  const lunch = {
+    ...rush,
+    update(step, taxi, o) {
+      if (visit !== null) visit += step;
+      if (!rush.ordering()) visit = null;
+      const events = rush.update(step, taxi, { ...o, lot: { holds: visit !== null && visit < 4, window: visit !== null && visit > 1 } });
+      if (events.some((e) => e.type === 'reached') && rush.order()) visit = 0;
+      return events;
+    },
+  };
+  // The order's pin, then the pads; each pad's order is a child of the scene beside it.
+  const pins = [scene.children[0], ...Array.from({ length: BAGS }, (_, k) => scene.children[1 + 2 * k])];
+  const bags = Array.from({ length: BAGS }, (_, k) => scene.children[2 + 2 * k]);
   const taxi = { x: 3, z: -9 };
   const shot = (events) => emit({
     lunch: lunch.state.phase, clock: lunch.state.clock, done: lunch.state.delivered, drops: lunch.state.drops.map((d) => [d.i, d.j]),
     label: lunch.label(), taxi: [taxi.x, taxi.z],
     pins: pins.map((g) => ({ up: g.visible, at: v(g.position), post: v(g.children[0].position), scale: g.getObjectByName('parcel-pad').scale.x })),
-    events: events.map((e) => [e.type, e.bags ?? e.value ?? e.bonus ?? 0, e.left ?? e.cold ?? 0]),
+    bags: bags.map((g) => (g.visible ? [...v(g.position), g.rotation.y, g.scale.x] : null)),
+    leaving: lunch.state.leaving.length,
+    events: events.map((e) => [e.type, e.bags ?? e.value ?? e.bonus ?? e.count ?? 0, e.left ?? e.cold ?? 0]),
   });
   for (const plan of PLANS) {
     drive(lunch, plan, () => { const d = lunch.nearestDrop(taxi); return d && cornerFor(d.i, d.j); }, shot, taxi, TAKEN);
@@ -144,6 +162,22 @@ for (const seed of [NATIVE_CITY, 11, 4242]) {
   for (const plan of PLANS) {
     drive(santa, plan, () => santa.nextMark(taxi2), shot2, taxi2, TAKEN);
     if (plan.over) santa.reset();
+  }
+
+  // The letter hunt, in the streets baked for the app. The taxi is off the ground two seconds in four, for the bridge.
+  const { streets, bridges } = JSON.parse(readFileSync('native/RocketRides/Data/opening.json', 'utf8')).letters;
+  const hunt = createLetterHunt({ scene: new THREE.Scene(), rng: makeRng(seed + 7431), streets, bridges });
+  const taxi3 = { x: 3, z: -9 };
+  const marks = TAKEN.map(({ i, j }) => intersectionCentre(i, j));
+  const flying = { ...hunt, update: (step, taxi, o) => hunt.update(step, { ...taxi, air: f % 240 < 120 ? 2 : 0 }, o) };
+  const shot3 = (events) => emit({
+    hunt: hunt.state.phase, clock: hunt.state.clock, got: hunt.state.got.map(Number), label: hunt.label(), taxi: [taxi3.x, taxi3.z],
+    letters: hunt.letters.map((l) => (l.mesh.visible ? [...v(l.mesh.position), l.mesh.rotation.y, l.mesh.scale.x] : null)),
+    events: events.map((e) => [e.type, e.seconds ?? e.value ?? e.bonus ?? 0, e.left ?? e.got ?? 0]),
+  });
+  for (const plan of PLANS) {
+    drive(flying, plan, () => hunt.nextMark(taxi3), shot3, taxi3, marks);
+    if (plan.over) hunt.reset();
   }
 
   // The snow called in: into a fine spell, over a squall's, and into one already snowing.

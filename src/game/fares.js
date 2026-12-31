@@ -2883,7 +2883,10 @@ export function createFareSystem(rng, scene, {
         // they run, and a side re-read every frame could swap doors mid-stride. The door point
         // itself *is* re-read every frame, for the same reason the taxi's position is.
         if (fare.boarding !== undefined && !fare.scripted && passenger.standing?.board) {
-          fare.boarding += dt;
+          // Not while the taxi is in the air: the ride has begun, but a rider sprinting across the road
+          // after a car flying past overhead read as a rider floating (and did, slowed down in a
+          // highlight clip). They set off from the kerb when it lands.
+          if (taxiCar.hopFrom == null) fare.boarding += dt;
           const t = Math.min(1, fare.boarding / BOARD_SECONDS);
           const kerb = fare.boardingFrom;
           fare.boardingSide ??= taxiSideToward(taxiCar, kerb.x, kerb.z);
@@ -3521,6 +3524,8 @@ export function createFareSystem(rng, scene, {
     colorOf,
     repaintDropoffs,
     carrying,
+    /** Who a fare is: the look of its rider, then of any friends (geometry/people.js). Empty under `?people=classic`. */
+    looksOf: (fare) => [fare.slot.passenger.standing?.lookNow?.(), ...(fare.party > 1 && fare.slot.party ? fare.slot.party.looks() : [])].filter(Boolean),
     waiting,
     waitingAll,
     /** Where a rider is standing: `{ x, z }` on the kerb. */

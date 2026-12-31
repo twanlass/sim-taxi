@@ -122,12 +122,19 @@ check('every special kind has a mark', KINDS.every((k) => markOf({ special: k, p
   at(SPECIAL_FROM_SHIFT, SPECIAL_AFTER + 1);
   const first = specials.draw({ wave: waves, first: false, board: [] });
   check('one turns up after them', KINDS.includes(first), String(first));
-  check('and only perShift a shift', specials.draw({ wave: waves, first: false, board: [] }) === null,
-    `perShift(${SPECIAL_FROM_SHIFT}) = ${perShift(SPECIAL_FROM_SHIFT)}`);
+  const dealt = [first];
+  for (let k = 0; k < 6; k++) { const kind = specials.draw({ wave: waves, first: false, board: [] }); if (kind) dealt.push(kind); }
+  check('and only perShift a shift, one of each kind before any repeats',
+    dealt.length === perShift(SPECIAL_FROM_SHIFT) && new Set(dealt).size === Math.min(KINDS.length, dealt.length),
+    `perShift(${SPECIAL_FROM_SHIFT}) = ${perShift(SPECIAL_FROM_SHIFT)}: ${dealt.join(', ')}`);
   at(SPECIAL_FROM_SHIFT + 1, 30);
+  check('none in the robo-taxis\' own shift', specials.draw({ wave: waves, first: false, board: [] }) === null);
+  at(SPECIAL_FROM_SHIFT + 2, 30);
+  check('nor in the packages\'', specials.draw({ wave: waves, first: false, board: [] }) === null);
+  at(SPECIAL_FROM_SHIFT + 3, 30);
   check('never two on the board', specials.draw({ wave: waves, first: false, board: [{ special: 'group' }] }) === null);
   const second = specials.draw({ wave: waves, first: false, board: [] });
-  check('never the same kind twice running', second && second !== first, `${first} then ${second}`);
+  check('never the same kind twice running', second && second !== dealt.at(-1), `${dealt.at(-1)} then ${second}`);
   check('never the tutorial fare', specials.draw({ wave: waves, first: true, board: [] }) === null);
   const untimed = createWaves({ timed: false });
   untimed.state.wave = 6;

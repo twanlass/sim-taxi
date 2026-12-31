@@ -185,8 +185,9 @@ matrix and colour per slot and nothing on screen. `traffic.setCarCount()` adds a
 call, appends it so existing instance indices stay stable, and gives up quietly when the draw finds
 nowhere legal — a saturated network just tries again next frame.
 
-**It only ever grows.** Removing a car would mean deleting one out of the middle of the instance
-buffer while the player watches. Arrivals land at least 50 units from the taxi; on a desktop the
+**Outside Arcade's shifts it only ever grows.** In a timed shift the count gives up room to the cops and
+robo-taxis the shift brings, so cars also leave, out of sight
+([traffic.md](traffic.md#making-room-for-a-shift)). Arrivals land at least 50 units from the taxi; on a desktop the
 whole city is in frame so nothing can truly spawn off-camera, but that does put it where the player
 is not looking.
 

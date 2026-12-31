@@ -43,10 +43,12 @@ struct HUDLayout: Equatable {
     /// `--ctl-inset: (26px + safe-bottom) / 2`; `--ctl-bottom` is the same.
     var ctlInset: CGFloat { (26 + safe.bottom) / 2 }
     var ctlBottom: CGFloat { ctlInset }
-    var ctlLeft: CGFloat { max(ctlInset, safe.left) }
-    var ctlRight: CGFloat { max(ctlInset, safe.right) }
-    /// `body.steer-stick { --gas-left: 100% - ctl-right - gas-d - 24px }`.
-    var gasLeft: CGFloat { size.width - ctlRight - HUDLayout.GAS_D - 24 }
+    /// `body.steer-stick { --ctl-side }`: one inset for both sides, so the stick and the gas stand equally far in.
+    var ctlSide: CGFloat { max(ctlInset, safe.left, safe.right, 20) }
+    var ctlLeft: CGFloat { ctlSide }
+    var ctlRight: CGFloat { ctlSide }
+    /// `body.steer-stick { --gas-left: 100% - ctl-right - gas-d }`.
+    var gasLeft: CGFloat { size.width - ctlRight - HUDLayout.GAS_D }
 
     var boost: CGRect {
         CGRect(x: gasLeft, y: size.height - ctlBottom - HUDLayout.GAS_D, width: HUDLayout.GAS_D, height: HUDLayout.GAS_D)
@@ -57,8 +59,8 @@ struct HUDLayout: Equatable {
     }
     var stick: CGRect {
         let d = HUDLayout.STICK_D
-        // On the pedals' centre line.
-        return CGRect(x: ctlLeft, y: size.height - ctlBottom - (HUDLayout.GAS_D - d) / 2 - d, width: d, height: d)
+        // Its rim on the gas's bottom line.
+        return CGRect(x: ctlLeft, y: size.height - ctlBottom - d, width: d, height: d)
     }
     /// `body.steer-stick #item-slot`: over the gas, centred on the screen, or as near it as the boost arc leaves.
     static let ITEM_D: CGFloat = 60
@@ -81,6 +83,11 @@ struct HUDLayout: Equatable {
     func carrying(_ slot: Int) -> CGRect {
         let d = HUDLayout.CARGO_D
         return CGRect(x: stick.maxX + HUDLayout.STICK_LANDS_REACH + 6 + CGFloat(slot) * (d + 8), y: stick.midY - d / 2, width: d, height: d)
+    }
+    /// The live portrait of `count` riders, line and all, in `carrying(0)`'s place.
+    func riders(_ count: Int) -> CGRect {
+        let h = RidePortrait.DISC + RidePortrait.BORDER * 2
+        return CGRect(x: carrying(0).minX, y: stick.midY - h / 2, width: RidePortrait.width(count) + RidePortrait.BORDER * 2, height: h)
     }
 }
 

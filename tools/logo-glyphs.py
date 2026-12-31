@@ -2,7 +2,7 @@
 Bakes the startup screen logo's letters (game/splashlogo.js) out of the game's own Space Grotesk:
 the shipped woff2 instanced at weight 700, each glyph's outline flattened into polylines in units of
 cap height, written to src/game/logoglyphs.js, along with the few more the title's
-standing words need (game/titlewords.js: PLAY, SETTINGS, CREDITS). And the capitals the garage's license plates and pinned
+standing words need (game/titlewords.js: PLAY, SETTINGS, CREDITS) and the letter hunt's DRIFT (game/letterhunt.js). And the capitals the garage's license plates and pinned
 notes are lettered in (geometry/garageroom.js), a facet coarser, to src/geometry/signglyphs.js. Every mesh in the game is generated in code from data,
 so the font file is read here, once, rather than loaded at runtime.
 
@@ -20,8 +20,8 @@ from fontTools.pens.basePen import BasePen
 
 SRC = 'assets/fonts/SpaceGrotesk-latin.woff2'
 SETS = [
-    ('src/game/logoglyphs.js', 'LOGO_GLYPHS', 'ROCKETIDSPLAYNG', 9),
-    ('src/geometry/signglyphs.js', 'SIGN_GLYPHS', '02ABCDEFHIKLMNORSTUWYZ', 2),
+    ('src/game/logoglyphs.js', 'LOGO_GLYPHS', 'ROCKETIDSPLAYNGF', 9),
+    ('src/geometry/signglyphs.js', 'SIGN_GLYPHS', '02ABCDEFHIKLMNORSTUWXYZ', 2),
 ]
 WEIGHT = 700
 QUAD_STEPS = 9   # set per file, below

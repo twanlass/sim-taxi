@@ -6,7 +6,8 @@
  * Tyler, 2026-12-28, off three newsprint riffs on the design canvas: "I think i like this take". He cut the
  * words it had beside the count ("HURRY!", "1 SHORT!", "MADE IT!"), so colour says it: the time is boxed in
  * red once a shift still short of its quota is down to `WARN_SECS`, the count goes red under the alarm clock,
- * and boxed in green once the quota is in. Past it the count runs on, 6/5.
+ * and boxed in green once the quota is in. Past it the count runs on, 6/5. The clock comes at ten seconds every
+ * shift, and nothing about it is red once the quota is in (Tyler, 2026-12-30).
  *
  * One head stands for the count whatever a fare's size (Tyler, 2026-12-28: "Use the person icon for now"). A head
  * per fare is what was ruled out of the strip: a group of three is one fare, and three heads would say three.
@@ -14,8 +15,8 @@
  * The moods are the meter's own (`timerMood`), and so is the number shaking loose into the 3D alarm clock.
  * Same calls as `createShiftMeter`. The look is `.is-paper` in src/newspaper.css.
  */
-import { ALARM_SECS, createShiftClock } from './shiftclock.js';
-import { LOOSEN_SECS, timerMood } from './shiftmeter.js';
+import { createShiftClock } from './shiftclock.js';
+import { WARN_SECS, clockUp, looseness, timerMood } from './shiftmeter.js';
 import { el as make, loadPressFonts, pressColours, svgEl } from './newsprint.js';
 
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
@@ -52,7 +53,7 @@ export function createShiftPaper(el) {
   const knock = (node, scale, ms) => {
     if (!still?.matches) node.animate?.([{ scale: `${scale}` }, { scale: '1' }], { duration: ms, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
   };
-  function ring(left) {
+  function ring(left, made) {
     if (!ringing) {
       ringing = true;
       buzzedAt = 0;
@@ -61,7 +62,7 @@ export function createShiftPaper(el) {
     }
     if (left > 0) buzzedAt = 0;
     else buzzedAt ||= performance.now();
-    clock.draw(left, buzzedAt ? (performance.now() - buzzedAt) / 1000 : 0);
+    clock.draw(left, buzzedAt ? (performance.now() - buzzedAt) / 1000 : 0, made);
   }
   function hush() {
     if (!ringing) return;
@@ -74,17 +75,17 @@ export function createShiftPaper(el) {
     set({ shift, done, quota, breakSecs = 0, clock: secs = null, left = secs, event = null }) {
       const off = breakSecs > 0;
       const mood = off ? 'none' : timerMood(left, done, quota);
+      const up = !off && clockUp(left);
       // Words alone before the first clock and through an event, which has its own in them.
       const say = off ? event ?? 'Next shift in' : secs === null ? `Shift ${shift}` : '';
       const text = off ? (event ? '' : mmss(breakSecs)) : secs === null ? '' : mmss(secs);
-      // The picture is made while the number is still calm, so it is there when it is wanted.
-      if (mood === 'warn') clock ??= createShiftClock();
+      // The picture is made well before the clock is due, so it is there when it is wanted.
+      if (!off && left !== null && left <= WARN_SECS) clock ??= createShiftClock();
       if (mood !== shownMood) {
         for (const m of ['made', 'warn', 'alarm']) el.classList.toggle(`is-${m}`, mood === m);
-        // A last-second quota: the clock is gone and the number is back.
-        if (shownMood === 'alarm' && mood === 'made') knock(time, 1.6, 500);
         shownMood = mood;
       }
+      el.classList.toggle('is-clock', up);
       el.classList.toggle('is-break', off);
       if (say !== shownWords) {
         shownWords = say;
@@ -97,10 +98,10 @@ export function createShiftPaper(el) {
         time.hidden = !text;
         if (mood === 'warn') knock(number, 1.16, 450);
       }
-      const loose = mood === 'warn' && !still?.matches ? Math.max(0, 1 - (left - ALARM_SECS) / LOOSEN_SECS) : 0;
+      const loose = off || still?.matches ? 0 : looseness(left);
       time.style.transform = loose
         ? `translateX(${loose * 2.5 * Math.sin(left * 90)}px) rotate(${loose * 9 * Math.sin(left * 70)}deg) scale(${1 + 0.5 * loose * loose})` : '';
-      if (mood === 'alarm') ring(left); else hush();
+      if (up) ring(left, mood === 'made'); else hush();
       const fares = `${done}/${quota}`;
       if (fares !== shownCount) {
         shownCount = fares;

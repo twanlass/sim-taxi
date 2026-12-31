@@ -35,16 +35,21 @@ export const FRESH = Object.freeze({
   cops: Object.freeze({ name: 'Cops', src: new URL('../../assets/hud/new-cops.webp', import.meta.url).href, w: 150, x: 0, y: -24, tall: 104 }),
   vips: Object.freeze({ name: 'VIP riders', src: new URL('../../assets/hud/new-vips.webp', import.meta.url).href, w: 178, x: -6, y: -15, tall: 128 }),
   robos: Object.freeze({ name: 'Robo-taxis', src: new URL('../../assets/hud/new-robos.webp', import.meta.url).href, w: 164, x: -4, y: -14, tall: 120 }),
+  parcels: Object.freeze({ name: 'Deliveries', src: new URL('../../assets/hud/new-parcels.webp', import.meta.url).href, w: 164, x: -4, y: -20, tall: 116 }),
 });
 /**
- * The key of what shift `n` has that shift `n - 1` had none of, or null. `counts` is how many of each a
+ * The key of what shift `n` has that no shift before it had, or null: a solo shift sends the others
+ * away and they come back later (shiftplan.js), which is not news. `counts` is how many of each a
  * shift has out, by key (main.js hands it the game's own rules: waves.js `patrolsFor`, specialriders.js
  * `perShift`, robotaxi.js `shiftRobos`), so moving when one starts moves its announcement. Pure.
  */
 export function freshFor(n, counts) {
   for (const key of Object.keys(FRESH)) {
     const count = counts[key];
-    if (count && count(n) > 0 && !(count(n - 1) > 0)) return key;
+    if (!count || !(count(n) > 0)) continue;
+    let seen = false;
+    for (let k = 1; k < n && !seen; k++) seen = count(k) > 0;
+    if (!seen) return key;
   }
   return null;
 }
@@ -54,6 +59,8 @@ export const STRIP_BEATS = Object.freeze({
   down: 350,
   /** Strips off, and the sim back up under them. */
   out: 450,
+  /** The controls fade back in this fast as the strips go (`body.strips-up` in newspaper.css), and take input again then. */
+  back: 150,
   /** When a tap counts: later than the landing, or the thumb still driving at the buzzer takes them down unread. */
   arm: 1300,
   /** How long a made or a missed shift stands. The next one waits for the tap. */
@@ -70,6 +77,9 @@ export function stripCount(ms, n, { from, step, most = n }) {
   if (steps <= 0) return n;
   return Math.round((n * Math.max(0, Math.min(steps, Math.floor((ms - from) / step) + 1))) / steps);
 }
+
+/** Are the controls off the screen `ms` in? They take no input for as long (Tyler, 2026-12-29). */
+export const stripsHide = (ms, leftAt = Infinity) => ms < leftAt + STRIP_BEATS.back;
 
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 const riders = (n) => `${n} ${n === 1 ? 'rider' : 'riders'}`;
@@ -235,6 +245,8 @@ export function createShiftStrips({ parent = document.body } = {}) {
     isUp: (kind = up?.kind) => Boolean(up) && up.kind === kind,
     /** Still being read: up, and not yet sent off. */
     waiting: () => Boolean(up) && up.ms < up.leftAt,
+    /** The stick and the pedals are hidden by them, so main.js takes nothing from either. */
+    hidesControls: () => Boolean(up) && stripsHide(up.ms, up.leftAt),
     /** The sim's time scale under them; 1 when they are not up, or for a miss, whose run is already over. */
     scale: () => (up && up.kind !== 'failed' ? stripScale(up.ms, up.leftAt) : 1),
     reset: clear,

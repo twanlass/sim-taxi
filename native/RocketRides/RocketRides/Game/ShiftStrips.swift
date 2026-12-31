@@ -12,6 +12,8 @@ enum StripBeats {
     static let down = 350.0
     /// Strips off, and the sim back up under them.
     static let out = 450.0
+    /// The controls fade back in this fast (`away` in UI/GameOverlay.swift), and take input again then.
+    static let back = 150.0
     /// When a tap counts: later than the landing, or the thumb still driving at the buzzer takes them down unread.
     static let arm = 1300.0
     static let holdDone = 3400.0, holdFailed = 2400.0
@@ -33,25 +35,36 @@ func stripCount(_ ms: Double, _ n: Int, from: Double, step: Double, most: Int = 
 /// shiftstrips.js `FRESH`: what a shift can bring for the first time, in the order they are looked for.
 /// `w x y` lay the paper cut-out on the wide strip (stage px), `tall` is its width upright.
 enum Fresh: CaseIterable, Equatable {
-    case cops, vips, robos
-    var name: String { self == .cops ? "Cops" : self == .vips ? "VIP riders" : "Robo-taxis" }
-    var image: String { self == .cops ? "new-cops" : self == .vips ? "new-vips" : "new-robos" }
-    var w: Double { self == .cops ? 150 : self == .vips ? 178 : 164 }
-    var x: Double { self == .cops ? 0 : self == .vips ? -6 : -4 }
-    var y: Double { self == .cops ? -24 : self == .vips ? -15 : -14 }
-    var tall: Double { self == .cops ? 104 : self == .vips ? 128 : 120 }
-    /// The picture's height over its width (Assets.xcassets `new-*`).
-    var aspect: Double { self == .cops ? 471.0 / 626 : self == .vips ? 346.0 / 627 : 427.0 / 626 }
+    case cops, vips, robos, parcels
+    /// Its name, its picture, how `w x y` lay it on the wide strip, its width upright, and its height over its width.
+    private var look: (name: String, image: String, w: Double, x: Double, y: Double, tall: Double, aspect: Double) {
+        switch self {
+        case .cops: return ("Cops", "new-cops", 150, 0, -24, 104, 471.0 / 626)
+        case .vips: return ("VIP riders", "new-vips", 178, -6, -15, 128, 346.0 / 627)
+        case .robos: return ("Robo-taxis", "new-robos", 164, -4, -14, 120, 427.0 / 626)
+        case .parcels: return ("Deliveries", "new-parcels", 164, -4, -20, 116, 468.0 / 626)
+        }
+    }
+    var name: String { look.name }
+    var image: String { look.image }
+    var w: Double { look.w }
+    var x: Double { look.x }
+    var y: Double { look.y }
+    var tall: Double { look.tall }
+    var aspect: Double { look.aspect }
     /// How many of it shift `n` has out, by the game's own rules and switches.
     func count(_ n: Int) -> Int {
         switch self {
         case .cops: return patrolsFor(n)
         case .vips: return SpecialRiders.argOff || SpecialRiders.argForced != nil ? 0 : perShift(n)
         case .robos: return shiftRobos(n).count
+        case .parcels: return ShiftPlan.planned(.parcels, n)
         }
     }
-    /// `freshFor`: what shift `n` has that shift `n - 1` had none of.
-    static func of(_ n: Int) -> Fresh? { allCases.first { $0.count(n) > 0 && $0.count(n - 1) <= 0 } }
+    /// `freshFor`: what shift `n` has that no shift before it had.
+    static func of(_ n: Int) -> Fresh? {
+        allCases.first { key in key.count(n) > 0 && !(1..<max(1, n)).contains { key.count($0) > 0 } }
+    }
 }
 
 struct StripNews: Equatable {
@@ -128,6 +141,8 @@ final class ShiftStrips {
         card?.leftAt = c.ms
     }
     func isUp(_ kind: StripNews.Kind) -> Bool { card?.news.kind == kind }
+    /// The stick and the pedals are hidden by them, so the game takes nothing from either.
+    var hidesControls: Bool { card.map { $0.ms < $0.leftAt + StripBeats.back } ?? false }
     /// The sim's time scale under them; 1 when they are not up, or for a miss, whose run is already over.
     func scale() -> Double { card.map { $0.news.kind == .failed ? 1 : stripScale($0.ms, $0.leftAt) } ?? 1 }
     func reset() { card = nil }

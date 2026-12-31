@@ -1039,7 +1039,8 @@ final class FareSystem {
                     if fare.thrillLeft <= 0 { nameDropoff(fare, landed: false) }
                 }
                 if fare.boarding != nil, !fare.scripted, let standing = passenger.standing {
-                    fare.boarding! += dt
+                    // Not while the taxi is in the air (fares.js): they set off from the kerb when it lands.
+                    if taxiCar.hopFrom == nil { fare.boarding! += dt }
                     let t = min(1, fare.boarding! / BOARD_SECONDS)
                     let kerb = fare.boardingFrom!
                     // Latched once, so the figure and the door it climbs through agree (TaxiDoor.swift).

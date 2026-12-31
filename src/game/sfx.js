@@ -1552,9 +1552,10 @@ export function createSfx({ rng, menuMusic = false, menuSongs = false, radioFade
 
   /**
    * Fire a one-shot. `delay` is seconds from now on the audio clock, which stops with a hold, so a
-   * door scheduled to close after the rider climbs in waits through a pause with the rest.
+   * door scheduled to close after the rider climbs in waits through a pause with the rest. `from` starts it
+   * that many seconds in.
    */
-  function play(name, { gain = 1, rate = 1, delay = 0, at = null, steered = false, loop = false } = {}) {
+  function play(name, { gain = 1, rate = 1, delay = 0, at = null, steered = false, loop = false, from = 0 } = {}) {
     if (!SFX_EVENTS.has(name)) throw new Error(`unknown sound: ${name}`);
     // Gated on the context, not on `ready`: `ready` waits for every file, and a one-shot only needs
     // its own (`pickTake` draws from the decoded takes and answers null without one). The spawn is
@@ -1586,7 +1587,7 @@ export function createSfx({ rng, menuMusic = false, menuSongs = false, radioFade
       voice.gain.gain.value = gain * mix.sounds[name].gain * (at.level ?? 1) * falloff(name, at.d);
       if (voice.pan) voice.pan.pan.value = Math.max(-1, Math.min(1, at.pan ?? 0)) * PAN_WIDTH;
     }
-    src.start(now + delay);
+    src.start(now + delay, from);
     return voice;
   }
 

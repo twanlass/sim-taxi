@@ -121,13 +121,12 @@ func canReroll(_ parts: PartLevels, _ ids: [String]) -> Bool {
     !undealt(parts, ids).isEmpty
 }
 
-/// A repair, by how much of the car is missing: $10 for a scratch, $40 for one on its last legs.
-let REPAIR_MIN = 10.0
-let REPAIR_MAX = 40.0
+/// What a repair costs, the same however much of the car is missing: `REPAIR_COST` in game/upgrades.js.
+let REPAIR_COST = 25.0
 func repairPrice(_ health: Double) -> Double {
     if health >= 1 { return 0 }
     if dollarStore() { return 1 }
-    return jsRound((REPAIR_MIN + (REPAIR_MAX - REPAIR_MIN) * (1 - max(0, health))) / 5) * 5
+    return REPAIR_COST
 }
 
 private let TOP = 1.18

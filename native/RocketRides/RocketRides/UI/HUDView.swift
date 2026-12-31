@@ -37,6 +37,13 @@ struct HUDView: View {
             }
             .frame(height: HUDLayout.HUD_ROW)
             .position(x: layout.size.width / 2, y: layout.hudTop + HUDLayout.HUD_ROW / 2)
+            // `#letter-word`: 8 below the row, or clear of the money on an upright phone.
+            Group {
+                if let row = model.letterRow { LetterWordView(row: row).transition(.opacity) }
+            }
+            .animation(.easeInOut(duration: 0.2), value: model.letterRow == nil)
+            .position(x: layout.size.width / 2,
+                      y: layout.hudTop + HUDLayout.HUD_ROW + (layout.size.width < 640 ? 52 : 8) + LetterWordView.H / 2)
             // Story's shift clock keeps running through a getaway, so there the meter hangs under it.
             if let heat = model.heat, model.shiftLeft != nil {
                 HeatMeterView(heat: heat)
@@ -403,7 +410,8 @@ private struct ItemShake: GeometryEffect {
     }
 }
 
-/// src/game/ridechip.js: who is aboard, right of the stick: the glyph they wore on the kerb, in its color, drawn flat.
+/// src/game/ridechip.js: who is aboard, right of the stick: a live portrait of them (UI/RidePortrait.swift), or under
+/// `-riderchip classic` the glyph they wore on the kerb, in its color, drawn flat.
 struct RideChipView: View {
     @ObservedObject var model: HUDModel
     var layout: HUDLayout
@@ -413,19 +421,31 @@ struct RideChipView: View {
 
     var body: some View {
         let shown = model.hudReady && !model.hudAway && !model.replaying && !model.gameOver
+        // The glyph or the disc fills the screen as far as SwiftUI knows (`position`), so it grows from its own middle.
+        let at = RidePortrait.on ? layout.riders(model.ride?.count ?? 1).mid : layout.carrying(0).mid
+        let anchor = UnitPoint(x: at.x / max(1, layout.size.width), y: at.y / max(1, layout.size.height))
         ZStack {
             if shown, let ride = model.ride {
-                chip(ride)
-                    .transition(still ? .opacity : .asymmetric(insertion: .scale(scale: 0.3).combined(with: .opacity), removal: .opacity))
+                Group {
+                    if RidePortrait.on {
+                        RidePortraitView(live: model.portrait, count: ride.count, color: Color(hex: ride.color), leftAt: ride.leftAt)
+                            .position(layout.riders(ride.count).mid)
+                    } else {
+                        chip(ride).position(layout.carrying(0).mid)
+                    }
+                }
+                    // Somebody in while the last one is still getting out has an entrance of their own.
+                    .id(ride.boarded)
+                    .transition(still ? .opacity : .asymmetric(insertion: .scale(scale: 0.3, anchor: anchor).combined(with: .opacity), removal: .opacity))
             }
         }
-        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: model.ride == nil)
+        .animation(.spring(response: 0.36, dampingFraction: 0.58), value: model.ride?.boarded)
         .animation(.spring(response: 0.36, dampingFraction: 0.58), value: shown)
-        .shadow(color: Color(rgb: 20, 40, 55, 0.65), radius: 3, x: 0, y: 2)
-        .position(layout.carrying(0).mid)
+        // Made with the HUD, so the first pickup builds nothing.
+        .onAppear { if RidePortrait.on { _ = RidePortraitRenderer.shared } }
         .allowsHitTesting(false)
         .accessibilityElement()
-        .accessibilityLabel("Rider aboard")
+        .accessibilityLabel((model.ride?.count ?? 1) > 1 ? "\(model.ride!.count) riders aboard" : "Rider aboard")
         .accessibilityHidden(model.ride == nil)
     }
 
@@ -444,6 +464,7 @@ struct RideChipView: View {
             }
         }
         .frame(width: Self.SIZE, height: Self.SIZE)
+        .shadow(color: Color(rgb: 20, 40, 55, 0.65), radius: 3, x: 0, y: 2)
     }
 }
 

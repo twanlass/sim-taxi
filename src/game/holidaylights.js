@@ -30,9 +30,11 @@ const COLORS = ['holidayRed', 'holidayGreen', 'holidayGold', 'holidayBlue', 'hol
 const ROOF_SHARE = 0.85;
 /** Of the strung buildings, the share that also run a string down each corner to the street. */
 const DROP_SHARE = 0.6;
-/** And the share with a second ring at the shopfront line, about where the awnings are. */
+/** And the share with a second ring along the ground storey's string course: over the shop windows
+ * (their frames end at 2.98) and the door's canopy (3.58), under the sills upstairs (4.19). It hung at
+ * 2.9 until the windows were raised, and then ran across their glass. */
 const STOREY_SHARE = 0.45;
-const STOREY_Y = 2.9;
+const STOREY_Y = 3.8;
 /** Street and park trees with lights in their crowns, and bulbs per square unit of a lobe's radius. */
 const TREE_SHARE = 0.45;
 const CROWN_DENSITY = 7;

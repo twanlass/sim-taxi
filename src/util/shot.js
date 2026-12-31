@@ -304,8 +304,8 @@ export const SHOTS = [
   // zoom, where only the headline has to. Appended, for the index reason.
   { name: 'billboard', description: 'the robo-taxi billboard, close', target: [0, 0], zoom: 12, warmup: 12, atBillboard: 1 },
   { name: 'billboard-far', description: 'the robo-taxi billboard at play zoom', target: [0, 0], zoom: 52, warmup: 12, atBillboard: 1 },
-  { name: 'billboard-burger', description: 'the Dub Burger billboard, close', target: [0, 0], zoom: 12, warmup: 12, atBillboard: 2 },
-  { name: 'billboard-burger-far', description: 'the Dub Burger billboard at play zoom', target: [0, 0], zoom: 52, warmup: 12, atBillboard: 2 },
+  { name: 'billboard-movie', description: 'the action movie billboard, close', target: [0, 0], zoom: 12, warmup: 12, atBillboard: 2 },
+  { name: 'billboard-movie-far', description: 'the action movie billboard at play zoom', target: [0, 0], zoom: 52, warmup: 12, atBillboard: 2 },
   // The donut shop (city/donutshop.js): the donut on the roof and the cruiser parked under it, close
   // and at play zoom, both framed on the point between the two. Appended, for the index reason.
   { name: 'donut', description: 'the donut shop and its parked cruiser, close', target: [0, 0], zoom: 13, warmup: 12, atDonut: true },
@@ -661,20 +661,31 @@ export function getFall() {
  */
 export const HOLIDAY_MONTHS = [11, 0];
 
+/** What the calendar alone says (`HOLIDAY_MONTHS`): the Settings row's own default (game/menupage.js). */
+export const holidayByDate = (now = new Date()) => HOLIDAY_MONTHS.includes(now.getMonth());
+
+/** Whether the URL decides the dressing for this load, over the Settings row. */
+export function holidayForced() {
+  const params = new URLSearchParams(window.location.search);
+  const snow = params.get('snow');
+  return params.get('holiday') !== null || (snow !== null && !isOff(snow));
+}
+
 /**
  * Whether this load is dressed for the holidays: `?holiday=on|off` decides, then `?snow` (any form
- * but off) dresses it so a snow preview looks the way it always has, then the device's month
+ * but off) dresses it so a snow preview looks the way it always has, then the Xmas mode row in
+ * Settings (`xmas`, game/settings.js; null is nobody's choice), then the device's month
  * (`HOLIDAY_MONTHS`). Shot mode stays undressed unless pinned, so a still does not change with the
- * calendar. Read once at boot: the fir and the lights are built with the city.
+ * calendar or the row. Read once at boot: the fir and the lights are built with the city.
  */
-export function getHoliday(now = new Date()) {
+export function getHoliday(xmas = null, now = new Date()) {
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('holiday');
   if (raw !== null) return !isOff(raw);
   const snow = params.get('snow');
   if (snow !== null && !isOff(snow)) return true;
   if (getActiveShot() !== null) return false;
-  return HOLIDAY_MONTHS.includes(now.getMonth());
+  return xmas ?? holidayByDate(now);
 }
 
 /**

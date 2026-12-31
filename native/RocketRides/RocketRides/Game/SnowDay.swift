@@ -93,6 +93,8 @@ final class SnowDay: TapedGuest {
             }
         } else {
             rink = nil; rinkRig = nil
+            // Skaters cloned while the pond was ice (the Xmas mode row, `Game.turnHoliday`).
+            kit?.node("rink-skaters")?.visible = false
         }
 
         if let snow = weather.snow {

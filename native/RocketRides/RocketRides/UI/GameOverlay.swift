@@ -66,8 +66,8 @@ struct GameOverlay: View {
                     SirenGlowView(model: model)
                     RobberyGlowView(model: model)
                     HitCueView(live: model.hitCueLive, model: model)
-                    FarePointersView(model: model, layout: layout).away(model.stripsUp)
-                    TaxiMarkerView(model: model)
+                    FarePointersView(model: model, live: model.pointersLive, layout: layout).away(model.stripsUp)
+                    TaxiMarkerView(model: model, live: model.pinsLive)
                     SpotlightView(live: model.spotLive, model: model)
                     // 19, 20: the controls and the top bar.
                     #if os(iOS)
@@ -124,7 +124,10 @@ struct GameOverlay: View {
                 .opacity(model.garage == nil && !model.reelFull ? 1 : 0)
                 .allowsHitTesting(model.garage == nil && !model.reelFull)
                 .accessibilityHidden(model.garage != nil)
-                if let deck = model.garage { GarageMenuHost(deck: deck) }
+                if let deck = model.garage {
+                    GarageMenuHost(deck: deck).accessibilityHidden(model.shopPage != nil)
+                    if let part = model.shopPage, let news = ShopPage.ALL[part] { ShopPageView(news: news, layout: layout) { deck.read() }.id(part) }
+                }
                 if model.reelFull { ReelFullView(layout: layout, actions: actions) }
                 ReelSharePanel(share: ReelShare.shared, layout: layout)
                 WipeView(model: model)
