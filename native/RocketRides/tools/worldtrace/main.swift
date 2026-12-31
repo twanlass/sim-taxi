@@ -62,6 +62,8 @@ let streetProps = StreetProps(plan: worldState.streetProps.plan, halves: worldSt
 streetProps.dust = { x, z, yaw, count, power in
     events.append(obj([("kind", J("dust")), ("x", J(x)), ("z", J(z)), ("yaw", J(yaw)), ("count", J(count)), ("power", J(power))]))
 }
+streetProps.dustCloud = { x, z, yaw, count, power, _, _ in streetProps.dust?(x, z, yaw, count, power) }
+streetProps.onLand.append { kind, x, z, k in events.append(obj([("kind", J("propland")), ("prop", J(kind)), ("x", J(x)), ("z", J(z)), ("k", J(k))])) }
 streetProps.onSmash.append { kind, x, z in events.append(obj([("kind", J("smash")), ("prop", J(kind)), ("x", J(x)), ("z", J(z))])) }
 let hydrants = Hydrants(plan: worldState.hydrants, rng: Rng(run + 829))
 hydrants.onSmash.append { x, z, v in events.append(obj([("kind", J("hydrant")), ("x", J(x)), ("z", J(z)), ("v", J(v))])) }

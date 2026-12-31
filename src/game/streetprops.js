@@ -5,6 +5,7 @@ import { pondDist } from '../city/pond.js';
 import { hash01, propMaterial } from '../util/geo.js';
 import { sightlineClear } from './sightline.js';
 import { isRigLane } from '../sim/traffic.js';
+import { BIG_HITS, hitForce } from './bighits.js';
 import {
   mailboxGeometry, hotDogCartGeometry, letterGeometry, hotDogGeometry, MAILBOX_HALF, CART_HALF,
   cafeTableGeometry, stoolGeometry, sandwichBoardGeometry, newsboxGeometry, newspaperGeometry,
@@ -136,7 +137,7 @@ const TAXI_HALF_LEN = 2.0;
 const TAXI_HALF_W = 1.0;
 const PAVE_PASS = 0.5;
 
-const FALL = 0.55;            // seconds the prop spends going over
+const FALL = BIG_HITS ? 0.95 : 0.55;   // seconds the prop spends going over
 const LIE = 7;                // seconds it lies there before it goes
 const SINK = 0.8;
 const RESPAWN = 35;           // seconds after the hit before a new one may come up
@@ -145,13 +146,32 @@ const RISE = 0.6;
 const BURY = 1.6;
 
 // The spray. Letters flutter — paper has a terminal velocity — and hot dogs drop and bounce.
-const SPRAY = {
+const SPRAY_CLASSIC = {
   mailbox: { count: 22, gravity: 11, terminal: 2.6, up: [4.5, 8], out: 3.2, carry: 0.35, spin: 9, bounce: 0 },
   cart: { count: 16, gravity: 26, terminal: 99, up: [5, 9], out: 2.6, carry: 0.4, spin: 14, bounce: 0.35 },
   cafe: { count: 3, gravity: 26, terminal: 99, up: [4, 7], out: 3, carry: 0.45, spin: 9, bounce: 0.35, scale: PROP_SCALE },
   bench: { count: 7, gravity: 26, terminal: 99, up: [4, 8], out: 3.4, carry: 0.45, spin: 12, bounce: 0.35 },
   newsbox: { count: 14, gravity: 11, terminal: 2.6, up: [4, 7], out: 3, carry: 0.35, spin: 8, bounce: 0 },
 };
+// The big hits (game/bighits.js). `count` goes at the hit and `trail` more pour out of the box while it is
+// in the air; both, and `up`, are at the gas top and scale with `hitForce`. 13 u/s against paper's gravity
+// of 11 is 7.7 units: over the rooftops of the low shops, and a good two seconds coming back down.
+const SPRAY = !BIG_HITS ? SPRAY_CLASSIC : {
+  mailbox: { count: 64, trail: 26, gravity: 11, terminal: 2.4, up: [5, 13.5], out: 7, carry: 0.45, spin: 9, bounce: 0, scale: 1.7 },
+  cart: { count: 30, trail: 10, gravity: 24, terminal: 99, up: [7, 15], out: 5, carry: 0.4, spin: 14, bounce: 0.45, scale: 1.2 },
+  cafe: { count: 3, trail: 0, gravity: 24, terminal: 99, up: [8, 12], out: 5, carry: 0.45, spin: 11, bounce: 0.4, scale: PROP_SCALE },
+  bench: { count: 9, trail: 0, gravity: 24, terminal: 99, up: [6, 13], out: 5, carry: 0.45, spin: 14, bounce: 0.4 },
+  newsbox: { count: 40, trail: 16, gravity: 11, terminal: 2.4, up: [5, 12.5], out: 6.5, carry: 0.45, spin: 8, bounce: 0, scale: 1.35 },
+};
+// How the prop itself goes: up over the roof, end over end, and on up the street, coming down for the second
+// time at the end of `FALL`. `HOP` is the peak at the gas top, by weight; `THROW` how far it goes for each
+// u/s, slower than the car, so the car runs on under it. `HOP_AT` is where in the fall it first lands.
+const HOP = { mailbox: 3, cart: 1.7, cafe: 2, sandwich: 3.4, newsbox: 2.8, bench: 1.9 };
+const THROW = 0.3;
+const HOP_AT = 0.74;
+const HOP_BOUNCE = 0.2;
+// Off a shopfront 0.35 behind it, a prop driven into from the road goes along the wall and not through it.
+const OFF_WALL = 0.3;
 /** The square's own props, which land one combo between them (main.js) and tip the way they are pushed. */
 export const SQUARE_KINDS = ['cafe', 'sandwich', 'newsbox'];
 const PIECE_LIE = 4;          // seconds a piece lies on the ground
@@ -228,10 +248,10 @@ export function swipeShape(d) {
  * Build the props and their spray. `update(dt, taxi)` must run **before** `traffic.update`, which is
  * what draws the taxi at the offset this sets.
  */
-export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSMASH_MODE } = {}) {
+export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSMASH_MODE, solidAt = null } = {}) {
   const group = new THREE.Group();
   group.name = 'streetProps';
-  const none = { props: [], entryObjects: [], benchUp: () => true, update: () => {}, onSmash: () => {}, smash: () => {}, settle: () => {} };
+  const none = { props: [], entryObjects: [], benchUp: () => true, update: () => {}, onSmash: () => {}, onLand: () => {}, smash: () => {}, settle: () => {} };
   if (!plan.length) return none;
   scene.add(group);
 
@@ -294,7 +314,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   if (has('bench')) sprays.push(['bench', plankGeometry(), 'planks']);
   if (has('newsbox')) sprays.push(['newsbox', newspaperGeometry(), 'papers']);
   for (const [kind, geo, name] of sprays) {
-    const max = SPRAY[kind].count * Math.min(POOL_PROPS, Math.max(COUNTS[kind] ?? 0, plan.filter((p) => p.kind === kind).length));
+    const max = Math.ceil((SPRAY[kind].count + (SPRAY[kind].trail ?? 0)) * (BIG_HITS ? 1.25 : 1)) * Math.min(POOL_PROPS, Math.max(COUNTS[kind] ?? 0, plan.filter((p) => p.kind === kind).length));
     const mesh = new THREE.InstancedMesh(geo, material, max);
     mesh.name = `streetprop-${name}`;
     // Moving instances: the bounding sphere three latches on the first cull would be wrong by the
@@ -312,23 +332,24 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   const v = new THREE.Vector3();
   const one = new THREE.Vector3();
 
-  function spray(prop, taxi) {
+  // `count` pieces out of the prop, from `at` over its foot (its own place in the air, for the trail).
+  function spray(prop, taxi, { count = SPRAY[prop.kind]?.count, lift = 1, at = null } = {}) {
     const cfg = SPRAY[prop.kind];
     const pool = pools[prop.kind];
     if (!pool) return;
     const fx = Math.cos(taxi.yaw);
     const fz = -Math.sin(taxi.yaw);
     const speed = Math.min(taxi.v ?? 0, 20);
-    for (let n = 0; n < cfg.count; n++) {
+    for (let n = 0; n < count; n++) {
       const a = rng.range(-Math.PI, Math.PI);
       const out = cfg.out * rng.range(0.4, 1);
       const piece = {
-        x: prop.x + rng.range(-0.2, 0.2), y: KERB_H + 0.6 + rng.range(0, 0.4), z: prop.z + rng.range(-0.3, 0.3),
+        x: prop.x + (at?.x ?? 0) + rng.range(-0.2, 0.2), y: KERB_H + 0.6 + (at?.y ?? 0) + rng.range(0, 0.4), z: prop.z + (at?.z ?? 0) + rng.range(-0.3, 0.3),
         // The car's momentum, a burst in every direction, and a push out over the road (+X): the
         // first cut pushed it onto the pavement and half of it flew into the façade behind.
         vx: fx * speed * cfg.carry + Math.cos(a) * out + (prop.paved ? 0 : 1.4),
         vz: fz * speed * cfg.carry + Math.sin(a) * out,
-        vy: rng.range(cfg.up[0], cfg.up[1]),
+        vy: rng.range(cfg.up[0], cfg.up[1]) * lift,
         rx: rng.range(0, 6), ry: rng.range(0, 6), rz: rng.range(0, 6),
         wx: rng.range(-cfg.spin, cfg.spin), wy: rng.range(-cfg.spin, cfg.spin), wz: rng.range(-cfg.spin, cfg.spin),
         prop, age: 0, rest: null, bounced: false, phase: rng.range(0, 6),
@@ -350,7 +371,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     for (const kind of Object.keys(pools)) {
       const pool = pools[kind];
       const cfg = SPRAY[kind];
-      pool.pieces = pool.pieces.filter((p) => p.age < PIECE_LIE + PIECE_FADE + 3);
+      pool.pieces = pool.pieces.filter((p) => p.age < PIECE_LIE + PIECE_FADE + (BIG_HITS ? 5 : 3));
       pool.pieces.forEach((p, i) => {
         p.age += dt;
         if (!p.rest) {
@@ -399,6 +420,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
   }
 
   const listeners = [];
+  const landers = [];
   function smash(prop, taxi) {
     prop.state = 'falling';
     prop.t = 0;
@@ -416,6 +438,7 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     const tz = prop.kind === 'bench' ? bz * way : prop.paved ? fz : 0.6 * fz;
     const tl = Math.hypot(tx, tz);
     prop.hit = { fx, fz, tx: tx / tl, tz: tz / tl, slide: Math.min(taxi.v ?? 0, 20) * 0.12 };
+    if (BIG_HITS) launch(prop, taxi);
     // Beside the river it stops at the railing rather than coming to rest on the air past it.
     if (prop.floor) {
       const lands = (s) => prop.floor(prop.x + fx * s + prop.hit.tx, prop.z + fz * s + prop.hit.tz) > 0;
@@ -425,10 +448,73 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     if (prop.after) prop.body.geometry = prop.after;
     prop.standIn?.(false);
     prop.body.visible = true;
-    spray(prop, taxi);
-    // Smaller than the barricade's 26: at that size the cloud covered the whole thing going over.
-    dust?.burst(prop.x, prop.z, taxi.yaw, 10, 0.55);
+    if (BIG_HITS) {
+      const k = prop.hit.k;
+      spray(prop, taxi, { count: Math.round((SPRAY[prop.kind]?.count ?? 0) * (0.4 + 0.6 * k)), lift: 0.45 + 0.55 * k });
+      // A wall of it along the ground and a slower cloud that hangs where the thing stood. What was hit is
+      // over the top of both, which is why this can be the barricade's size and the old burst could not.
+      dust?.burst(prop.x, prop.z, taxi.yaw, Math.round(20 * k), 0.45 + 0.3 * k);
+      dust?.burst(prop.x, prop.z, taxi.yaw, 7, 0.45, { linger: 1.7, startSize: 1 });
+    } else {
+      spray(prop, taxi);
+      // Smaller than the barricade's 26: at that size the cloud covered the whole thing going over.
+      dust?.burst(prop.x, prop.z, taxi.yaw, 10, 0.55);
+    }
     for (const fn of listeners) fn({ kind: prop.kind, x: prop.x, z: prop.z });
+  }
+
+  /** The big hit's flight: which way, how far, how high and how many times over. */
+  function launch(prop, taxi) {
+    const { hit } = prop;
+    const v = Math.min(Math.abs(taxi.v ?? 0), 22);
+    hit.k = hitForce(v);
+    if (!prop.paved) {
+      hit.fx = Math.max(hit.fx, 0) + OFF_WALL;
+      const l = Math.hypot(hit.fx, hit.fz);
+      hit.fx /= l;
+      hit.fz /= l;
+    }
+    hit.slide = v * THROW;
+    // Back until where it comes down is open ground.
+    if (solidAt) while (hit.slide > 0 && solidAt(prop.x + hit.fx * hit.slide, prop.z + hit.fz * hit.slide)) hit.slide = Math.max(0, hit.slide - 0.4);
+    hit.hop = HOP[prop.kind] * hit.k;
+    hit.turns = v > 7 ? 1 : 0;
+    hit.owed = 0;
+    hit.poured = 0;
+    hit.landed = 0;
+    hit.taxi = { yaw: taxi.yaw, v: v * 0.6 };
+  }
+
+  /** `stepProp`'s pose for a prop that was launched, `k` of the way through its fall. */
+  function fly(prop, k, dt) {
+    const { body, hit } = prop;
+    const air = Math.min(1, k / HOP_AT);
+    const after = Math.max(0, (k - HOP_AT) / (1 - HOP_AT));
+    const along = 0.85 * air + 0.15 * (1 - (1 - after) ** 2);
+    // It comes down flat on the first landing and only skids and hops after it.
+    q.setFromAxisAngle(v.set(hit.tz, 0, -hit.tx).normalize(), air * (Math.PI / 2 + hit.turns * Math.PI * 2));
+    body.quaternion.copy(q).multiply(prop.base);
+    const x = hit.fx * hit.slide * along + hit.tx * 0.25 * along;
+    const z = hit.fz * hit.slide * along + hit.tz * 0.25 * along;
+    const rest = (prop.kind === 'bench' ? prop.half.z : prop.half.x) * scaleOf(prop.kind);
+    const floor = groundAt(prop, prop.x + x, prop.z + z) - KERB_H - 0.03;
+    const up = 4 * hit.hop * air * (1 - air) + 4 * hit.hop * HOP_BOUNCE * after * (1 - after);
+    body.position.set(x, up + rest * air + floor * air, z);
+    if (prop.state !== 'falling') return;
+    // What is left inside it, pouring out while it is in the air.
+    const trail = SPRAY[prop.kind]?.trail ?? 0;
+    if (trail && air < 1 && dt > 0) {
+      hit.owed += (trail * hit.k * dt) / (FALL * HOP_AT);
+      const n = Math.floor(hit.owed);
+      hit.owed -= n;
+      if (n) spray(prop, hit.taxi, { count: n, lift: 0.35, at: body.position });
+    }
+    const down = k >= 1 ? 2 : air >= 1 ? 1 : 0;
+    if (down > hit.landed) {
+      hit.landed = down;
+      dust?.burst(prop.x + x, prop.z + z, 0, down === 1 ? 8 : 4, (down === 1 ? 0.5 : 0.3) * hit.k);
+      if (down === 1) for (const fn of landers) fn({ kind: prop.kind, x: prop.x + x, z: prop.z + z, k: hit.k });
+    }
   }
 
   function stepProp(prop, dt, taxi) {
@@ -436,14 +522,18 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
     const { holder, body } = prop;
     if (prop.state === 'falling' || prop.state === 'lying' || prop.state === 'sinking') {
       const k = Math.min(1, prop.t / FALL);
-      const { fx, fz, tx, tz, slide } = prop.hit;
-      // Tip about the horizontal axis square to the push (up × t), so the top goes over toward t.
-      const ease = 1 - (1 - k) * (1 - k);
-      q.setFromAxisAngle(v.set(tz, 0, -tx).normalize(), ease * Math.PI / 2);
-      body.quaternion.copy(q).multiply(prop.base);
-      // Lifted by half its thickness as it goes over, since it pivots on the middle of its base.
-      body.position.set(fx * slide * ease + tx * 0.25 * ease,
-        Math.sin(k * Math.PI) * 0.35 + (prop.kind === 'bench' ? prop.half.z : prop.half.x) * scaleOf(prop.kind) * ease, fz * slide * ease);
+      if (BIG_HITS) {
+        fly(prop, prop.state === 'falling' ? k : 1, dt);
+      } else {
+        const { fx, fz, tx, tz, slide } = prop.hit;
+        // Tip about the horizontal axis square to the push (up × t), so the top goes over toward t.
+        const ease = 1 - (1 - k) * (1 - k);
+        q.setFromAxisAngle(v.set(tz, 0, -tx).normalize(), ease * Math.PI / 2);
+        body.quaternion.copy(q).multiply(prop.base);
+        // Lifted by half its thickness as it goes over, since it pivots on the middle of its base.
+        body.position.set(fx * slide * ease + tx * 0.25 * ease,
+          Math.sin(k * Math.PI) * 0.35 + (prop.kind === 'bench' ? prop.half.z : prop.half.x) * scaleOf(prop.kind) * ease, fz * slide * ease);
+      }
       if (prop.state === 'falling' && k >= 1) { prop.state = 'lying'; prop.t = 0; }
       if (prop.state === 'lying' && prop.t > LIE) { prop.state = 'sinking'; prop.t = 0; }
       if (prop.state === 'sinking') {
@@ -572,6 +662,8 @@ export function createStreetProps(scene, plan, { dust = null, rng, mode = PROPSM
       stepPieces(dt);
     },
     onSmash(fn) { listeners.push(fn); },
+    /** Told `{ kind, x, z, k }` when a launched prop first comes down (big hits only). */
+    onLand(fn) { landers.push(fn); },
     /** Knock one over by hand, for shot mode and the probe: as if `taxi` had just swiped it. */
     smash: (prop, taxi) => smash(prop, taxi),
     /** Advance just the spray and the fall, `seconds` of it, for a still. */

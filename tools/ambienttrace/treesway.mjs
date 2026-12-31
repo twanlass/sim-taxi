@@ -19,6 +19,9 @@ export default function run(t) {
     if (frame === 70) sway.kick(x, z, -18.7, 0.01, 0.35 + 18.7 / 16);
     if (frame > 200 && frame < 420 && frame % 20 === 0) sway.kick(x, z, Math.cos(frame * 0.3) * 7, -Math.sin(frame * 0.3) * 7, 0.35 + (frame % 17) / 16);
     if (frame === 900) sway.kick(x, z, 1, 1, 5);
+    if (frame === 1000) sway.shake(x, z, 9, -3, 1.25, 7.4);
+    if (frame === 1100) sway.shake(x, z, -4, 6, 0.6, 3.1);
+    if (frame === 1200) sway.shake(x, z, 1, 0, 0.35, 0.2);
     sway.update(t.DT);
     if (frame % 5 === 0) {
       t.emit(frame, {

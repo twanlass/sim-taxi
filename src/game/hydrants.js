@@ -8,6 +8,7 @@ import { skipWhenEmpty } from '../util/emptypools.js';
 import { KERB_H } from '../city/ground.js';
 import { KERB_IN } from '../city/hydrants.js';
 import { markOccluder } from './ssao.js';
+import { BIG_HITS } from './bighits.js';
 
 // The fire hydrants (Tyler, 2026-12-28: "When hit, water shoots into the air for a bit until turned
 // off"). city/hydrants.js says where they stand.
@@ -59,10 +60,16 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (t) => t * t * (3 - 2 * t);
 const UP = new THREE.Vector3(0, 1, 0);
 
+// The main lets go at more than it can hold: the column opens most of twice its height (`pressure` is the
+// square of the speed, so height goes with it) and falls back to `JET_H` over the first second and a half.
+const SURGE = BIG_HITS ? 1 : 0;
+/** What the hydrant leaves with, straight up: a base and a share of the car's speed, u/s. */
+const BLOW = BIG_HITS ? [12.5, 0.3] : [9.5, 0.2];
+
 /** The pressure `t` seconds after the hit: up in a blink, held, then failing in coughs. */
 export function pressure(t) {
   if (t <= 0 || t >= GUSH + DIE) return 0;
-  if (t < GUSH) return smooth(clamp01(t / 0.18)) * (1 + 0.04 * Math.sin(t * 9) + 0.03 * Math.sin(t * 23));
+  if (t < GUSH) return smooth(clamp01(t / 0.18)) * (1 + SURGE * Math.exp(-t * 2) + 0.04 * Math.sin(t * 9) + 0.03 * Math.sin(t * 23));
   const k = (t - GUSH) / DIE;
   return (1 - k) * (0.62 + 0.38 * Math.cos(k * k * Math.PI * 9));
 }
@@ -304,7 +311,7 @@ export function createHydrants(scene, plan, { rng, airborne = () => 0 } = {}) {
     h.owed = 0;
     // Up over the roof, a little slower than the car, so the car goes on under it and out of the way,
     // and out toward the road: the shopfront is a unit behind it.
-    h.vel.set(dx * (3 + v * 0.55) + h.nx * 2.2, 9.5 + v * 0.2, dz * (3 + v * 0.55) + h.nz * 2.2);
+    h.vel.set(dx * (3 + v * 0.55) + h.nx * 2.2, BLOW[0] + v * BLOW[1], dz * (3 + v * 0.55) + h.nz * 2.2);
     h.axis.set(dz + rng.jitter(0.35), rng.jitter(0.3), -dx + rng.jitter(0.35)).normalize();
     h.spin = 9 + v * 0.4;
     h.down = null;

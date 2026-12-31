@@ -81,8 +81,8 @@ private enum RWK {
     static let CONE_ROCK_DECAY = 6.0      // ...dying away at this rate
     static let CONE_ROCK_TAIL = 0.5       // seconds the rock outlasts the slide
     static let CONE_PIVOT = 0.9           // radians of yaw per unit slid
-    static let SMASH_POWER = 1.5          // a cone caught by a trestle going over is thrown harder
-    static let CONE_VY_MAX = 13.0         // tops out at 3.25 units: flipped, and still in the picture
+    static let SMASH_POWER = 2.0          // a cone caught by a trestle going over is thrown harder
+    static let CONE_VY_MAX = 17.0         // tops out at 5.6 units: over the car
     static let TRESTLE_FLIGHT = 0.85      // seconds a knocked trestle spends cartwheeling
     static let TRESTLE_THROW = 4.6        // and how far downfield it lands
     static let CHIPS_PER = 16             // splinters a trestle
@@ -794,7 +794,7 @@ final class Roadwork {
             let spray = rng.range(-4.6, 4.6)
             chip.vx = barrier.forward.x * along * barrier.dir + barrier.across.x * spray
             chip.vz = barrier.forward.z * along * barrier.dir + barrier.across.z * spray
-            chip.vy = rng.range(3.4, 8.2)
+            chip.vy = rng.range(6, 14)
 
             // Fall time from the plank line to the road, out of the same quadratic the position
             // uses: a chip starts a metre up, so its rise and its fall are different lengths.

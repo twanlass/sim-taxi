@@ -11,6 +11,9 @@ func traceFoliage(_ t: TraceOut) {
     let foliage = Foliage(t.ambient)
     let treeSway = TreeSway()
     let leaves = Leaves(rng: Rng(TRACE_RUN + 337), crowns: [], plots: [], squall: nil, burstRng: Rng(TRACE_RUN + 383))
+    var hits: [J] = []
+    foliage.dust = { x, z, yaw, count, power in hits.append(.a([.s("dust"), .n(x), .n(z), .n(yaw), .i(count), .n(power)])) }
+    foliage.kickShake = { hits.append(.a([.s("shake"), .n($0)])) }
     let steps = t.input()["steps"].list.map { $0.nums }
     for frame in 0..<(steps.count + 240) {
         let s = steps[min(frame, steps.count - 1)]
@@ -25,7 +28,7 @@ func traceFoliage(_ t: TraceOut) {
             let at = leaves.positions()
             let st = leaves.stats()
             t.emit(frame, state: .o([
-                ("falling", .i(st.falling)), ("lying", .i(st.lying)), ("shed", .i(st.shed)),
+                ("falling", .i(st.falling)), ("lying", .i(st.lying)), ("shed", .i(st.shed)), ("hits", .a(hits)),
                 ("inside", .a(foliage.foliageHits.map { .i($0.inside ? 1 : 0) })),
                 ("slots", .a(at.map { .i($0.slot) })), ("down", .a(at.map { .i($0.lying ? 1 : 0) })),
                 ("at", .a(at.map { .nums([$0.x, $0.y, $0.z]) })),
@@ -33,6 +36,7 @@ func traceFoliage(_ t: TraceOut) {
                 ("sway", .a(treeSway.uSway.map { .nums([$0.x, $0.y, $0.z, $0.w]) })),
                 ("dir", .a(treeSway.uSwayDir.map { .nums([$0.x, $0.y]) })),
             ]), buf: .o([("leaves", tracePool(leaves.set))]))
+            hits = []
         }
     }
 }

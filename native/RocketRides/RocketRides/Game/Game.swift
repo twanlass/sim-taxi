@@ -34,6 +34,8 @@ final class Game {
     private(set) var boats: Boats?
     private(set) var ltrain: LTrain?
     private(set) var streetProps: StreetProps?
+    /// The buildings the free drive stops on (main.js `freeBoxes`).
+    private var solidBoxes: [FreeBox] = []
     private(set) var hydrants: Hydrants?
     /// The wooden fences (FenceSmash.swift) and the parked ramp trucks' cones (RampTrucks.swift).
     private(set) var fences: FenceSmash?
@@ -300,6 +302,7 @@ final class Game {
             // The skate park the taxi rides (`groundAt`, main.js `SKATE_RIDE`): its ramps are the
             // wheels' ground, read from Data/people.json whether or not the riders are drawn.
             let park = Bundle.main.url(forResource: "people", withExtension: "json").flatMap { try? PeopleState.load($0).skatepark }
+            solidBoxes = g.boxes
             // main.js L2688.
             freeDrive = FreeDrive(
                 taxi: taxi,
@@ -454,6 +457,13 @@ final class Game {
                 // L2817 `{ dust }`, and L3405-3414: the buzz and the crash of a box or a cart, its half
                 // step on the meter and its shake (Game/SmashPay.swift).
                 streetProps?.dust = { [unowned self] x, z, yaw, count, power in self.fx?.dust.burst(x, z, yaw, count, power) }
+                // main.js `solidAt`: not down on top of a building.
+                let solid = self.solidBoxes
+                streetProps?.solidAt = { x, z in solid.contains { abs(x - $0.cx) < $0.hx + 0.6 && abs(z - $0.cz) < $0.hz + 0.6 } }
+                streetProps?.dustCloud = { [unowned self] x, z, yaw, count, power, linger, size in
+                    self.fx?.dust.burst(x, z, yaw, count, power, linger: linger, startSize: size)
+                }
+                streetProps?.onLand.append { [unowned self] _, _, _, k in self.onSound?(.propLand(k)) }
                 streetProps?.onSmash.append { [unowned self] kind, _, _ in
                     self.onSound?(.propSmash(cart: kind == "cart"))
                     self.smashPay.propSmash(kind: kind)
@@ -465,6 +475,7 @@ final class Game {
                 hydrants?.onSmash.append { [unowned self] x, z, v in
                     self.smashPay.hydrantSmash(v: v)
                     self.neighbors?.startle(x, z, HYDRANT_SCARE)
+                    self.fx?.dust.burst(x, z, self.traffic.taxi.yaw, Int(jsRound(14 * hitForce(v))), 0.6)
                     self.onSound?(.hydrantSmash)
                 }
                 fences = FenceSmash(plan: w.fences, rng: Rng(Int(runSeed) + 963))

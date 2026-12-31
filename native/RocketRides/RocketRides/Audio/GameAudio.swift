@@ -109,6 +109,7 @@ final class GameAudio {
         case roadworkSmash, roadworkBump(amp: Double)
         /// A hot-dog cart or a mailbox (L3408). Haptic `drift-kick`.
         case propSmash(cart: Bool)
+        case propLand(Double)
         case hydrantSmash
         /// Boards going (main.js `fences.onSmash`), haptic `drift-kick`; a cone going (`rampTrucks.onKnock`).
         case fenceSmash(boards: Int), coneKnock(v: Double)
@@ -189,7 +190,8 @@ final class GameAudio {
         case .roadworkBump(let amp): sfx.play("bump", SfxPlayOptions(gain: 0.35 + 0.25 * amp, rate: 0.9 + random() * 0.2))
         case .propSmash(let cart):
             haptic("drift-kick")
-            sfx.play("crash", SfxPlayOptions(gain: 0.35, rate: cart ? 1.35 : 1.6))
+            sfx.play("crash", SfxPlayOptions(gain: 0.42, rate: cart ? 1.35 : 1.6))
+        case .propLand(let k): sfx.play("bump", SfxPlayOptions(gain: 0.3 * k, rate: 1.3))
         case .hydrantSmash:
             haptic("drift-kick")
             // The water has no sound: there is no recording of one yet.

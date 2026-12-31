@@ -3,6 +3,7 @@ import { skipWhenEmpty } from '../util/emptypools.js';
 import { bakeColor, propMaterial } from '../util/geo.js';
 import { KERB_H } from '../city/ground.js';
 import { CELL_EDGE } from './squall.js';
+import { BIG_HITS } from './bighits.js';
 
 // Leaves blown off the park trees by a squall. One `InstancedMesh` of small leaf-shaped cards,
 // shared by every tree, on the pool recipe every other mote in the game uses (`game/wake.js`):
@@ -19,7 +20,9 @@ import { CELL_EDGE } from './squall.js';
 // leaves a second at the edge, each alive for ~4.5s of fall and `REST` on the ground, so ~300 at the
 // worst moment. The ring buffer recycles the oldest — which is a leaf already lying on the grass,
 // and losing one of those early reads as nothing.
-const MAX_LEAVES = 448;
+// A big hit (game/bighits.js) is ~80 leaves, six seconds from bough to gone, and a drive through a stand of
+// trees is one every half second.
+const MAX_LEAVES = BIG_HITS ? 960 : 448;
 
 // A leaf, as a card: 0.75 long and 0.48 wide, about 6 by 4 pixels at play zoom (1 unit ≈ 7.7px).
 // Larger than a real leaf on purpose. The first cut was 0.5 (4px) and at play zoom the shower was
@@ -203,23 +206,23 @@ export function createLeaves(parent, rng, crowns, plots, squall, { burstRng = rn
   /**
    * A handful of leaves knocked out of a crown or a bed the taxi drove through: a sphere of radius
    * `r` about (x, y, z), leaves of `color`, thrown up and out and along the car's velocity
-   * (`vx`, `vz`), coming to rest at `groundY`.
+   * (`vx`, `vz`), coming to rest at `groundY`. `power` scales how hard they are thrown.
    */
-  function burst(x, y, z, r, color, count, { vx: cvx = 0, vz: cvz = 0, groundY = ROAD_REST_Y } = {}) {
+  function burst(x, y, z, r, color, count, { vx: cvx = 0, vz: cvz = 0, groundY = ROAD_REST_Y, power = 1 } = {}) {
     const R = burstRng;
     for (let k = 0; k < count; k++) {
       const slot = next;
       next = (next + 1) % MAX_LEAVES;
       if (!alive[slot]) live += 1;
       const a = R.range(0, Math.PI * 2);
-      const out = R.range(BURST_OUT[0], BURST_OUT[1]);
+      const out = R.range(BURST_OUT[0], BURST_OUT[1]) * power;
       const at = r * R.range(0.3, 0.9);
       px[slot] = x + Math.cos(a) * at;
       pz[slot] = z + Math.sin(a) * at;
       py[slot] = y + r * R.range(-0.4, 0.5);
       vx[slot] = Math.cos(a) * out + cvx * BURST_CARRY;
       vz[slot] = Math.sin(a) * out + cvz * BURST_CARRY;
-      lift[slot] = R.range(BURST_UP[0], BURST_UP[1]);
+      lift[slot] = R.range(BURST_UP[0], BURST_UP[1]) * power;
       drag[slot] = BURST_DRAG;
       fall[slot] = R.range(FALL[0], FALL[1]);
       sway[slot] = R.range(SWAY[0], SWAY[1]);
@@ -239,9 +242,28 @@ export function createLeaves(parent, rng, crowns, plots, squall, { burstRng = rn
     if (count > 0) mesh.instanceColor.needsUpdate = true;
   }
 
+  // Trees still shaking: what comes off them after the hit, falling and not thrown.
+  const shedding = [];
+  /** `count` more leaves out of the crown over `seconds`, most of them early, as it swings itself still. */
+  function shake(x, y, z, r, color, count, seconds, opts = {}) {
+    shedding.push({ x, y, z, r, color: color.clone(), count, seconds, opts, t: 0, out: 0 });
+  }
+  function stepShedding(dt) {
+    for (let i = shedding.length - 1; i >= 0; i--) {
+      const s = shedding[i];
+      s.t += dt;
+      const k = Math.min(1, s.t / s.seconds);
+      const due = Math.floor(s.count * (1 - (1 - k) * (1 - k)));
+      if (due > s.out) burst(s.x, s.y, s.z, s.r, s.color, due - s.out, { ...s.opts, power: 0.3 });
+      s.out = due;
+      if (k >= 1) shedding.splice(i, 1);
+    }
+  }
+
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   function update(dt) {
+    if (shedding.length) stepShedding(dt);
     const cell = squall?.cell;
     if (cell?.on) {
       const reach = cell.r * 1.18 + CELL_EDGE * Math.max(1, squall.ramp?.drizzleReach ?? 1);
@@ -318,6 +340,7 @@ export function createLeaves(parent, rng, crowns, plots, squall, { burstRng = rn
     mesh,
     update,
     burst,
+    shake,
     /** Leaves in the air or on the ground right now, and ever let go — for the checks. */
     stats: () => {
       let falling = 0;

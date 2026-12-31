@@ -128,6 +128,7 @@ const streetProps = createStreetProps(scene, [...baked.streetProps.plan.filter((
   rng: makeRng(run + 212),
   dust: { burst: (x, z, yaw, count, power) => events.push({ kind: 'dust', x, z, yaw, count, power }) },
 });
+streetProps.onLand((e) => events.push({ kind: 'propland', prop: e.kind, x: e.x, z: e.z, k: e.k }));
 streetProps.onSmash((e) => events.push({ kind: 'smash', prop: e.kind, x: e.x, z: e.z }));
 const hydrants = createHydrants(scene, baked.hydrants, { rng: makeRng(run + 829) });
 hydrants.onSmash((e) => events.push({ kind: 'hydrant', x: e.x, z: e.z, v: e.v }));

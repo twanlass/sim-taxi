@@ -33,22 +33,30 @@ enum StreetPropsK {
     static let TAXI_HALF_LEN = 2.0
     static let TAXI_HALF_W = 1.0
     static let PAVE_PASS = 0.5
-    static let FALL = 0.55
+    static let FALL = 0.95
     static let LIE = 7.0
     static let SINK = 0.8
     static let RESPAWN = 35.0
     static let RESPAWN_CLEAR = 28.0
     static let RISE = 0.6
     static let BURY = 1.6
-    struct Spray { let count: Int; let gravity: Double, terminal: Double; let up: [Double]; let out: Double, carry: Double, spin: Double, bounce: Double; var scale = 1.0 }
-    /// Letters flutter down (a low terminal speed, no bounce); hot dogs drop and bounce once.
+    struct Spray { let count: Int, trail: Int; let gravity: Double, terminal: Double; let up: [Double]; let out: Double, carry: Double, spin: Double, bounce: Double; var scale = 1.0 }
+    /// Letters flutter down (a low terminal speed, no bounce); hot dogs drop and bounce once. The big hits'
+    /// (game/bighits.js, `?bighits=classic` not ported): `count` at the hit, `trail` more out of the box in the air.
     static let SPRAY: [String: Spray] = [
-        "mailbox": Spray(count: 22, gravity: 11, terminal: 2.6, up: [4.5, 8], out: 3.2, carry: 0.35, spin: 9, bounce: 0),
-        "cart": Spray(count: 16, gravity: 26, terminal: 99, up: [5, 9], out: 2.6, carry: 0.4, spin: 14, bounce: 0.35),
-        "cafe": Spray(count: 3, gravity: 26, terminal: 99, up: [4, 7], out: 3, carry: 0.45, spin: 9, bounce: 0.35, scale: PROP_SCALE),
-        "bench": Spray(count: 7, gravity: 26, terminal: 99, up: [4, 8], out: 3.4, carry: 0.45, spin: 12, bounce: 0.35),
-        "newsbox": Spray(count: 14, gravity: 11, terminal: 2.6, up: [4, 7], out: 3, carry: 0.35, spin: 8, bounce: 0),
+        "mailbox": Spray(count: 64, trail: 26, gravity: 11, terminal: 2.4, up: [5, 13.5], out: 7, carry: 0.45, spin: 9, bounce: 0, scale: 1.7),
+        "cart": Spray(count: 30, trail: 10, gravity: 24, terminal: 99, up: [7, 15], out: 5, carry: 0.4, spin: 14, bounce: 0.45, scale: 1.2),
+        "cafe": Spray(count: 3, trail: 0, gravity: 24, terminal: 99, up: [8, 12], out: 5, carry: 0.45, spin: 11, bounce: 0.4, scale: PROP_SCALE),
+        "bench": Spray(count: 9, trail: 0, gravity: 24, terminal: 99, up: [6, 13], out: 5, carry: 0.45, spin: 14, bounce: 0.4),
+        "newsbox": Spray(count: 40, trail: 16, gravity: 11, terminal: 2.4, up: [5, 12.5], out: 6.5, carry: 0.45, spin: 8, bounce: 0, scale: 1.35),
     ]
+    /// How the prop itself goes: its peak at the gas top, how far for each u/s, where in the fall it first
+    /// lands, how much of the peak its second hop has, and the push off a shopfront behind it.
+    static let HOP = ["mailbox": 3.0, "cart": 1.7, "cafe": 2.0, "sandwich": 3.4, "newsbox": 2.8, "bench": 1.9]
+    static let THROW = 0.3
+    static let HOP_AT = 0.74
+    static let HOP_BOUNCE = 0.2
+    static let OFF_WALL = 0.3
     /// The square's own props, which land one combo between them (SmashPay) and tip the way they are pushed.
     static let SQUARE_KINDS = ["cafe", "sandwich", "newsbox"]
     static let PIECE_LIE = 4.0
@@ -129,7 +137,11 @@ final class StreetProp {
     let half: StreetPropHalf
     var state = "standing"      // standing | falling | lying | sinking | gone | rising
     var t = 0.0
-    var hit: (fx: Double, fz: Double, tx: Double, tz: Double, slide: Double)?
+    struct Hit {
+        var fx: Double, fz: Double, tx: Double, tz: Double, slide: Double
+        var k = 1.0, hop = 0.0, turns = 0.0, owed = 0.0, landed = 0, taxi: StreetPropsTaxi
+    }
+    var hit: Hit?
     // The pose: the holder's height, and the body's place and turn under it.
     var holderY = KERB_H + 0.01
     var bodyPos = SIMD3<Double>(0, 0, 0)
@@ -181,6 +193,12 @@ final class StreetProps {
     var dust: ((Double, Double, Double, Int, Double) -> Void)?
     /// `onSmash` listeners: main.js lands the combo, the haptic, the shake and the crash sound.
     var onSmash: [(_ kind: String, _ x: Double, _ z: Double) -> Void] = []
+    /// Told where a launched prop first comes down, and how hard (`onLand`).
+    var onLand: [(_ kind: String, _ x: Double, _ z: Double, _ k: Double) -> Void] = []
+    /// The slow half of the hit's dust: `dust.burst(…, { linger, startSize })`.
+    var dustCloud: ((Double, Double, Double, Int, Double, _ linger: Double, _ startSize: Double) -> Void)?
+    /// Whether a building stands at (x, z): nothing comes down on top of one.
+    var solidAt: ((Double, Double) -> Bool)?
     /// The two sprays' instances, by kind: the renderer uploads them to `streetprop-letters` / `-hotdogs`.
     private(set) var pools: [String: StreetPropPool] = [:]
 
@@ -190,26 +208,27 @@ final class StreetProps {
         props = plan.map { StreetProp($0, halves[$0.kind]!) }
         for kind in K.KINDS {
             let n = min(K.POOL_PROPS, max(K.COUNTS[kind] ?? 0, plan.filter { $0.kind == kind }.count))
-            if n > 0 { pools[kind] = StreetPropPool(max: K.SPRAY[kind]!.count * n) }
+            if n > 0 { pools[kind] = StreetPropPool(max: Int((Double(K.SPRAY[kind]!.count + K.SPRAY[kind]!.trail) * 1.25).rounded(.up)) * n) }
         }
     }
 
-    private func spray(_ prop: StreetProp, _ taxi: StreetPropsTaxi) {
+    /// `count` pieces out of the prop, from `at` over its foot (its own place in the air, for the trail).
+    private func spray(_ prop: StreetProp, _ taxi: StreetPropsTaxi, count: Int, lift: Double, at: SIMD3<Double> = .zero) {
         guard let cfg = K.SPRAY[prop.kind], pools[prop.kind] != nil else { return }
         let fx = cos(taxi.yaw)
         let fz = -sin(taxi.yaw)
         let speed = min(taxi.v, 20)
-        for _ in 0..<cfg.count {
+        for _ in 0..<max(0, count) {
             let a = rng.range(-.pi, .pi)
             let out = cfg.out * rng.range(0.4, 1)
-            let x = prop.x + rng.range(-0.2, 0.2)
-            let y = KERB_H + 0.6 + rng.range(0, 0.4)
-            let z = prop.z + rng.range(-0.3, 0.3)
+            let x = prop.x + at.x + rng.range(-0.2, 0.2)
+            let y = KERB_H + 0.6 + at.y + rng.range(0, 0.4)
+            let z = prop.z + at.z + rng.range(-0.3, 0.3)
             // The car's momentum, a burst in every direction, and a push out over the road (+X): the
             // first cut pushed it onto the pavement and half of it flew into the façade behind.
             let vx = fx * speed * cfg.carry + cos(a) * out + (prop.plan.open ? 0 : 1.4)
             let vz = fz * speed * cfg.carry + sin(a) * out
-            let vy = rng.range(cfg.up[0], cfg.up[1])
+            let vy = rng.range(cfg.up[0], cfg.up[1]) * lift
             let rx = rng.range(0, 6), ry = rng.range(0, 6), rz = rng.range(0, 6)
             let wx = rng.range(-cfg.spin, cfg.spin), wy = rng.range(-cfg.spin, cfg.spin), wz = rng.range(-cfg.spin, cfg.spin)
             let piece = StreetPiece(x: x, y: y, z: z, vx: vx, vz: vz, vy: vy, rx: rx, ry: ry, rz: rz, wx: wx, wy: wy, wz: wz, phase: rng.range(0, 6), prop: prop)
@@ -237,7 +256,7 @@ final class StreetProps {
         for kind in K.KINDS {
             guard var pool = pools[kind] else { continue }
             let cfg = K.SPRAY[kind]!
-            pool.pieces = pool.pieces.filter { $0.age < K.PIECE_LIE + K.PIECE_FADE + 3 }
+            pool.pieces = pool.pieces.filter { $0.age < K.PIECE_LIE + K.PIECE_FADE + 5 }
             for i in pool.pieces.indices {
                 var p = pool.pieces[i]
                 p.age += dt
@@ -297,7 +316,8 @@ final class StreetProps {
         let tx = bench ? prop.s * way : prop.plan.open ? fx : 1 + 0.6 * fx
         let tz = bench ? prop.c * way : prop.plan.open ? fz : 0.6 * fz
         let tl = hypot(tx, tz)
-        var hit = (fx: fx, fz: fz, tx: tx / tl, tz: tz / tl, slide: min(taxi.v, 20) * 0.12)
+        var hit = StreetProp.Hit(fx: fx, fz: fz, tx: tx / tl, tz: tz / tl, slide: 0, taxi: taxi)
+        launch(prop, taxi, &hit)
         // Beside the river it stops at the railing rather than coming to rest on the air past it.
         if let floor = prop.plan.floor {
             func lands(_ s: Double) -> Bool { floor(prop.x + fx * s + hit.tx, prop.z + fz * s + hit.tz) > 0 }
@@ -306,9 +326,71 @@ final class StreetProps {
         }
         prop.hit = hit
         prop.spent = true
-        spray(prop, taxi)
-        dust?(prop.x, prop.z, taxi.yaw, 10, 0.55)
+        let k = hit.k
+        spray(prop, taxi, count: Int(jsRound(Double(K.SPRAY[prop.kind]?.count ?? 0) * (0.4 + 0.6 * k))), lift: 0.45 + 0.55 * k)
+        // A wall of it along the ground, and a slower cloud that hangs where the thing stood.
+        dust?(prop.x, prop.z, taxi.yaw, Int(jsRound(20 * k)), 0.45 + 0.3 * k)
+        dustCloud?(prop.x, prop.z, taxi.yaw, 7, 0.45, 1.7, 1)
         for fn in onSmash { fn(prop.kind, prop.x, prop.z) }
+    }
+
+    /// The flight: which way, how far, how high and how many times over.
+    private func launch(_ prop: StreetProp, _ taxi: StreetPropsTaxi, _ hit: inout StreetProp.Hit) {
+        let v = min(abs(taxi.v), 22)
+        hit.k = hitForce(v)
+        if !prop.plan.open {
+            hit.fx = max(hit.fx, 0) + K.OFF_WALL
+            let l = jsHypot(hit.fx, hit.fz)
+            hit.fx /= l
+            hit.fz /= l
+        }
+        hit.slide = v * K.THROW
+        // Back until where it comes down is open ground.
+        if let solidAt { while hit.slide > 0 && solidAt(prop.x + hit.fx * hit.slide, prop.z + hit.fz * hit.slide) { hit.slide = max(0, hit.slide - 0.4) } }
+        hit.hop = K.HOP[prop.kind]! * hit.k
+        hit.turns = v > 7 ? 1 : 0
+        hit.taxi = taxi
+        hit.taxi.v = v * 0.6
+    }
+
+    /// The pose, `k` of the way through the fall.
+    private func fly(_ prop: StreetProp, _ k: Double, _ dt: Double) {
+        guard let h = prop.hit else { return }
+        let air = min(1, k / K.HOP_AT)
+        let after = max(0, (k - K.HOP_AT) / (1 - K.HOP_AT))
+        let along = 0.85 * air + 0.15 * (1 - (1 - after) * (1 - after))
+        // setFromAxisAngle about the horizontal axis square to the way it goes over. Flat on the first
+        // landing, and only a skid and a hop after it.
+        let len = (h.tz * h.tz + 0 + h.tx * h.tx).squareRoot()
+        let inv = 1 / (len == 0 ? 1 : len)
+        let ax = h.tz * inv, az = -h.tx * inv
+        let halfAngle = air * (Double.pi / 2 + h.turns * Double.pi * 2) / 2
+        let s = sin(halfAngle)
+        let q = SIMD4(ax * s, 0 * inv * s, az * s, cos(halfAngle)), b = prop.base
+        prop.bodyQuat = SIMD4(q.x * b.w + q.w * b.x + q.y * b.z - q.z * b.y, q.y * b.w + q.w * b.y + q.z * b.x - q.x * b.z,
+                              q.z * b.w + q.w * b.z + q.x * b.y - q.y * b.x, q.w * b.w - q.x * b.x - q.y * b.y - q.z * b.z)
+        let x = h.fx * h.slide * along + h.tx * 0.25 * along
+        let z = h.fz * h.slide * along + h.tz * 0.25 * along
+        let rest = (prop.kind == "bench" ? prop.half.z : prop.half.x) * K.scaleOf(prop.kind)
+        let floor = groundAt(prop, prop.x + x, prop.z + z) - KERB_H - 0.03
+        let up = 4 * h.hop * air * (1 - air) + 4 * h.hop * K.HOP_BOUNCE * after * (1 - after)
+        prop.bodyPos = SIMD3(x, up + rest * air + floor * air, z)
+        if prop.state != "falling" { return }
+        // What is left inside it, pouring out while it is in the air.
+        let trail = K.SPRAY[prop.kind]?.trail ?? 0
+        if trail > 0 && air < 1 && dt > 0 {
+            var owed = h.owed + (Double(trail) * h.k * dt) / (K.FALL * K.HOP_AT)
+            let n = owed.rounded(.down)
+            owed -= n
+            prop.hit!.owed = owed
+            if n > 0 { spray(prop, h.taxi, count: Int(n), lift: 0.35, at: prop.bodyPos) }
+        }
+        let down = k >= 1 ? 2 : air >= 1 ? 1 : 0
+        if down > h.landed {
+            prop.hit!.landed = down
+            dust?(prop.x + x, prop.z + z, 0, down == 1 ? 8 : 4, (down == 1 ? 0.5 : 0.3) * h.k)
+            if down == 1 { for fn in onLand { fn(prop.kind, prop.x + x, prop.z + z, h.k) } }
+        }
     }
 
     private func smoothstep(_ t: Double) -> Double {
@@ -320,21 +402,7 @@ final class StreetProps {
         prop.t += dt
         if prop.state == "falling" || prop.state == "lying" || prop.state == "sinking" {
             let k = min(1, prop.t / K.FALL)
-            let h = prop.hit!
-            let ease = 1 - (1 - k) * (1 - k)
-            // setFromAxisAngle about the horizontal axis square to the way it falls.
-            let len = (h.tz * h.tz + 0 + h.tx * h.tx).squareRoot()
-            let inv = 1 / (len == 0 ? 1 : len)
-            let ax = h.tz * inv, az = -h.tx * inv
-            let halfAngle = ease * .pi / 2 / 2
-            let s = sin(halfAngle)
-            // The tip, on top of the way it was facing.
-            let q = SIMD4(ax * s, 0 * inv * s, az * s, cos(halfAngle)), b = prop.base
-            prop.bodyQuat = SIMD4(q.x * b.w + q.w * b.x + q.y * b.z - q.z * b.y, q.y * b.w + q.w * b.y + q.z * b.x - q.x * b.z,
-                                  q.z * b.w + q.w * b.z + q.x * b.y - q.y * b.x, q.w * b.w - q.x * b.x - q.y * b.y - q.z * b.z)
-            prop.bodyPos = SIMD3(h.fx * h.slide * ease + h.tx * 0.25 * ease,
-                                 sin(k * .pi) * 0.35 + (prop.kind == "bench" ? prop.half.z : prop.half.x) * K.scaleOf(prop.kind) * ease,
-                                 h.fz * h.slide * ease)
+            fly(prop, prop.state == "falling" ? k : 1, dt)
             if prop.state == "falling" && k >= 1 {
                 prop.state = "lying"
                 prop.t = 0

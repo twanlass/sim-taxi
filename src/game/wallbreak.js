@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { skipWhenEmpty } from '../util/emptypools.js';
 import { bakeColor, propMaterial } from '../util/geo.js';
 import { markOccluder } from './ssao.js';
+import { BIG_HITS } from './bighits.js';
 
 // The rubble off the graveyard wall when the taxi goes through it (city/graveyard.js `WALL_SMASH`;
 // Tyler, 2026-12-22: "let the taxi smash through it breaking chunks of it"), and off the headstones
@@ -20,21 +21,22 @@ import { markOccluder } from './ssao.js';
 
 /** Blocks per length knocked out: two of its wall and one of its coping. */
 const BLOCKS_PER_CHUNK = 3;
-const GRIT_PER_CHUNK = 5;
+const GRIT_PER_CHUNK = BIG_HITS ? 10 : 5;
 // Enough for two holes at once at five lengths a hole, the most a square hit takes (`HOLE_MAX`).
 const MAX_BLOCKS = 36;
-const MAX_GRIT = 60;
+const MAX_GRIT = BIG_HITS ? 120 : 60;
 
 const GRAVITY = 26;               // armbreak's, which is the roadworks cones'
 // Thrown along the car's travel at this share of its speed — stone is heavy and does not leave at
 // the speed of the car that hit it — plus a pop off the bumper and a spread either side.
 const BLOCK_CARRY = [0.35, 0.65];
-const BLOCK_POP = [2, 5];
+// The big hits (game/bighits.js) lift it: 9 u/s against `GRAVITY` is 1.6 units, over the car's bonnet.
+const BLOCK_POP = BIG_HITS ? [4, 9] : [2, 5];
 const BLOCK_SPREAD = 2.4;
 const BLOCK_SPIN = [4, 10];       // rad/s
 const GRIT_CARRY = [0.2, 0.7];
-const GRIT_POP = [3, 7.5];
-const GRIT_SPREAD = 5;
+const GRIT_POP = BIG_HITS ? [5, 13] : [3, 7.5];
+const GRIT_SPREAD = BIG_HITS ? 7 : 5;
 const GRIT_SPIN = [10, 24];
 const BOUNCE = 0.28;
 const BOUNCE_KEEP = 0.5;
@@ -165,7 +167,7 @@ export function createWallBreak({ stone, cap }) {
       launch(p, x, foot + (h * (k + 0.5)) / count, z, Math.random() * Math.PI, colour, size, { dx, dz, v },
         BLOCK_CARRY, BLOCK_POP, BLOCK_SPREAD, BLOCK_SPIN, BLOCK_LIFE);
     }
-    for (let k = 0; k < count * 2; k++) {
+    for (let k = 0; k < count * (BIG_HITS ? 5 : 2); k++) {
       const p = grit[nextGrit];
       nextGrit = (nextGrit + 1) % MAX_GRIT;
       const g = rand([0.08, 0.16]);
