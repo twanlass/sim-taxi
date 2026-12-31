@@ -1682,6 +1682,13 @@ puts back the dark blurred well and the NES B and A discs.
   out of the turn. A push against a turn that has swept 40° now turns the nose at half rate for its first
   0.25s, and a thumb back near where it was within 0.45s carries the same turn on. Held longer it is a push
   like any other. `?flick=classic` is before.
+- **A thumb rolled round the rim leads the taxi** (`ROLL_RIM`, `thumbRoll`; Tyler's screen recording,
+  2026-12-30: "I wanted to turn to the street next to the southwest face of the taxi depot but the car
+  continued in a 360"). Turning right, then a push back to the left for the street, and mid-turn the thumb slid
+  on round the rim, which read as back from a flick: the taxi gave up the left and carried the right on. Now
+  a thumb that stays out near the rim keeps the turn it is leading once that has swept 40°, even past straight
+  behind the taxi. Cut back across the middle of the stick, or lift, and it takes the short way round as before.
+  Replayed from 96 starts, the taxi swung back on every one before and on none now. `?thumbroll=classic` is before.
 - **Open ground is there to cut across** (`CUT_FROM`, `bankCut`, `cutAcross`; Tyler, 2026-12-30: "I find the
   new river walk corners hard to cut", then "We just happen to be off the road network, and that's totally
   fine. We shouldn't be stuck to the road"). A push made early, its usual aim behind a building or a railing,
