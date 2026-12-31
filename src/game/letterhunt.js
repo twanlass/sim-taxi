@@ -127,6 +127,9 @@ export const huntSeconds = (from, spots) => Math.ceil((huntBlocks(from, spots) *
  * @param streets  `letterStreets(...)` of this city
  * @param bridges  `letterBridges()`
  */
+/** How long the shift bar's clock rings on once the time is out, in seconds. */
+export const BUZZ_SECS = 1.15;
+
 export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUNT_WORD }) {
   const group = new THREE.Group();
   group.name = 'letter-hunt';
@@ -158,7 +161,7 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
     phase: 'idle',
     clock: 0,
     limit: 0,
-    elapsed: 0,
+    elapsed: 0, rung: -Infinity,
     /** Which of the word's letters are in the cab. */
     got: letters.map(() => false),
   };
@@ -295,7 +298,10 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
     } else if (state.phase === 'run') {
       state.clock = Math.max(0, state.clock - dt);
       if (taxi) for (const l of up()) if (l.age > 0 && reached(l, taxi)) take(l, events);
-      if (!up().length || state.clock <= 0) end(events, 'finished');
+      if (!up().length || state.clock <= 0) {
+        if (up().length) state.rung = state.elapsed;
+        end(events, 'finished');
+      }
     }
     for (const l of letters) if (l.phase !== 'gone') pose(l, dt);
     return events;
@@ -318,7 +324,15 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
       for (const l of up()) if (!best || Math.hypot(l.x - taxi.x, l.z - taxi.z) < Math.hypot(best.x - taxi.x, best.z - taxi.z)) best = l;
       return best && { x: best.x, z: best.z };
     },
-    /** The shift bar's words while it runs. */
+    /**
+     * What the shift bar counts down, in a shift's own place and with its 3D clock (Tyler, 2026-12-30): the event's
+     * name and the seconds left, and nought for `BUZZ_SECS` after the time runs out, while the clock springs open.
+     */
+    timer() {
+      if (state.phase === 'run') return { name: 'Letters', left: state.clock };
+      return state.elapsed - state.rung < BUZZ_SECS ? { name: 'Letters', left: 0 } : null;
+    },
+    /** The old bars' words and clock while it runs. */
     label: () => (state.phase === 'run' ? 'Grab the letters' : null),
     seconds: () => (state.phase === 'run' ? Math.ceil(state.clock) : null),
     reset() {
@@ -326,6 +340,7 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
       for (const l of letters) { l.phase = 'gone'; l.mesh.visible = false; }
       state.got.fill(false);
       state.elapsed = 0;
+      state.rung = -Infinity;
     },
   };
 }

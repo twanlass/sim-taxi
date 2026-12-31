@@ -111,7 +111,7 @@ export function run({ seed, run, seconds = SHIFT_SECONDS * SHIFTS.length, every 
     trace.line(step, 'S', shift(), s.stolen, s.delivered, s.spilled, s.clock, fares.state.fares.length, fares.state.strikes, fares.state.gameOver);
     for (const r of robos) {
       trace.line(step, 'R', r.k, r.phase, r.t, r.wait, r.fade, r.down ?? 0, r.lurch, r.target ? r.target.slot.index : null, r.rides.length,
-        r.rig.shell.visible, r.pie.mesh.visible, r.rig.glow.material.color.toArray(), r.rig.band.material.color.toArray(), r.rig.faders[0].opacity);
+        r.rig.shell.visible, r.marked, r.rig.glow.material.color.toArray(), r.rig.band.material.color.toArray(), r.rig.faders[0].opacity);
       const c = r.car;
       if (c) trace.line(step, 'T', r.k, c.state === 'turn' ? c.turn.id : c.lane.id, c.s, c.v, c.x, c.z, c.yaw, c.roadblock, c.roboPace, c.roboDwell, c.roboZip, c.len, c.route.length, c.route);
     }

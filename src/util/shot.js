@@ -424,31 +424,34 @@ export function getRunSeed(citySeed, deterministic) {
 }
 
 /**
- * The city itself. Random by default so no two loads share a layout, `?seed=N` to pin one you
- * want back. Shot mode always pins it to the same historical default so review screenshots
- * don't move — a random city per screenshot would make every diff also a layout diff.
+ * The one city the game plays, the same as the native app's (`Game.citySeed`, tools/nativecity.mjs):
+ * the map being built on by hand (Tyler, 2026-12-30). It was a random city each load until then.
+ */
+export const CITY_SEED = 296;
+
+/**
+ * The city itself. `CITY_SEED` by default, `?seed=N` for another, `?seed=random` for a new one each
+ * load. Shot mode pins its own historical default so review screenshots don't move.
  *
- * A road paint bake that carries a `seed` (⚙️ Road paint > Lock game to this seed) beats both the
- * random draw and shot mode's default: the paint is laid in world space, so it only lines up on
- * the city it was painted on. `?seed=N` still wins, which is how the painter looks at other cities.
+ * A road paint bake that carries a `seed` (⚙️ Road paint > Lock game to this seed) beats both
+ * defaults: the paint is laid in world space, so it only lines up on the city it was painted on.
+ * `?seed=` still wins, which is how the painter looks at other cities.
  */
 export function getSeed({ deterministic = false } = {}) {
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('seed');
+  if (raw === 'random') return (Math.random() * 0xffffffff) >>> 0;
   if (raw !== null) {
     const parsed = Number.parseInt(raw, 10);
     if (!Number.isNaN(parsed)) return parsed;
   }
   if (Number.isInteger(ROAD_PAINT_BAKE?.seed)) return ROAD_PAINT_BAKE.seed;
-  if (deterministic) return 71624;
-  return (Math.random() * 0xffffffff) >>> 0;
+  return deterministic ? 71624 : CITY_SEED;
 }
 
 /** Did somebody ask for that city, rather than roll it? */
 export function isSeedPinned({ deterministic = false } = {}) {
-  const raw = new URLSearchParams(window.location.search).get('seed');
-  return deterministic || Number.isInteger(ROAD_PAINT_BAKE?.seed)
-    || (raw !== null && !Number.isNaN(Number.parseInt(raw, 10)));
+  return deterministic || new URLSearchParams(window.location.search).get('seed') !== 'random';
 }
 
 /**

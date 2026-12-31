@@ -108,12 +108,30 @@ private let GLYPH_PARTS: [String: [GlyphPart]] = [
     "group3": busts([behind(-0.9, 0.86), behind(0.9, 0.86), (0, 0, HEAD_R, 0)]),
 ]
 
+/// The product of two quaternions, `b` first.
+func quatTimes(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> {
+    SIMD4(a.x * b.w + a.w * b.x + a.y * b.z - a.z * b.y,
+          a.y * b.w + a.w * b.y + a.z * b.x - a.x * b.z,
+          a.z * b.w + a.w * b.z + a.x * b.y - a.y * b.x,
+          a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z)
+}
+
 enum RiderGlyph {
     /// How a glyph moves (riderglyph.js): a slow float, and a slow turn about its own upright with a lean
     /// and a slide a beat behind it.
     static let TURN_RATE = 1.2, TURN_ANGLE = 0.6, TURN_TRAIL = 0.7, TURN_LEAN = 0.09, TURN_SWAY = 0.16
     static let FLOAT_HEIGHT = 0.4
     static func float(_ t: Double) -> Double { (0.5 - 0.5 * cos(2 * TURN_RATE * t)) * FLOAT_HEIGHT }
+    /// faremarker.js `turnGlyph`: which way it faces at `t`, and how far it has slid along its arc. `still` 0
+    /// holds it square on. Shared with the heads over an occupied robo-taxi (Game/RoboTaxis.swift).
+    static func turn(_ t: Double, still: Double = 1) -> (quaternion: SIMD4<Double>, slide: SIMD3<Double>) {
+        let at = t * TURN_RATE
+        let trail = sin(at - TURN_TRAIL) * still
+        let yaw = sin(at) * TURN_ANGLE * still / 2, roll = -trail * TURN_LEAN / 2
+        // BILLBOARD * rotZ(roll) * rotY(yaw), the web's Euler 'ZYX'.
+        let own = quatTimes(SIMD4(0, 0, sin(roll), cos(roll)), SIMD4(0, sin(yaw), 0, cos(yaw)))
+        return (quatTimes(FareMarkerConsts.BILLBOARD, own), FareMarkerConsts.RIGHT * (trail * TURN_SWAY))
+    }
     static let KINDS = ["thrill", "celeb", "group1", "group2", "group3"]
     /// The names a glyph's fill and outline go under in `Game.geometries()`.
     static func key(_ kind: String, rim: Bool) -> String { rim ? "glyph-\(kind)-rim" : "glyph-\(kind)" }

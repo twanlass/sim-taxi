@@ -168,7 +168,7 @@ export function createGarageVisit({
   let owed = null;       // a repair paid for and not done yet
   let clock = 0;
   let leaving = false;
-  let lesson = null;     // a page about something just bought, `show(parent, { onClose })`, once the cards have landed
+  let lessons = [];      // pages about what was just bought, each `show(parent, { onClose })`, once the cards have landed
   let wait = 0;          // seconds before it comes up
   let page = null;       // the same while it is up
   let rolling = false;
@@ -473,7 +473,7 @@ export function createGarageVisit({
       owed = () => hooks.onPay([REPAIR_ID]);
     }
     if (parts.length < ids.length) visit.health = 1;
-    lesson = hooks.onLesson?.(parts) ?? lesson;
+    lessons.push(...(hooks.onLesson?.(parts) ?? []));
     for (const id of parts) {
       const old = replaces(visit.own, id);
       if (old) visit.sold = visit.sold.filter((s) => s !== old);
@@ -516,18 +516,17 @@ export function createGarageVisit({
     draw();
     bill.spend(had, visit.cash);
   }
-  /** The page about what was just bought, and then `after`. */
+  /** The pages about what was just bought, one after another, and then `after`. */
   function teach(after = () => {}) {
-    const show = lesson;
-    lesson = null;
+    const show = lessons.shift();
     dragging = false;
-    page = show(bill.root, { onClose() { page = null; idle = 0; bill.cover?.(null); after(); } });
+    page = show(bill.root, { onClose() { page = null; idle = 0; bill.cover?.(null); if (lessons.length) teach(after); else after(); } });
     bill.cover?.(() => page?.tap());
   }
   function leave() {
     if (!visit || leaving || page) return;
     // Out of the door before the cards had landed: it is read on the way.
-    if (lesson) { teach(leave); return; }
+    if (lessons.length) { teach(leave); return; }
     leaving = true;
     finish();
     bill.away(true);
@@ -706,7 +705,7 @@ export function createGarageVisit({
       if (paid <= 0) { paid = 0; draw(); }
     }
     // Read once the cards are on the car, the fight over a repair is out of the way and no card is in hand.
-    if (lesson && !page && paid <= 0 && !act && !leaving && !bill.held?.() && (wait -= dt) <= 0) teach();
+    if (lessons.length && !page && paid <= 0 && !act && !leaving && !bill.held?.() && (wait -= dt) <= 0) teach();
     bill.readPad();
   }
 
@@ -759,7 +758,7 @@ export function createGarageVisit({
     const { onLeave } = hooks;
     page?.close();
     page = null;
-    lesson = null;
+    lessons = [];
     bill.cover?.(null);
     if (on.includes(REPAIR_ID)) damage.preview(false);
     if (on.length) setParts(visit.own);
@@ -793,8 +792,8 @@ export function createGarageVisit({
      * Open on a black screen. `visit` is `{ cash, parts, offer, health, no, flat }`: `parts` the ones fitted
      * and `offer` what is for sale (`offer()` in game/upgrades.js). `onPay(ids)` fires as the stamp comes
      * down, `onReroll(price)` as the dice are rolled and answers with the next offer, `onLeave()` with the
-     * screen black again and everything back where it was, and `onLesson(parts)` answers a page to show about what was just
-     * bought, as `show(parent, { onClose })`, or nothing. `worn` are the ids of parts that wore out over the shift: off the
+     * screen black again and everything back where it was, and `onLesson(parts)` answers the pages to show about what was just
+     * bought, each `show(parent, { onClose })`. `worn` are the ids of parts that wore out over the shift: off the
      * car already in `parts`, and drawn falling off it.
      */
     open({ cash, parts, offer, health, no, flat = null, worn = [] }, on_) {

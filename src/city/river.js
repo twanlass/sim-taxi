@@ -6,6 +6,7 @@ import {
   GRID_I, GRID_J, lineX, lineZ, halfRoadZ, riverBanks, riverRow, segmentKey,
   harborBasin, coastEast, coastWest, coastNorth, isArterialZ, LTRAIN_NS, BIG_CITY, SIDEWALK_EXTRA,
   SANDBAR, riverRoadKerbs,
+  riverBend,
 } from './grid.js';
 import {
   harborPiers, coastZ, seaInset, seaStartX, coastArcStart, southShore, shoreZ, seaRimSouth, southKerbZ,
@@ -18,7 +19,7 @@ import { grimeWall } from './grime.js';
 import { DECK_SEGMENTS } from '../geometry/bridge.js';
 import { patchRiverWater, patchHarborWater, getWaterStyle, SEA_RUN_IN } from './riverwater.js';
 import { fillMat, patchProc } from './procmat.js';
-import { createBankLand, createSandbar, planShore, shoreAt, shoreColumns } from './sandbar.js';
+import { bendLandReach, createBankLand, createSandbar, planShore, shoreAt, shoreColumns } from './sandbar.js';
 import { paveRun } from './walkslabs.js';
 
 // A river running east-west through the city, and the four crossings that get over it.
@@ -773,7 +774,7 @@ export function createRiver(rng, layout) {
 
   // With the sandbar the banks are strips of land with a curving edge (city/sandbar.js): its walls,
   // platforms and railings stand in for the straight ones above, and the ramps stay as they are.
-  const land = SANDBAR ? createBankLand({ x0: -bank, x1: east, kerbCol, walkCol, wallCol }) : null;
+  const land = SANDBAR ? createBankLand({ x0: -Math.max(bank, bendLandReach()), x1: east, kerbCol, walkCol, wallCol }) : null;
   if (land) solid.push(...land.solid);
 
   // The walks wear the pavement's slabs (city/procmat.js), so the stamp has to reach every part.
@@ -895,7 +896,9 @@ function riverMouthFade() {
   const edges = waterEdges();
   const kerbs = riverRoadKerbs();
   for (const [za, zb] of [[kerbs.z0, edges.z0], [edges.z1, kerbs.z1]]) {
-    for (const side of harborBasin() ? [-1] : [-1, 1]) {
+    for (const side of [-1, 1]) {
+      // No west mouth where the river bends away first: this lay across the water there (`RIVER_BENDS`).
+      if (side > 0 ? harborBasin() : riverBend()) continue;
       const from = side < 0 ? -channelWest() : SLAB_X / 2;
       for (let ring = 0; ring < FADE_RINGS; ring++) {
         const t0 = ring / FADE_RINGS;
@@ -1085,6 +1088,8 @@ function waterMesh({ deep, open }, edges) {
   const seaward = (x) => (seaFrom === null ? 0 : smooth01((x - (seaFrom - SEA_RUN_IN)) / SEA_RUN_IN));
   if (seaFrom !== null) for (let k = 1; k < 5; k++) xs.push(seaFrom - (SEA_RUN_IN * k) / 4);
   if (SANDBAR) xs.push(...shoreColumns());
+  // As far as the land beside the bend, when that runs on past the strip's own end.
+  if (bendLandReach() > west + EDGE_FADE) xs.push(-bendLandReach());
   const columns = [...new Set(xs)].sort((a, b) => a - b).map((x) => ({
     x,
     y: waterHeightAt(x),

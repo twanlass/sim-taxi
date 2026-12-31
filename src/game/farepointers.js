@@ -572,8 +572,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     // The band the arrow may live in: the viewport, less the hardware's corners, less the margin.
     const minX = safe.left + edgeMargin;
     const maxX = w - safe.right - edgeMargin;
-    // ...and less whatever hangs under the shift bar just now (`world.top`: the letter hunt's word).
-    const minY = safe.top + Math.max(edgeMargin, world.top ?? 0);
+    const minY = safe.top + edgeMargin;
     const maxY = h - safe.bottom - edgeMargin;
 
     // Fully on-screen with a small margin: the marker itself is visible, no arrow needed. A waiting

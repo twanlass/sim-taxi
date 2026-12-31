@@ -1930,6 +1930,16 @@ vanished. Tyler: it "kinda reads like a badge". Five looks were drawn, then four
 newspaper look", and he took the front page. `?itempage=classic` has the button back, with today's pictures: the shop cards had been
 the oil plate and its nozzle, the faceted 🚨 with its rays, and the ghost rising, all too fine to read at that size.
 
+## Shift traffic that climbed with the deliveries (until 2026-12-30)
+
+[Now](gameplay.md#the-shift-plan): about 12 vehicles in every shift.
+
+For its first day the shift plan took its room off the difficulty curve's count, one car a cruiser and one
+and a half a robo-taxi (`roomFor`). The curve climbs from 12 to 22 over the first 12 deliveries on Easy (10 on
+Regular, 7 on Hard), so a player just making each quota had 12 to 13 vehicles in shift 1, 15 to 19 in shift 3,
+18 to 21 in shift 4 and about 20 from there. Tyler, playing it: "Shift 3 starts to feel like you're stuck in rush
+our traffic".
+
 ## Cops, then VIPs, then robo-taxis, each to stay (until 2026-12-30)
 
 [Now](gameplay.md#the-shift-plan): each has a shift alone first.

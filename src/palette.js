@@ -618,6 +618,25 @@ export const PALETTE = {
   policeGhost: '#70C1FF',
   // Cooler and brighter than the two cream civilians (#E4E1DA, #D9D2C3).
   policeCab: '#F2F4F7',
+  // The wire fence beside the police station (city/chainlink.js), galvanised.
+  chainlink: '#C3CACD',
+  // The police station (city/policestation.js): red brick over pale stone, the joints between the stone's courses
+  // a step darker, with the green sashes and door of the precinct it is drawn from and its garage's blue doors. The
+  // green and the blue are far lighter than the photos': the front is in shade, where the real ones go black here.
+  policeStone: '#D8D2C2',
+  policeJoint: '#A39C8B',
+  policePlinth: '#8E8A80',
+  policeBrick: '#94423A',
+  policeGreen: '#3A8F72',
+  policeDoor: '#3D8BFF',
+  policeRoof: '#9AA3A8',
+  policeNavy: '#22386B',
+  // The city's flag (city/cityflag.js).
+  cityFlagSky: '#2E8FE6',
+  cityFlagGold: '#F7C52B',
+  cityFlagNavy: '#1D2F5E',
+  cityFlagCloud: '#FFFFFF',
+  policeLampGreen: '#4FE07A',
 
   // --- The building fire (game/fire.js) -----------------------------------------------------
   //
@@ -1123,7 +1142,7 @@ export const PALETTE = {
   // carries, pulled out of the city and made big enough to read.
   chaseSirenBase: '#5B6470',
   chaseSirenLip: '#C9D0D8',
-  // The one on the taxi's roof (geometry/beacon.js), in the colors of its picture on the button and the card.
+  // The one on the taxi's roof (geometry/roofsiren.js), in the colors of its picture on the button and the card.
   roofSirenFoot: '#23262F',
   roofSirenCollar: '#F4F6FB',
   roofSirenLens: '#C4231A',

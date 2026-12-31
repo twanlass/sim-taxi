@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BIG_CITY, HALF_SPAN_X, HALF_SPAN_Z, HALF_ROAD } from '../city/grid.js';
 import { unlitMaterial } from '../util/geo.js';
+import { FOG_MAP_SPAN, drawFogMap, fogCurve, fogMap, outsideOf } from './fogline.js';
 
 // --- The fog of war round the island -------------------------------------------------------------
 //
@@ -19,7 +20,7 @@ import { unlitMaterial } from '../util/geo.js';
 // Materials with `fog: false` (the sky dome, the HUD-like markers) are untouched, because the whole
 // term lives inside three's own `USE_FOG` guard.
 //
-// The shape is a signed distance to a rounded rectangle round the ring road's outer kerbs, roughened
+// The shape is a signed distance to a line round the city (game/fogline.js), roughened
 // by drifting, self-warping value noise so the edge billows and moves rather than reading as a
 // vignette (see `FOG_DRIFT`). The
 // distance is measured **minus the fragment's height**, so the bank has a sloped top: a roof eight
@@ -218,6 +219,50 @@ export const edgeFogUniform = { x: 0.93, y: 0.96, z: 0.98, w: 0 };
  */
 export const edgeFogSun = { x: -0.6, y: -0.8, z: 1, w: 0 };
 
+/**
+ * Where the line a hand draws (`FOG_LINES`, city/blockswaps.js) stands in the bank: this far past where the bank is
+ * measured from, which is where it looks to begin. The first wisps are 7 inside it and it is solid 1 to 9 outside,
+ * by the billows.
+ */
+export const FOG_LINE_AT = 6;
+
+/** The line round the ring road, for a city with none drawn: a rounded rectangle on its outer kerbs. */
+export function ringFogDist(x, z) {
+  const qx = Math.abs(x) - (FOG_HALF_X - FOG_RADIUS);
+  const qz = Math.abs(z) - (FOG_HALF_Z - FOG_RADIUS);
+  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - FOG_RADIUS;
+}
+
+let fogDist = ringFogDist;
+let drawn = false;
+/** Whether the fog keeps to a line drawn by hand, and not to the ring road. */
+export const fogLineDrawn = () => drawn;
+/** How far (x, z) is into the bank, in the units of `FOG_START`: what the shaders read out of `fogMap` (game/fogline.js). */
+export const edgeFogDist = (x, z) => fogDist(x, z);
+
+/** Keep the fog to the loop of `points` ([x, z] each), or with none to the ring road. */
+export function setEdgeFogLine(points) {
+  const from = points && outsideOf(fogCurve(points));
+  drawn = EDGE_FOG && Boolean(from);
+  fogDist = from ? (x, z) => from(x, z) + FOG_LINE_AT : ringFogDist;
+  if (EDGE_FOG) drawFogMap(fogDist);
+}
+setEdgeFogLine(null);
+
+/**
+ * How much of a lawn's grass is worth growing at (x, z): all of it at 5 units into the bank and none by 9,
+ * where the fog has nearly always closed. The cards out there were drawn white on white, and showed as a
+ * thicket of outlines whenever anything tinted the floor behind them (Tyler, 2026-12-30: "there's a ton of
+ * grass card drawn in the fog that we can probably remove"). 1,038 of the 3,584 on seed 296's river lawns.
+ */
+const GRASS_IN = 5;
+const GRASS_OUT = 9;
+export const grassInFog = (area) => (EDGE_FOG && area ? {
+  ...area,
+  density: (x, z) => (area.density?.(x, z) ?? 1)
+    * Math.min(1, Math.max(0, (GRASS_OUT - edgeFogDist(x, z)) / (GRASS_OUT - GRASS_IN))),
+} : area);
+
 const f = (n) => n.toFixed(3);
 
 const PARS_VERTEX = /* glsl */ `
@@ -239,6 +284,7 @@ const PARS_FRAGMENT = /* glsl */ `
 #ifdef USE_FOG
 	uniform vec4 edgeFog;
 	uniform vec4 edgeFogSun;
+	uniform highp sampler2D edgeFogMap;
 	varying vec3 vEdgeFogWorld;
 	// sRGB to linear and back, for the mix (FOG_MIX_LINEAR). Our own, because a ShaderMaterial that
 	// pulls in the fog chunks need not have pulled in colorspace_pars_fragment as well.
@@ -247,6 +293,10 @@ const PARS_FRAGMENT = /* glsl */ `
 	}
 	vec3 edgeFogToDisplay( vec3 c ) {
 		return mix( pow( c, vec3( 0.41666 ) ) * 1.055 - 0.055, c * 12.92, vec3( lessThanEqual( c, vec3( 0.0031308 ) ) ) );
+	}
+	// How far past the line a point is (game/fogline.js).
+	float edgeFogDist( vec2 p ) {
+		return textureLod( edgeFogMap, p / ${f(2 * FOG_MAP_SPAN)} + 0.5, 0.0 ).r;
 	}
 	float edgeFogHash( vec2 p ) {
 		return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 );
@@ -285,8 +335,7 @@ const FRAGMENT = /* glsl */ `
 		vec2 efg = efp - efv.xz * ( vEdgeFogWorld.y / max( efv.y, 0.05 ) );
 		// Below the ground the distance is measured where the sightline meets it too (FOG_BURIED).
 		vec2 efm = vEdgeFogWorld.y < 0.0 ? efg : efp;
-		vec2 efq = abs( efm ) - vec2( ${f(FOG_HALF_X - FOG_RADIUS)}, ${f(FOG_HALF_Z - FOG_RADIUS)} );
-		float efd = length( max( efq, 0.0 ) ) + min( max( efq.x, efq.y ), 0.0 ) - ${f(FOG_RADIUS)};
+		float efd = edgeFogDist( efm );
 		// The billows and the height only ever push the bank outward, so a fragment inside
 		// FOG_START is fog-free whatever the noise says — and that is most of the screen. Exact,
 		// not an approximation: it skips the five noise reads only where they could not matter.
@@ -303,8 +352,7 @@ const FRAGMENT = /* glsl */ `
 		float efe = efd - efn * ${f(FOG_BILLOW)} - efh;
 		float efa = smoothstep( ${f(FOG_START)}, ${f(FOG_END)}, efe );
 		// The shading's fade-in is a look, not a shape, so it is measured on the screen (FOG_BURIED).
-		vec2 efqg = abs( efg ) - vec2( ${f(FOG_HALF_X - FOG_RADIUS)}, ${f(FOG_HALF_Z - FOG_RADIUS)} );
-		float efes = length( max( efqg, 0.0 ) ) + min( max( efqg.x, efqg.y ), 0.0 ) - ${f(FOG_RADIUS)} - efn * ${f(FOG_BILLOW)};
+		float efes = edgeFogDist( efg ) - efn * ${f(FOG_BILLOW)};
 		// The floor is the fog itself, wherever it shows: through the island's feathered skirt as
 		// much as past it. Partly fogged it would show its own plain colour as a pale band.
 		if ( vEdgeFogWorld.y < ${f(FLOOR_Y + 1)} ) efa = 1.0;
@@ -327,10 +375,12 @@ if (EDGE_FOG) {
   // merge UniformsLib.fog when they are built, and this module loads before any of them are.
   THREE.UniformsLib.fog.edgeFog = { value: edgeFogUniform };
   THREE.UniformsLib.fog.edgeFogSun = { value: edgeFogSun };
+  THREE.UniformsLib.fog.edgeFogMap = { value: fogMap };
   for (const shader of Object.values(THREE.ShaderLib)) {
     if (shader.uniforms?.fogColor) {
       shader.uniforms.edgeFog = { value: edgeFogUniform };
       shader.uniforms.edgeFogSun = { value: edgeFogSun };
+      shader.uniforms.edgeFogMap = { value: fogMap };
     }
   }
 }

@@ -98,8 +98,8 @@ anything clamping a *position* wants the per-axis pair.
 road has to go through `halfRoadX/Z`, `laneOffX/Z`, `laneOffsetFor` or `junctionReach`
 ([city.md](docs/city.md#divided-arterials-and-the-planted-median)).
 
-**Two seeds, kept separate.** `?seed=` is the city and `?run=` is the situation; both are random
-each load unless pinned. Shot mode pins the city seed so screenshots don't move under an
+**Two seeds, kept separate.** `?seed=` is the city and `?run=` is the situation. The city is seed 296 (`CITY_SEED`,
+the native app's) unless pinned otherwise; the run is random each load. Shot mode pins its own city seed so screenshots don't move under an
 unrelated change. Each generator draws from its own offset stream so that editing one system
 doesn't reshuffle every other one.
 

@@ -4,13 +4,16 @@ import { bakeColor, hash01, propMaterial, stampEntry } from '../util/geo.js';
 import { PALETTE, jitterColor } from '../palette.js';
 import { makeRng } from '../util/rng.js';
 import {
-  GRID_I, SIDEWALK_EXTRA, PARK_WALK, lineX, halfRoadZ, riverBanks, riverRoadKerbs, SANDBAR, BANK_CORNER,
+  GRID_I, SIDEWALK_EXTRA, PARK_WALK, lineX, halfRoadZ, riverBanks, riverRoadKerbs, SANDBAR, BANK_CORNER, riverBend, bendLand,
 } from './grid.js';
 import {
   bridgeLines, bridgeSpan, channelWest, crossingPlan, coastFor, waterEdges, RAIL_H, RAIL_POST_PITCH, RAIL_W,
   WALK_RAMP, WATER_Y,
 } from './river.js';
 import { KERB_H, PAVE_INSET } from './ground.js';
+import { insidePolygon } from './harborplan.js';
+import { edgeFogDist } from '../game/edgefog.js';
+import { bayKerb, bayLandEnd, bayPlan } from './layby.js';
 import { bendNormals, grimeWall } from './grime.js';
 import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 import { paveWalk } from './walkslabs.js';
@@ -55,8 +58,9 @@ export function planShore() {
   // finding it already made has to cost nothing: a key built as text was 1.9 us a call, this is 0.13.
   const kinds = crossingPlan();
   const { z0, z1 } = riverBanks();
-  if (planned && planned.kinds === kinds && planned.z0 === z0 && planned.z1 === z1) return plan;
-  planned = { kinds, z0, z1 };
+  const hand = riverBend();
+  if (planned && planned.kinds === kinds && planned.z0 === z0 && planned.z1 === z1 && planned.hand === hand) return plan;
+  planned = { kinds, z0, z1, hand };
   plan = null;
   const lines = bridgeLines();
   if (lines.length < 2) return null;
@@ -84,8 +88,12 @@ export function planShore() {
     l2: 0.05, p2: 0.6, l3: 0.09, p3: 2.2,
   };
   plan = {
+    bend: hand && bendShape(hand, edges, first - hand.x),
     reaches: [
-      { x0: first - END_REACH, x1: first, north: 0, south: END_SWELL },
+      // The bend takes over where the west reach would still have been swelling, and its own width is all the
+      // banks give way by on the way in. A swell of 2.4 on the south one as well went out, back in and out
+      // again round the turn, a dent in the bank (Tyler, 2026-12-30: "can we smooth out this part of the river?").
+      hand ? { x0: hand.x, x1: first, north: 0, south: 0 } : { x0: first - END_REACH, x1: first, north: 0, south: END_SWELL },
       mid,
       { x0: last, x1: last + END_REACH, north: END_SWELL, south: 0 },
     ],
@@ -99,6 +107,226 @@ const swell = (r, x) => {
   return smooth01((x - r.x0) / w) * smooth01((r.x1 - x) / w);
 };
 
+// --- The bend -----------------------------------------------------------------
+//
+// An S past the west ring road, put there by hand (`RIVER_BENDS`, city/blockswaps.js). It stays a function
+// of x like everything else about the shore, which is what lets the walls, the water sheet, the shader, the
+// boats and the collider all go on asking `shoreAt(x)`; the leg between its two turns is `turn` degrees off
+// the river's own heading, short of the 90 degrees that would need two answers at one x.
+//
+// The middle of the river is an arc, a straight and an arc back, and each bank stands square off it by half
+// the width there: the channel's own, or whatever the bend is given at its start, middle and end (`wide`),
+// eased from one to the next. With none given the two banks' arcs share their centres. One smoothstep for the whole drop was
+// simpler and turned on a radius of half a unit at each end.
+/**
+ * The bend off its numbers (`RIVER_BENDS`): arcs of `inner` and `inner` plus the channel's own width, and the
+ * straight between them. `wide` is what the channel gives past that width where it starts to turn, half way
+ * and where it ends; `lead` is the stretch before the turn that it comes in over, back to the first bridge.
+ */
+function bendShape({ x, drop, inner, turn, wideStart, wideMiddle, wideEnd }, edges, lead) {
+  const base = edges.z1 - edges.z0;
+  const rad = (turn * Math.PI) / 180;
+  const sin = Math.sin(rad);
+  const cos = Math.cos(rad);
+  const outer = inner + base;
+  // What the two arcs leave of the drop is the straight's, `run` of it in x.
+  const run = Math.max(0, (drop - (inner + outer) * (1 - cos)) * (cos / sin));
+  const shape = {
+    x, drop, inner, outer, run, turn, rad, sin, cos, lead, x1: x - (inner + outer) * sin - run,
+    len: (inner + outer) * rad + run / cos, base, midZ: (edges.z0 + edges.z1) / 2,
+    wide: [wideStart, wideMiddle, wideEnd].map((w) => (Math.abs((w ?? base) - base) < 1e-6 ? 0 : w - base)),
+  };
+  shape.ease = southEase(shape, edges);
+  return shape;
+}
+
+/**
+ * **The south bank's way in**: one cubic from the bridge to just past the first turn, leaving straight and
+ * arriving on the bank's own line. Square off the middle of the river it had to widen, level off and then turn
+ * on what the width left of the inner radius, a knuckle in the bank (Tyler, 2026-12-30: "smoother still pls",
+ * on a line from the bridge to the foot of the turn). Its handles are a third of the way along in x, which is
+ * what a cubic Bezier that is a function of x has: `z1 + A u^2 + B u^3`, `u` from 0 at `from` to 1 `over` further west.
+ * The width at the start is therefore mostly the north bank's to give.
+ */
+const EASE_REACH = 4;
+const EASE_PAST = 4;
+function southEase(shape, edges) {
+  // Landing where the turn ends made it turn on 9 units; a little down the straight and it is twice that.
+  const s = Math.min(shape.rad * ((shape.inner + shape.outer) / 2) + EASE_PAST, shape.len / 2);
+  const [x, z] = bankAt(shape, 1, s);
+  const [p, q] = [bankAt(shape, 1, s - 0.05), bankAt(shape, 1, s + 0.05)];
+  const steep = (q[1] - p[1]) / (p[0] - q[0]);
+  const fall = z - edges.z1;
+  if (!(fall > 0.5 && steep > 0)) return null;
+  // A steep bend starts its curve nearer the turn, or the cubic would swing out into the river first.
+  const over = Math.min(shape.x + shape.lead - x, (EASE_REACH * fall) / steep);
+  return { from: x + over, over, to: x, z: edges.z1, A: 3 * fall - steep * over, B: steep * over - 2 * fall };
+}
+const easeZ = ({ from, over, z, A, B }, x) => { const u = Math.max(0, (from - x) / over); return z + u * u * (A + B * u); };
+
+/** How much wider than itself the river is `s` along the middle of the bend; before 0 is the stretch leading in. */
+function wideAt({ wide: [a, b, c], len, lead }, s) {
+  if (s <= 0) return a * smooth01(1 + s / lead);
+  const half = len / 2;
+  return s < half ? a + (b - a) * smooth01(s / half) : b + (c - b) * smooth01((s - half) / half);
+}
+
+/** The middle of the river `s` along the bend, and the way square out of it to the north bank. */
+function courseAt({ x, x1, drop, inner, outer, rad, len, midZ }, s) {
+  const r = (inner + outer) / 2;
+  if (s <= 0) return { x: x - s, z: midZ, nx: 0, nz: -1 };
+  if (s >= len) return { x: x1 - (s - len), z: midZ + drop, nx: 0, nz: -1 };
+  const t = Math.min(s / r, rad, (len - s) / r);
+  const nx = -Math.sin(t);
+  const nz = -Math.cos(t);
+  if (s > len / 2 && t < rad) return { x: x1 - r * nx, z: midZ + drop - r - r * nz, nx, nz };
+  const on = Math.max(0, s - r * rad);
+  return { x: x + r * nx - on * Math.cos(rad), z: midZ + r + r * nz + on * Math.sin(rad), nx, nz };
+}
+
+/** A bank `s` along, north (-1) or south (1), as `[x, z]`: square out from the middle by half the width there. */
+function bankAt(bend, side, s) {
+  const c = courseAt(bend, s);
+  const by = (-side * (bend.base + wideAt(bend, s))) / 2;
+  return [c.x + c.nx * by, c.z + c.nz * by];
+}
+
+/** z of a bank at a world x west of where the bend starts. Looked up, then closed in on: it is asked for all through a frame. */
+const BANK_STEP = 0.4;
+function bankZ(bend, side, x) {
+  if (side > 0 && bend.ease && x > bend.ease.to) return easeZ(bend.ease, x);
+  if (x <= bend.x1) return bend.midZ + bend.drop + (side * (bend.base + bend.wide[2])) / 2;
+  bend.tables ??= {};
+  const table = bend.tables[side] ??= Array.from({ length: Math.ceil(bend.len / BANK_STEP) + 1 },
+    (_, k, n = Math.ceil(bend.len / BANK_STEP)) => bankAt(bend, side, (bend.len * k) / n)[0]);
+  const n = table.length - 1;
+  let lo = 0;
+  let hi = n;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (table[m] > x) lo = m; else hi = m; }
+  let a = (bend.len * lo) / n;
+  let b = (bend.len * hi) / n;
+  let xa = table[lo];
+  let xb = table[hi];
+  let at = null;
+  for (let k = 0; k < 6; k++) {
+    const m = xa === xb ? a : Math.min(b, Math.max(a, a + ((b - a) * (xa - x)) / (xa - xb)));
+    at = bankAt(bend, side, m);
+    if (Math.abs(at[0] - x) < 1e-7) break;
+    if (at[0] > x) { a = m; xa = at[0]; } else { b = m; xb = at[0]; }
+  }
+  return at[1];
+}
+
+/** How far into the fog of war (`edgeFogDist`) a tree still stands on ground you can see. Past that its crown is out of the fog and its trunk is not. */
+const TREE_IN_FOG = 4;
+
+/** The line down the bend that its trees were planted along, and are still drawn along so that none of them move. */
+function grovePath() {
+  const bend = planShore()?.bend;
+  if (!bend) return null;
+  const { z0, z1 } = waterEdges();
+  const mid = (z0 + z1) / 2;
+  return { ax: bend.x, az: mid + 2.35, bx: bend.x1 + 11, bz: mid + bend.drop - 6, r: 11 + Math.max(0, ...bend.wide) / 2 };
+}
+
+/** How far the river leads in before the bend starts, from where the first bridge has let go of its banks. */
+const leadFrom = (x) => planShore().reaches[0].x1 - x;
+
+/** A point of the south bank moved onto its way in, where that is what is built. */
+export const onEase = ({ ease }, [x, z]) => [x, ease && x > ease.to ? easeZ(ease, x) : z];
+
+/** The two banks a bend's numbers would draw and the middle of the river, as `[x, z]`, for the shaping tool. */
+export function bendLines(hand) {
+  const shape = bendShape(hand, waterEdges(), leadFrom(hand.x));
+  const n = 160;
+  const from = -shape.lead;
+  const along = Array.from({ length: n + 1 }, (_, k) => from + ((shape.len + 6 - from) * k) / n);
+  // Each width's own place: the middle of the river there, the way to the north bank, and the width.
+  const widths = [0, shape.len / 2, shape.len].map((s) => ({ ...courseAt(shape, s), wide: shape.base + wideAt(shape, s) }));
+  return {
+    shape, widths,
+    north: along.map((s) => bankAt(shape, -1, s)),
+    south: along.map((s) => onEase(shape, bankAt(shape, 1, s))),
+    middle: along.filter((s) => s >= 0).map((s) => { const c = courseAt(shape, s); return [c.x, c.z]; }),
+  };
+}
+
+/**
+ * A bend's numbers held to what the map has room for: a walk's width of land between the water and the ring
+ * road, both arcs inside the drop, and the lot short of the island's south corner and the end of the water.
+ * The narrowest a width goes is a barge's beam and room to come round; the widest at the start leaves the
+ * south bank its walk and a strip of its lawn.
+ */
+export const BEND_LIMITS = {
+  x: [-74, -57], drop: [12, 40], inner: [3, 14], turn: [45, 80],
+  wideStart: [9.5, 19], wideMiddle: [9.5, 24], wideEnd: [9.5, 26],
+};
+const BEND_WIDTHS = ['wideStart', 'wideMiddle', 'wideEnd'];
+const BEND_LAND_MIN = 2;
+const BEND_WEST = -104;
+/** The tightest the inside of a turn gets once the widths have eaten into it. */
+const BEND_TIGHT = 2.5;
+export function fitBend(hand) {
+  const edges = waterEdges();
+  const base = edges.z1 - edges.z0;
+  const out = { ...hand };
+  for (const k of BEND_WIDTHS) out[k] ??= Number(base.toFixed(2));
+  for (const [k, [lo, hi]] of Object.entries(BEND_LIMITS)) out[k] = Math.min(hi, Math.max(lo, out[k]));
+  const kerbZ = riverRoadKerbs().z1;
+  const ring = ringKerb();
+  // Two arcs that together drop further than they are given: turn less far, then tighter.
+  const over = () => (2 * out.inner + base) * (1 - Math.cos((out.turn * Math.PI) / 180)) > out.drop - 0.2;
+  // A width takes half of itself off the inside of a turn, so the turn is rounded to pay for it, and what
+  // that cannot pay for comes off the width.
+  const eaten = () => out.inner - (Math.max(...BEND_WIDTHS.map((k) => out[k])) - base) / 2 < BEND_TIGHT;
+  while (eaten() && out.inner < BEND_LIMITS.inner[1]) out.inner += 0.5;
+  while (over() && out.turn > BEND_LIMITS.turn[0]) out.turn -= 1;
+  while (over() && out.inner > BEND_LIMITS.inner[0]) out.inner -= 0.5;
+  const narrow = () => {
+    let cut = false;
+    for (const k of BEND_WIDTHS) if (out[k] > base) { out[k] = Math.max(out[k] - 0.5, Number(base.toFixed(2))); cut = true; }
+    return cut;
+  };
+  while (eaten() && narrow());
+  // A bank that swings out as the river turns has to stay short of square to it (one z for each x).
+  const doubles = () => {
+    const { shape } = bendLines(out);
+    return [-1, 1].some((side) => {
+      let last = Infinity;
+      for (let k = 0; k <= 200; k++) {
+        const [x] = bankAt(shape, side, (shape.len * k) / 200);
+        if (last - x < (shape.len / 200) * 0.12) return true;
+        last = x;
+      }
+      return false;
+    });
+  };
+  while (doubles() && out.turn > BEND_LIMITS.turn[0]) out.turn -= 1;
+  while (doubles() && narrow());
+  const bay = bayPlan();
+  const tooNear = () => bendLines(out).south.some(([x, z]) => (bay && z > bay.z0 && x > ring - bay.depth - 4) || (
+    x > ring ? z > kerbZ - BEND_LAND_MIN : z > kerbZ ? x > ring - BEND_LAND_MIN : Math.hypot(x - ring, z - kerbZ) < BEND_LAND_MIN));
+  while (tooNear() && out.x > BEND_LIMITS.x[0]) out.x -= 0.25;
+  while (tooNear() && narrow());
+  while (bendLines(out).shape.x1 < BEND_WEST && out.turn < BEND_LIMITS.turn[1]) {
+    out.turn += 1;
+    if (over() || doubles()) { out.turn -= 1; break; }
+  }
+  return out;
+}
+
+/** How far toward +Z a line that turns on `r1` and then back on `r2` has come at x, and how steeply. */
+function bendAt({ x: from, run, sin, cos }, r1, r2, x) {
+  const u = from - x;
+  if (u <= 0) return { drop: 0, slope: 0 };
+  const a = Math.min(u, r1 * sin);
+  const b = Math.min(Math.max(u - r1 * sin, 0), run);
+  const c = Math.min(Math.max((r1 + r2) * sin + run - u, 0), r2 * sin);
+  const ca = Math.sqrt(r1 * r1 - a * a);
+  const cc = Math.sqrt(r2 * r2 - c * c);
+  return { drop: r1 - ca + (b * sin) / cos + cc - r2 * cos, slope: -Math.min(a / ca, c / cc) };
+}
+
 /** The water's two edges at a world x: `waterEdges`, plus whatever the banks give way by there. */
 export function shoreAt(x) {
   const { z0, z1 } = waterEdges();
@@ -108,6 +336,13 @@ export function shoreAt(x) {
     const b = swell(r, x);
     n += r.north * b;
     s += r.south * b;
+  }
+  const bend = plan?.bend;
+  if (bend && x < bend.x) return { z0: bankZ(bend, -1, x), z1: bankZ(bend, 1, x) };
+  if (bend && x < bend.x + bend.lead) {
+    const by = wideAt(bend, bend.x - x) / 2;
+    n += by;
+    s += bend.ease ? easeZ(bend.ease, x) - z1 : by;
   }
   return { z0: z0 - n, z1: z1 + s };
 }
@@ -141,6 +376,16 @@ export function shoreColumns() {
     const n = Math.ceil((x1 - x0) * 2);
     for (let k = 0; k <= n; k++) out.push(x0 + ((x1 - x0) * k) / n);
   }
+  // Round the bend each bank has one every 0.6 along it instead: at two a unit of x its steep leg would be five
+  // units from one to the next. The two banks' are one list, less any that fall on top of each other.
+  const bend = plan?.bend;
+  if (bend) {
+    for (let x = bend.x; (bend.wide[0] || bend.ease) && x < bend.x + bend.lead; x += 0.5) out.push(x);
+    const n = Math.ceil(bend.len / 0.6);
+    for (const side of [-1, 1]) for (let k = 0; k <= n; k++) out.push(bankAt(bend, side, (bend.len * k) / n)[0]);
+    out.sort((a, b) => a - b);
+    return out.filter((x, k) => !k || x - out[k - 1] > 0.01);
+  }
   return out;
 }
 
@@ -152,8 +397,27 @@ export function shoreColumns() {
 const BOAT_SWING = 4;
 const BOAT_LEAD = 2;
 export function boatSwing(x) {
-  const r = planShore()?.reaches[1];
-  return r ? BOAT_SWING * swell({ x0: r.x0 - BOAT_LEAD, x1: r.x1 + BOAT_LEAD }, x) : 0;
+  const shore = planShore();
+  const r = shore?.reaches[1];
+  if (!r) return 0;
+  const { bend } = shore;
+  const mid = bend && (bend.inner + bend.outer) / 2;
+  return BOAT_SWING * swell({ x0: r.x0 - BOAT_LEAD, x1: r.x1 + BOAT_LEAD }, x)
+    + (bend ? bendAt(bend, mid, mid, x).drop : 0);
+}
+
+/** How far west the land either side of the bend has to run for the clouds to have the end of it. */
+export const bendLandReach = () => (planShore()?.bend ? bendReach() + 17 : 0);
+
+/** How far west the bend's second turn ends, or 0 on a river without one. */
+export const bendReach = () => { const b = planShore()?.bend; return b ? -b.x1 : 0; };
+
+/** How steeply that course runs across the map at x: 0 straight down the river, dz/dx round the bend. */
+export function boatSlope(x) {
+  const bend = planShore()?.bend;
+  if (!bend) return 0;
+  const mid = (bend.inner + bend.outer) / 2;
+  return bendAt(bend, mid, mid, x).slope;
 }
 
 // --- The land ----------------------------------------------------------------
@@ -200,16 +464,35 @@ function curvedRailing(line, col) {
   for (let x = Math.ceil(x0 / RAIL_POST_PITCH) * RAIL_POST_PITCH; x < x1; x += RAIL_POST_PITCH) {
     if (posts.every((p) => Math.abs(p - x) > RAIL_W * 2)) posts.push(x);
   }
-  for (const x of posts) {
+  // Down a steep leg a pitch measured in x is five along the railing, so there they step along the line.
+  const spots = posts.map((x) => [x, at(x)]);
+  let gone = 0;
+  for (let k = 0; k + 1 < line.length; k++) {
+    const [ax, az] = line[k];
+    const [bx, bz] = line[k + 1];
+    if (Math.abs(bz - az) < Math.abs(bx - ax)) { gone = 0; continue; }
+    const len = Math.hypot(bx - ax, bz - az);
+    for (let d = RAIL_POST_PITCH - gone; d <= len; d += RAIL_POST_PITCH) {
+      const p = [ax + ((bx - ax) * d) / len, az + ((bz - az) * d) / len];
+      if (spots.every((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) > RAIL_POST_PITCH * 0.6)) spots.push(p);
+    }
+    gone = (gone + len) % RAIL_POST_PITCH;
+  }
+  for (const [x, z] of spots) {
     const post = new THREE.BoxGeometry(RAIL_W, RAIL_H, RAIL_W);
-    post.translate(x, KERB_H + RAIL_H / 2, at(x));
+    post.translate(x, KERB_H + RAIL_H / 2, z);
     parts.push(bakeColor(post, col));
   }
   return parts;
 }
 
 /** The stretches of each bank between two bridges, with the corners a bridge's own geometry leaves. */
-export function bankRuns(x0 = -Math.min(channelWest(), coastFor(-1)), x1 = coastFor(1)) {
+/** The outer kerb of the west ring road, which the land beside the bend comes up to. */
+const ringKerb = () => lineX(0) - halfRoadZ(0);
+/** With a bend, the runs stop at the ring road unless asked for more: what is past it is `createBendLand`'s. */
+const runsFrom = () => (planShore()?.bend ? ringKerb() : -Math.min(channelWest(), coastFor(-1)));
+
+export function bankRuns(x0 = runsFrom(), x1 = coastFor(1)) {
   const kerbs = riverRoadKerbs();
   const banks = riverBanks();
   const spans = bridgeLines().map(bridgeSpan);
@@ -226,7 +509,9 @@ export function bankRuns(x0 = -Math.min(channelWest(), coastFor(-1)), x1 = coast
       const deck = [a ? a.cx + a.outer : x0, b ? b.cx - b.outer : x1];
       const open = [deck[0] + ramp(a), deck[1] - ramp(b)];
       const xs = [...open, ...shoreColumns().filter((x) => x > open[0] + 0.05 && x < open[1] - 0.05)].sort((p, q) => p - q);
-      runs.push({ side, kerb, bank, road, deck, open, waterAt, shore: xs.map((x) => [x, waterAt(x)]), a, b });
+      const bend = k === 0 && x0 < ringKerb() - 1 ? planShore()?.bend ?? null : null;
+      if (bend) road[0] = ringKerb();
+      runs.push({ side, kerb, bank, bend, road, deck, open, waterAt, shore: xs.map((x) => [x, waterAt(x)]), a, b });
     }
   }
   return runs;
@@ -238,17 +523,65 @@ export function bankRuns(x0 = -Math.min(channelWest(), coastFor(-1)), x1 = coast
  * paving and the lawn stay one band apart all the way round.
  */
 const CORNER_STEPS = 12;
-function roadEdge({ side, kerb, road, a, b }, inset) {
+/** The outside corner where the bank road turns into the ring road. */
+const RING_CORNER = 3;
+function roadEdge({ side, kerb, road, a, b, bend, deck }, inset) {
   const r = BANK_CORNER - inset;
   const z = (d) => kerb - side * d;   // `d` in from the kerb, toward the water
   const arc = (cx, way) => Array.from({ length: CORNER_STEPS + 1 }, (_, k) => {
     const t = (k / CORNER_STEPS) * (Math.PI / 2);
     return [cx + way * r * Math.sin(t), z(BANK_CORNER - r * Math.cos(t))];
   });
+  // Past the ring road the land goes on round the outside of its corner and along it, out into the clouds.
+  const round = () => {
+    const bay = side > 0 && bayPlan();
+    const far = kerb + side * bendLand(side);
+    const c = [road[0] + RING_CORNER, kerb + side * RING_CORNER];
+    const R = RING_CORNER + inset;
+    return [
+      // The south bank's goes on down past the loading bay and into the clouds (city/layby.js).
+      ...(bay ? [[deck[0], bayLandEnd()], ...bayKerb(inset)]
+        : [[deck[0], far - side * inset], [road[0] - inset, far - side * inset]]),
+      ...Array.from({ length: CORNER_STEPS + 1 }, (_, k) => {
+        const t = (k / CORNER_STEPS) * (Math.PI / 2);
+        return [c[0] - R * Math.cos(t), c[1] - side * R * Math.sin(t)];
+      }),
+    ];
+  };
   return [
-    ...(a ? arc(road[0] + BANK_CORNER, -1).reverse() : [[road[0] + inset, z(inset)]]),
+    ...(bend ? round() : a ? arc(road[0] + BANK_CORNER, -1).reverse() : [[road[0] + inset, z(inset)]]),
     ...(b ? arc(road[1] - BANK_CORNER, 1) : [[road[1] - inset, z(inset)]]),
   ];
+}
+
+/** The point `by` in from the water's edge at x, square to the bank. */
+function inland(x, side, by) {
+  const [nx, nz] = shoreNormal(x, side);
+  const l = Math.hypot(nx, nz);
+  const e = shoreAt(x);
+  return [x - (nx / l) * by, (side < 0 ? e.z0 : e.z1) - (nz / l) * by];
+}
+
+/** Grass over the bend's land, a walk's width in from the ring road and from the railing. */
+const BEND_WALK = 1.6;
+const BEND_LAWN_CORNER = 2.6;
+function bendLawn({ side, kerb, road, deck, shore }, bay = side > 0 && bayPlan()) {
+  const east = road[0] - LAWN_WALK;
+  const far = kerb + side * bendLand(side);
+  // Only where the two walks leave a strip worth mowing: on the south the river runs four units off the road.
+  const edge = shore.map(([x]) => x).filter((x) => x < road[0]).map((x) => inland(x, side, BEND_WALK))
+    .filter(([x]) => x < east - LAWN_CORNER);
+  // Its corner by the road turned on a curve, from the strip's side to the first of the shore past it.
+  const top = edge[edge.length - 1];
+  const past = edge.filter((p) => Math.hypot(p[0] - top[0], p[1] - top[1]) > BEND_LAWN_CORNER);
+  const a = [east, top[1] + side * BEND_LAWN_CORNER];
+  const b = past[past.length - 1];
+  const turn = [1, 2, 3, 4, 5].map((k) => {
+    const t = k / 6;
+    return [0, 1].map((n) => (1 - t) ** 2 * a[n] + 2 * t * (1 - t) * [east, top[1]][n] + t * t * b[n]);
+  });
+  const start = bay ? [[deck[0], bayLandEnd()], ...bayKerb(LAWN_WALK)] : [[deck[0], far], [east, far]];
+  return [...start, a, ...turn, ...past.reverse()];
 }
 
 /** How far in from the kerb `roadEdge(run, inset)` stands at x. */
@@ -297,8 +630,10 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
         ...roadEdge(run, inset),
         [road[1] - inset, lip],
         ...(run.b ? [[deck[1], lip], [deck[1], seam], [corner[1], seam], atWater(corner[1])] : []),
-        ...shore.slice().reverse().map(([x, w]) => [Math.min(corner[1], Math.max(corner[0], x)), w + side * inset]),
-        ...(run.a ? [atWater(corner[0]), [corner[0], seam], [deck[0], seam], [deck[0], lip]] : []), [road[0] + inset, lip],
+        ...shore.slice().reverse().map(([x, w]) => (run.bend && x < run.bend.x ? inland(x, side, inset)
+          : [Math.min(corner[1], Math.max(corner[0], x)), w + side * inset])),
+        ...(run.a ? [atWater(corner[0]), [corner[0], seam], [deck[0], seam], [deck[0], lip]] : []),
+        ...(run.bend ? [] : [[road[0] + inset, lip]]),
       ].filter((p, n, all) => {
         const q = all[(n + 1) % all.length];
         return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4;
@@ -317,7 +652,7 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
       const step = upright(ax, az, bx, bz, KERB_H, 0, face, kerbCol);
       // Along the water and round the two corners it is a step of a curve, and lights as one.
       const bend = (x, z) => {
-        if (side * (z - bank) < 0 && Math.abs(z - run.waterAt(x)) < 1e-6) return shoreNormal(x, side);
+        if ((side * (z - bank) < 0 || (run.bend && x < road[0])) && Math.abs(z - run.waterAt(x)) < 1e-6) return shoreNormal(x, side);
         for (const [has, cx] of [[run.a, road[0] + BANK_CORNER], [run.b, road[1] - BANK_CORNER]]) {
           const c = [cx, run.kerb - side * BANK_CORNER];
           if (has && Math.abs(Math.hypot(x - c[0], z - c[1]) - BANK_CORNER) < 1e-6) return [x - c[0], z - c[1]];
@@ -348,8 +683,10 @@ export function createBankLand({ x0, x1, kerbCol, walkCol, wallCol }) {
       }
       for (let x = from + LAWN_CORNER + 0.25; x < to - LAWN_CORNER - 0.1; x += 0.5) xs.push(x);
       const edge = xs.sort((p, q) => q - p).map((x) => [x, lawnEdge(run, x)]);
-      solid.push(flat([...roadEdge(run, LAWN_WALK), ...edge], KERB_H + 0.02, lawn, MAT.LAWN));
+      solid.push(flat([...roadEdge({ ...run, bend: null }, LAWN_WALK), ...edge], KERB_H + 0.02, lawn, MAT.LAWN));
     }
+
+    if (run.bend) solid.push(flat(bendLawn(run), KERB_H + 0.02, lawn, MAT.LAWN));
 
     for (let k = 0; k + 1 < shore.length; k++) {
       const [ax, az] = shore[k];
@@ -405,6 +742,9 @@ function upright(ax, az, bx, bz, top, bottom, n, col) {
 }
 
 // --- The sandbar and what stands on the banks ----------------------------------
+
+/** Trees on each side of the bend. */
+const BEND_TREES = 12;
 
 /** Sand rings and the lawn on them, as `[scale of the outline, height over the water]`. */
 const BEACH = [[1.12, -0.5], [1, 0], [0.86, 0.22], [0.72, 0.42], [0.66, 0.46]];
@@ -573,6 +913,35 @@ export function createSandbar() {
       }
     }
   }
+  const bendLawns = shape.bend ? bankRuns(-bendLandReach()).filter((run) => run.bend)
+    .map((run) => ({ side: run.side, ring: bendLawn(run), uncut: bendLawn(run, null) })) : [];
+  // On a stream of their own, so the bend plants nothing differently along the rest of the river.
+  const bendRng = makeRng(4133);
+  const groves = [];
+  for (const { side, ring, uncut } of bendLawns) {
+    // Drawn as if the loading bay were still lawn and the fog further off, and the ones those took dropped after, so the
+    // rest stay where they were.
+    const inside = (x, z) => insidePolygon(uncut, x, z);
+    for (let n = 0, stood = 0; n < 400 && stood < BEND_TREES; n++) {
+      const x = bendRng.range(shape.bend.x1 - 8, ringKerb());
+      const z = side < 0 ? bendRng.range(-12, shape.bend.drop + 9.5) : bendRng.range(34, shape.bend.drop + 33.5);
+      // Clear of the lawn's edge all round, which is what keeps a crown off the railing.
+      if (![[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].every(([a, b]) => inside(x + a, z + b))) continue;
+      // Nor far into the clouds, where a crown stands out of them with no trunk under it.
+      const c = grovePath();
+      const t = Math.max(0, Math.min(1, ((x - c.ax) * (c.bx - c.ax) + (z - c.az) * (c.bz - c.az)) / ((c.bx - c.ax) ** 2 + (c.bz - c.az) ** 2)));
+      if (Math.hypot(x - c.ax - t * (c.bx - c.ax), z - c.az - t * (c.bz - c.az)) > c.r + 6 && x < ringKerb() - 5) continue;
+      if (groves.some((t) => Math.hypot(t[0] - x, t[1] - z) < 3)) continue;
+      groves.push([x, z]);
+      stood += 1;
+      const lobes = plantedCrowns().length;
+      const tree = treeParts(x, z, bendRng, { low: 2.8, high: 4.6 });
+      if (edgeFogDist(x, z) > TREE_IN_FOG || [[0, 0], [1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].some(([a, b]) => !insidePolygon(ring, x + a, z + b))) {
+        plantedCrowns().length = lobes;
+        tree.forEach((part) => part.dispose());
+      } else for (const part of tree) parts.push(stampEntry(part, x, z, 0));
+    }
+  }
   const dockX = shape.reaches[2].x0 + (shape.reaches[2].x1 - shape.reaches[2].x0) * 0.5;
   if (dockX < lineX(GRID_I) - halfRoadZ(GRID_I)) parts.push(...jetty(dockX, shoreAt(dockX).z0));
 
@@ -596,5 +965,9 @@ export function createSandbar() {
     y: () => WATER_Y + 0.68,
     root: PALETTE.sandbarGrass,
   };
-  return { mesh, isle, trunks, planted, grass: [...lawns, isleLawn] };
+  const bendGrass = bendLawns.map(({ side, ring }) => ({
+    bounds: { x0: shape.bend.x1, x1: ringKerb(), z0: side < 0 ? -16 : 32, z1: side < 0 ? shape.bend.drop + 9.5 : bayPlan() ? bayPlan().z1 : shape.bend.drop + 31.5 },
+    inside: (x, z) => insidePolygon(ring, x, z),
+  }));
+  return { mesh, isle, trunks, planted, grass: [...lawns, ...bendGrass, isleLawn] };
 }

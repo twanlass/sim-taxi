@@ -45,6 +45,6 @@ struct ShopTill {
     var onReroll: (Double) -> ShopOffer
     var onLeave: () -> Void
     var onFail: () -> Void
-    /// Whether there is a page to show about what was just bought (UI/DriftPageView.swift).
-    var onLesson: ([String]) -> Bool = { _ in false }
+    /// Which of the parts just bought have a page to show (UI/ShopPageView.swift).
+    var onLesson: ([String]) -> [String] = { _ in [] }
 }

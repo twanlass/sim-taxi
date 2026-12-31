@@ -283,7 +283,9 @@ import { planOrigin, crossingOrigin } from '../src/game/route.js';
 import { HALF_SPAN_X, HALF_SPAN_Z, ROAD_W, LANE, PITCH, BLOCK, HALF_ROAD, HALF_ARTERIAL, lineX, lineZ, GRID_I, GRID_J, isXAxis, leftOf, rightOf, opposite, dirSign, legalExits, riverBanks, riverRow, junctionReach, SANDBAR, BANK_LAND, BANK_CORNER, riverRoadKerbs } from '../src/city/grid.js';
 import { planShore, shoreAt, isleDepth, boatSwing, createSandbar, createBankLand } from '../src/city/sandbar.js';
 import { planRiverwalk, bankFloor } from '../src/city/riverwalk.js';
-import { EDGE_FOG, FOG_HALF_X, FOG_END, FOG_BILLOW } from '../src/game/edgefog.js';
+import { EDGE_FOG, FOG_HALF_X, FOG_HALF_Z, FOG_END, FOG_BILLOW, FOG_LINE_AT, FOG_START, edgeFogDist, setEdgeFogLine } from '../src/game/edgefog.js';
+import { FOG_MAP_SPAN, fogMap } from '../src/game/fogline.js';
+import { FOG_LINES } from '../src/city/blockswaps.js';
 import {
   waterEdges, bridgeSpan, bridgeLines, riverCrossing, drawbridgeLine, archAt, deckHeightAt, createRiver, waterHeightAt,
   WATER_Y, FLAT_SOFFIT, ARCH_SOFFIT, BARGE_AIR, TUG_AIR, ARCH_RISE, DECK_THICK, DECK_OVERHANG,
@@ -4756,6 +4758,17 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       && replaces({ goose: 1 }, 'disco') === 'goose' && replaces({ goose: 1 }, 'goose') === null && replaces({ goose: 1 }, 'sombrero') === null && replaces({ sombrero: 1 }, 'beanie') === 'sombrero' && replaces({ beanie: 1 }, 'cowboy') === 'beanie' && replaces({ cowboy: 1 }, 'dog') === 'cowboy' && replaces({ dog: 1 }, 'mohawk') === 'dog' && replaces({ mohawk: 1 }, 'fez') === 'mohawk' && replaces({ magnet: 1 }, 'eject') === 'magnet' && replaces({ engine: 1, eject: 1 }, 'jet') === 'eject' && replaces({ eject: 1 }, 'spoiler') === 'eject' && replaces({ goose: 1 }, 'eject') === null && replaces({ tyres: 1 }, 'monster') === 'tyres'
       && third.offer('next', dice).ids.length === 4);
     {
+      // Three tickets to everyone else's one: 45% of a stock taxi's decks and 62% with the pack, worked out by hand.
+      const N = 4000; let deck = 0; let both = 0;
+      for (let k = 0; k < N; k++) {
+        const ids = drawParts(dice, {}, DEALT);
+        deck += ids.includes('tyres');
+        both += [...ids, ...drawParts(dice, {}, PACKED, ids)].includes('tyres');
+      }
+      check('garage: the Chromies come up three times as readily as any other useful part',
+        Math.abs(deck / N - 0.45) < 0.03 && Math.abs(both / N - 0.62) < 0.03, `${(100 * deck / N).toFixed(1)}% of decks, ${(100 * both / N).toFixed(1)}% with the pack`);
+    }
+    {
       // The rocket engine is the step up from the motor: never dealt without it, and on Loco Mode alone.
       const dealt = (parts) => Array.from({ length: 300 }, () => drawParts(dice, parts, DEALT)).filter((ids) => ids.includes('jet')).length;
       const [bare, rod] = [dealt({}), dealt({ engine: 1 })];
@@ -6272,7 +6285,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // is a scale and a scale needs the pod's own anchor as its pivot (geometry/lights.js).
       //
       // Seven with the roof sign's lit lens (geometry/roofsign.js), a lamp with a state of its own too, and
-      // eight with the fake siren's (geometry/beacon.js).
+      // eight with the fake siren's (geometry/roofsiren.js).
       dark.filter((h) => h !== 0).length === 8
       && dark.filter((h) => h !== 0).every((h, n) => h === lit.filter((_, i) => dark[i] !== 0)[n]),
       `${dark.filter((h) => h !== 0).length} lamps, unchanged`);
@@ -25223,6 +25236,32 @@ let chopperOrder; // likewise
       `reaches ${reach.toFixed(1)} against a band ending at ${(SLAB_X / 2 + EDGE_FADE).toFixed(1)}`);
     check('and never climbs above the ground it is fading into', above === 0,
       `${above} vertices over y = 0`);
+    if (EDGE_FOG) {
+      // The shaders read the fog's line out of a small map (game/fogline.js), so the map has to say what the line does.
+      const { data, width: n } = fogMap.image;
+      const texel = (2 * FOG_MAP_SPAN) / n;
+      const off = () => {
+        let worst = 0;
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const d = edgeFogDist((i + 0.5) * texel - FOG_MAP_SPAN, (j + 0.5) * texel - FOG_MAP_SPAN);
+          if (Math.abs(d) < 30) worst = Math.max(worst, Math.abs(THREE.DataUtils.fromHalfFloat(data[j * n + i]) - d));
+        }
+        return worst;
+      };
+      setEdgeFogLine(null);
+      const ringed = off();
+      const kerb = edgeFogDist(FOG_HALF_X, 0);
+      for (const [seed, line] of Object.entries(FOG_LINES)) {
+        setEdgeFogLine(line);
+        const drawn = off();
+        const on = Math.max(...line.map(([x, z]) => Math.abs(edgeFogDist(x, z) - FOG_LINE_AT)));
+        check(`the fog keeps to the line drawn for ${seed}, and to the ring road without one`,
+          ringed < 0.05 && drawn < 0.05 && Math.abs(kerb) < 1e-6 && on < 1e-6 && edgeFogDist(0, 0) < FOG_START
+            && edgeFogDist(-FOG_HALF_X - 40, -FOG_HALF_Z - 40) > FOG_END,
+          `map off by ${ringed.toFixed(3)} and ${drawn.toFixed(3)}, points off the line by ${on.toFixed(3)}`);
+      }
+      setEdgeFogLine(null);
+    }
     if (EDGE_FOG && rBanks) {
       // The walls have to run on past the coast into solid fog, or their ends stand in the fog's
       // thinnest billows and the channel reads as stopping. Solid fog: FOG_END + FOG_BILLOW past
@@ -27513,8 +27552,12 @@ let chopperOrder; // likewise
     hunt.update(0.1, taxi, { open: true });
     hunt.update(0.1, { ...hunt.offerAt(), air: 0 }, { open: true });
     let cold = null;
+    const running = hunt.timer()?.left;
     for (let t = 0; t < 200 && !cold; t += 0.5) cold = hunt.update(0.5, far).find((e) => e.type === 'finished') ?? null;
+    const buzz = hunt.timer()?.left;
     wait(2);
+    check('letter hunt: the shift bar counts it down, rings at nought, and is handed back',
+      running === hunt.state.limit && buzz === 0 && hunt.timer() === null, `${running}s, ${buzz}, ${hunt.timer()}`);
     check('letter hunt: out of time, the rest of the word goes and nothing is charged',
       cold && !cold.whole && cold.bonus === 0 && cold.got === 1 && hunt.letters.every((l) => !l.mesh.visible), JSON.stringify(cold));
   }
@@ -27730,6 +27773,8 @@ let chopperOrder; // likewise
     const groupBy = new Set();
     const signSizes = new Set();
     let signOdd = 0;
+    let headsOdd = 0;
+    const headsSeen = new Set();
     let tipped = null;
     let two = null;
     for (const look of FLEET_LOOKS) {
@@ -27739,6 +27784,7 @@ let chopperOrder; // likewise
       // Nobody's clock runs, as in a timed shift, or riders walk off before a slow one gets there.
       const qFares = createFareSystem(makeRng(seed + 841), sScene, { race: () => true, clockHeld: () => true });
       qFares.state.delivered = 1;
+      qFares.headsWorn = () => true;   // as in a timed shift: heads over them, not the pie
       const qRobos = createRoboTaxis({
         rng: makeRng(seed + 842), scene: sScene, traffic: qTraffic, fares: qFares, race: () => true,
         shiftFleet: () => ({ ...shiftRobos(5), count: 2 }), spill: true, soon: true, looks: [look],
@@ -27759,6 +27805,11 @@ let chopperOrder; // likewise
         }
         qRobos.update(1 / 60);
         for (const r of qRobos.state.robos) {
+          // One teal head a rider over the car, the one mark up at a time, and nothing over an empty one.
+          const up = [...r.heads].filter(([, g]) => g.mesh.visible).map(([n]) => n);
+          const aboard = r.car ? r.rides.reduce((n, q) => n + (q.fare.party ?? 1), 0) : 0;
+          if (up.length > 1 || (up[0] ?? 0) !== aboard || r.pie.mesh.visible) headsOdd += 1;
+          if (up.length) headsSeen.add(up[0]);
           if (!r.car) continue;
           at.top = Math.max(at.top, r.car.v);
           at.most = Math.max(at.most, r.rides.length);
@@ -27793,6 +27844,8 @@ let chopperOrder; // likewise
       FLEET_LOOKS.map((l) => `${l} ${seen[l].top.toFixed(1)} u/s, ${seen[l].most} aboard, ${seen[l].taken} taken, ${seen[l].dropped} home`).join('; '));
     check('robo sign: up while free, away with a rider aboard, back up when rammed, and one size throughout',
       signOdd === 0 && signSizes.size === 3, `${signOdd} frames wrong; ${[...signSizes].join(', ')}`);
+    check('robo heads: an occupied robo-taxi wears one head a rider and no pie, an empty one nothing',
+      headsOdd === 0 && [1, 2, 3].every((n) => headsSeen.has(n)), `${headsOdd} frames wrong; ${[...headsSeen].sort().join(', ')} heads seen`);
     check('robo styles: only a Prism takes a group, and a ram tips everybody out onto corners and back on the board',
       [...groupBy].join() === 'prism' && Boolean(tipped?.empty && tipped.back && tipped.fare.party === 3)
       && Boolean(two?.empty && two.apart && two.back),

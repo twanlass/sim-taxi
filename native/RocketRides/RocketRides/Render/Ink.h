@@ -23,6 +23,8 @@ constant float INK_BEND_MIN = 0.7, INK_BEND_FULL = 1.4;
 constant float INK_LATTICE = 3.0;
 constant int INK_FLATTEN_TAPS = 8, INK_RING_TAPS = 10;
 constant float INK_SIGNAL_RING = 1.9;
+constant uint INK_TILE = 32;            // Renderer.INK_TILE
+constant int INK_TILE_REACH = 15;       // two of these across fit in a tile, so the corners of the reach see every tile it touches
 
 static float inkLuma(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
 static float2 inkChroma(float3 c) { return float2(c.r - c.g, c.b - (c.r + c.g) * 0.5); }
@@ -33,6 +35,32 @@ static float inkCard(float k) { return step(3.0 / 64.0, k) * step(k, 3.0 / 32.0)
 static float inkOutline(float k) { return step(1.0 / 64.0, k) * step(k, 3.0 / 64.0); }
 static float inkCop(float k) { return step(5.0 / 16.0, k) * step(k, 7.0 / 16.0); }
 static float inkYours(float k) { return max(step(0.875, k), step(k, 5.0 / 16.0)); }
+
+/// Which 32-pixel tiles of the frame hold anything that drives, one pixel a tile. Most of a city frame is
+/// nowhere near a car, and the rings below are half of the ink's texture reads.
+fragment float4 fs_ink_near(QOut in [[stage_in]], texture2d<float> share [[texture(0)]]) {
+    float2 size = float2(share.get_width(), share.get_height());
+    uint2 from = uint2(in.pos.xy) * INK_TILE;
+    float most = 0.0;
+    for (uint y = 0; y < INK_TILE && most < 3.0 / 16.0; y += 2) {
+        for (uint x = 0; x < INK_TILE; x += 2) {
+            // On the corner four texels share, so the gather is exactly those four.
+            float4 k = share.gather(nearestClamp, (float2(from + uint2(x, y)) + 1.0) / size, int2(0), component::z);
+            most = max(most, max(max(k.x, k.y), max(k.z, k.w)));
+        }
+    }
+    return float4(inkMover(most), 0.0, 0.0, 1.0);
+}
+
+/// Can a ring round pixel `p` land on something that drives? Never a wrong no: a reach too long for the tiles
+/// (the shared video's, drawn at more pixels a point) says yes everywhere.
+static bool inkNear(texture2d<float> near, float2 size, float2 p, float reach) {
+    if (reach + 0.5 > float(INK_TILE_REACH)) return true;
+    int2 last = int2(size) - 1, at = int2(p);
+    uint2 lo = uint2(clamp(at - INK_TILE_REACH, int2(0), last)) / INK_TILE;
+    uint2 hi = uint2(clamp(at + INK_TILE_REACH, int2(0), last)) / INK_TILE;
+    return near.read(lo).r + near.read(hi).r + near.read(uint2(lo.x, hi.y)).r + near.read(uint2(hi.x, lo.y)).r > 0.5;
+}
 
 /// One ring of taps looking for something that drives: x anything, y yours, z police. A tap counts
 /// when it lands on a mover that is not this pixel's own and is not standing behind it.
@@ -53,7 +81,7 @@ static float3 inkRing(texture2d<float> share, depth2d<float> depth, constant AOU
 
 /// The finished pixel `sharp` at `at`, inked.
 static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, texture2d<float> share,
-                    depth2d<float> depth, float2 at, float3 sharp) {
+                    depth2d<float> depth, texture2d<float> near, float2 at, float3 sharp) {
     float2 size = u.frame.xy, texel = 1.0 / size;
     float z0 = viewDepthAt(depth, a, at);
     float ground = 1.0 - step(0.9999, depth.sample(nearestClamp, at));
@@ -113,17 +141,19 @@ static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, t
     float stepped = smoothstep(INK_STEP_MIN, INK_STEP_FULL, max(-across, -down));
     float bend = max(abs(across), abs(down)) / (u.pen.z * u.pen.y);
     float crease = smoothstep(INK_BEND_MIN, INK_BEND_FULL, bend) * step(max(across, down), INK_STEP_MIN);
-    // Steelwork takes a fraction of the line, or the tracks, the crane and the railings close up solid.
-    float4 r3 = float4(viewDepthAt(depth, a, middle + float2(d3.x, 0)), viewDepthAt(depth, a, middle - float2(d3.x, 0)),
+    // Paint against paint on one plane: the checker on the taxi, a sign's face.
+    float2 px = inkChroma(frame.sample(linearClamp, at + float2(d.x, 0)).rgb) - inkChroma(frame.sample(linearClamp, at - float2(d.x, 0)).rgb);
+    float2 py = inkChroma(frame.sample(linearClamp, at + float2(0, d.y)).rgb) - inkChroma(frame.sample(linearClamp, at - float2(0, d.y)).rgb);
+    float painted = smoothstep(0.24, 0.42, max(length(px) * flatX, length(py) * flatY)) * 0.6;
+    // Steelwork takes a fraction of the line, or the tracks, the crane and the railings close up solid. Where there
+    // is no line there is nothing to take it from, and its four taps are left out.
+    float4 r3 = float4(0.0);
+    if (max(stepped, max(crease, painted)) > 0.0) r3 = float4(viewDepthAt(depth, a, middle + float2(d3.x, 0)), viewDepthAt(depth, a, middle - float2(d3.x, 0)),
                        viewDepthAt(depth, a, middle + float2(0, d3.y)), viewDepthAt(depth, a, middle - float2(0, d3.y))) - z0;
     float gap = max(min(-r3.x, -r3.y), min(-r3.z, -r3.w));
     float thin = max(min(r3.x, r3.y), min(r3.z, r3.w));
     float open = 1.0 - smoothstep(0.2, 0.5, gap) * 0.65;
     float bar = 1.0 - smoothstep(0.2, 0.5, thin) * 0.8;
-    // Paint against paint on one plane: the checker on the taxi, a sign's face.
-    float2 px = inkChroma(frame.sample(linearClamp, at + float2(d.x, 0)).rgb) - inkChroma(frame.sample(linearClamp, at - float2(d.x, 0)).rgb);
-    float2 py = inkChroma(frame.sample(linearClamp, at + float2(0, d.y)).rgb) - inkChroma(frame.sample(linearClamp, at - float2(0, d.y)).rgb);
-    float painted = smoothstep(0.24, 0.42, max(length(px) * flatX, length(py) * flatY)) * 0.6;
     float line = max(stepped * open, max(crease * bar, painted * min(open, bar)) * (1.0 - inkOutline(own)));
     float3 pen = mix(INK_BLACK, col * 0.4, u.city.y * (1.0 - me));
     // Land faded into the sky still has its depth, so its lines were left hanging in the air. The clearest of
@@ -133,15 +163,16 @@ static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, t
     col *= 1.0 + fresh * 0.3;
 
     // What drives, outlined from outside, so a car keeps all of its paint.
-    if (u.who.y > 0.5) {
-        float near = max(inkRing(share, depth, a, middle, texel, u.pen.w * 0.45, own, me, z0).x,
-                         inkRing(share, depth, a, middle, texel, u.pen.w, own, me, z0).x);
+    float reach = u.pen.w * (u.who.w > 0.0 ? INK_SIGNAL_RING : 1.0);
+    if (u.who.y > 0.5 && inkNear(near, size, floor(at * size), reach)) {
+        float black = max(inkRing(share, depth, a, middle, texel, u.pen.w * 0.45, own, me, z0).x,
+                          inkRing(share, depth, a, middle, texel, u.pen.w, own, me, z0).x);
         if (u.who.w > 0.0) {
             float3 ring = inkRing(share, depth, a, middle, texel, u.pen.w * INK_SIGNAL_RING, own, me, z0);
             col = mix(col, INK_MINE, ring.y * u.who.w);
             col = mix(col, INK_LAW, ring.z * u.who.w);
         }
-        col = mix(col, INK_BLACK, near);
+        col = mix(col, INK_BLACK, black);
     }
 
     // Loco: strokes from the picture's edges toward the taxi, redrawn twelve times a second.

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { cityNetwork } from '../city/roadnet.js';
 import { isRiverGap } from '../city/grid.js';
+import { KERB_H } from '../city/ground.js';
 import { drawbridgeLine } from '../city/river.js';
-import { propMaterial } from '../util/geo.js';
+import { BODY_EULER_ORDER, propMaterial } from '../util/geo.js';
 import { markOccluder } from './ssao.js';
 import { sightlineClear } from './sightline.js';
 import { sinkShadowCaster } from './scene.js';
@@ -41,15 +42,20 @@ const MIN_SEP = 45;            // two blocks apart
 /** The ramp's toe, along the lane. Behind it the cones, in front of the truck a clear corner. */
 export const TOE_S = 2.6;
 const MIN_LANE = 13;           // 13.5 on an ordinary street; one beside an arterial is shorter
-const KERB_GAP = 0.05;
+// Half up on the pavement (Tyler, 2026-12-30: "our jump truck needs to be halfway on the sidewalk"): its
+// middle is over the kerb line, the wheels on that side a kerb higher, and the whole rig leans by it.
+const TRACK = 2;               // between its wheels
+export const RIG_ROLL = Math.asin(KERB_H / TRACK);
+// It takes up half the lane it did, and traffic moves over by that much less (`SKIRT` in sim/traffic.js).
+const RIG_SKIRT = 0.4;
 // The window past the far junction it may land in, as Big Air's (`AIR_LAND_*` in sim/traffic.js).
 const LAND_MIN = 0.8;
 const LAND_HOLD = 1.5;
 
 // Dropped rather than set out: along the lane, and across it from the truck's middle (+ is the kerb), the
 // furthest back first. Four in an even taper read as "too perfect of a line" (Tyler, 2026-12-28). The last
-// has been knocked over, on the kerb side where the taxi's line up the bed misses it.
-const CONES = [[0.4, -0.25], [1.95, -1.05], [1.45, 0.95, true]];
+// has been knocked over. All three are on the road: + of the truck's middle is the pavement.
+const CONES = [[0.4, -1.0], [1.95, -1.6], [1.3, -0.55, true]];
 const CONE_STRAY = 0.14;
 const CONE_KNOCK = 1.65;
 const CONE_G = 26;
@@ -85,8 +91,7 @@ export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
     const on = lane.exits.map((id) => net.turnById.get(id)).find((tn) => tn.hand === 'straight');
     const beyond = on && net.laneById.get(on.outLane);
     if (!beyond || beyond.path.kind !== 'line' || beyond.length < 9) continue;
-    const kerb = lane.edge.halfWidth - lane.edge.laneOffset;
-    const laneOff = kerb - KERB_GAP - RIG_W / 2;
+    const laneOff = lane.edge.halfWidth - lane.edge.laneOffset;
     const p = lane.path.at(TOE_S);
     const x = p.x - dz * laneOff;
     const z = p.z + dx * laneOff;
@@ -131,7 +136,7 @@ export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
 
 /** What free driving launches off (`ramps` in game/freedrive.js). */
 export const rampTruckLaunches = (plan) => plan.map((p) => ({
-  x: p.x, z: p.z, dx: p.dx, dz: p.dz, lip: RAMP_LEN, y0: LIP_Y, th: RAMP_TH, laneOff: p.laneOff, window: p.window, capsule: p.capsule,
+  x: p.x, z: p.z, dx: p.dx, dz: p.dz, lip: RAMP_LEN, y0: LIP_Y, th: RAMP_TH, laneOff: p.laneOff, window: p.window, capsule: p.capsule, roll: RIG_ROLL,
 }));
 
 /** What it runs into from any other side: a capsule down the truck, flush with its flank and its ends. */
@@ -147,9 +152,21 @@ function capsuleOf(p) {
 }
 
 /** The lane each is in, and from where to where along it: `setParkedRigs`'s, which the native app's bake reads too. */
-export const rampTruckRigs = (plan) => plan.map((p) => ({ lane: p.lane.id, s0: CONES[0][0] + 0.6, s1: TOE_S + RIG_LEN }));
+export const rampTruckRigs = (plan) => plan.map((p) => ({ lane: p.lane.id, s0: CONES[0][0] + 0.6, s1: TOE_S + RIG_LEN, skirt: RIG_SKIRT }));
 /** Tell traffic to go round them. Its own call, so a tool can plan a city without moving its cars. */
 export const parkRampTrucks = (plan) => setParkedRigs(rampTruckRigs(plan));
+
+/** Is (x, z) within `r` of one? For what stands or walks on the pavement it is half up on. */
+export const underRampTruck = (plan, x, z, r = 0) => plan.some((p) => {
+  const along = Math.max(0, Math.min(RIG_LEN, (x - p.x) * p.dx + (z - p.z) * p.dz));
+  return Math.hypot(x - p.x - p.dx * along, z - p.z - p.dz * along) < RIG_W / 2 + r;
+});
+
+/** Stand a truck where it was planned: the road-side wheels on the road, the others on the kerb. */
+export function standRampTruck(truck, p) {
+  truck.position.set(p.x, KERB_H / 2, p.z);
+  truck.rotation.set(-RIG_ROLL, p.yaw, 0, BODY_EULER_ORDER);
+}
 
 export function createRampTrucks(scene, plan, rng) {
   const group = new THREE.Group();
@@ -162,8 +179,7 @@ export function createRampTrucks(scene, plan, rng) {
   plan.forEach((p, n) => {
     const truck = createRampTruckMesh(p.dx ? 1 : -1);
     truck.name = `ramp-truck-${n}`;
-    truck.position.set(p.x, 0, p.z);
-    truck.rotation.y = p.yaw;
+    standRampTruck(truck, p);
     // The bed is a thin plate that would shade itself in a sawtooth (`sinkShadowCaster`).
     sinkShadowCaster(truck.getObjectByName('ramp-truck-bed'), 0.5);
     lamps.push(truck.getObjectByName('ramp-truck-beacon'));

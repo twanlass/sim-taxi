@@ -2103,8 +2103,9 @@ export function createFareSystem(rng, scene, {
   const hues = new Map();
   // What stands over them: a special rider's glyph, one head for anybody else in a timed shift, and
   // null for the pie (or the VIP's question mark, or the bank's "!").
+  const headsWorn = () => Boolean(PLAIN_HEADS && race() && waves()?.timed);
   const pinOf = (fare) => markOf(fare)
-    ?? (PLAIN_HEADS && race() && waves()?.timed && !fare.vip && !fare.quest ? PLAIN_MARK : null);
+    ?? (headsWorn() && !fare.vip && !fare.quest ? PLAIN_MARK : null);
   const hueOf = (hex) => { if (!hues.has(hex)) hues.set(hex, new THREE.Color(hex)); return hues.get(hex); };
   // Aboard in a timed shift there is no clock to wear, so the line, the disc it runs to and the arrow keep the
   // colour of the head or glyph that stood over the rider on the kerb (Tyler, 2026-12-26: "should we match it to
@@ -3488,6 +3489,8 @@ export function createFareSystem(rng, scene, {
     steal,
     /** Arcade's rider race is on — see RACE_WAITING. */
     racing: () => race(),
+    /** An ordinary rider wears a head and not the pie, so whoever is in a robo-taxi does too. */
+    headsWorn,
     robotDropoff,
     robotLose,
     robotSpill,

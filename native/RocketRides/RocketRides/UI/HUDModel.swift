@@ -69,6 +69,9 @@ final class HUDModel: ObservableObject {
         var event: String? = nil
         /// That event's own clock beside it, in whole seconds, or nil.
         var eventClock: Int? = nil
+        /// An off-duty event on a clock of its own: its name, and its whole seconds left (UI/ShiftPaperView.swift).
+        var timer: String? = nil
+        var timerSecs = 0
         /// The shift meter (UI/ShiftMeterView.swift) draws it, and not the notched bar.
         var meter = ShiftMeter.on
     }
@@ -76,7 +79,7 @@ final class HUDModel: ObservableObject {
     @Published var strikesShown = false
     /// Nil unless `wavesOn() && runBegun` (`body.waves-on`).
     @Published var shiftBar: ShiftBarState? = nil
-    /// The letter hunt's word, under the shift bar (UI/LetterWordView.swift).
+    /// The letter hunt's word, bottom center (UI/LetterWordView.swift).
     @Published var letterRow: LetterWordRow? = nil
     /// The robbery getaway's heat (heatmeter.js), in the shift bar's place from the alarm until the
     /// police are lost. Nil otherwise.
@@ -133,7 +136,12 @@ final class HUDModel: ObservableObject {
 
     /// taximarker.js: `project(taxi.x, 2.2, taxi.z)`, and `show` = no rider aboard (L10301). Hidden
     /// by the UI at the title, the run end and in the replay.
-    @Published var taxiMarker: CGPoint? = nil
+    /// It moves every frame the taxi does, so it is in `pinsLive`, which only the marker observes:
+    /// published here it re-ran the body of every view on this model, every frame.
+    var taxiMarker: CGPoint? {
+        get { pinsLive.taxiMarker }
+        set { pinsLive.taxiMarker = newValue }
+    }
     @Published var taxiMarkerOn = false
     /// main.js `taxiScreenPos()` (`project(taxi.x, 1.4, taxi.z)`): where labels rise from. Not
     /// published: it moves every frame and is only read when a label pops, and publishing it re-ran
@@ -159,10 +167,14 @@ final class HUDModel: ObservableObject {
         /// while their disc is in frame.
         var edgePie = false
         var edge: FarePointers.EdgeArrow? = nil
-        /// How far down the frame it has to stay, for what hangs under the shift bar (the letter hunt's word).
-        var top = 0.0
     }
-    @Published var farePointers: [FarePointer] = []
+    /// In a live object of its own, for `taxiMarker`'s reason: each one's `screen` moves with the camera.
+    var farePointers: [FarePointer] {
+        get { pointersLive.pointers }
+        set { pointersLive.pointers = newValue }
+    }
+    let pinsLive = PinsLive()
+    let pointersLive = PointersLive()
     /// `.fare-pointer.is-held`: the pointer a finger is pressing (by `id`), dipped until it lifts or
     /// slides past TAP_SLOP. Published on the press and the release only.
     @Published var heldPointer: Int? = nil
@@ -513,8 +525,8 @@ final class HUDModel: ObservableObject {
     @Published var wipe: WipeCut? = nil
     /// The deck of cards while the taxi is in the garage: it has the screen to itself.
     @Published var garage: GarageDeck? = nil
-    /// The drift boost page is up over it (UI/DriftPageView.swift).
-    @Published var driftPage = false
+    /// The page about a part just bought that is up over it, by the part (UI/ShopPageView.swift).
+    @Published var shopPage: String? = nil
     /// wipe.js `covering()`.
     @Published var wipeCovering = false
 
@@ -673,6 +685,16 @@ final class NewMoveKeysLive: ObservableObject {
 final class SpotLive: ObservableObject {
     @Published var tutorial: HUDModel.Spotlight? = nil
     @Published var robber: HUDModel.Spotlight? = nil
+}
+
+/// The triangle over the taxi, observed by TaxiMarkerView alone.
+final class PinsLive: ObservableObject {
+    @Published var taxiMarker: CGPoint? = nil
+}
+
+/// The arrows on the frame's edge, observed by FarePointersView alone.
+final class PointersLive: ObservableObject {
+    @Published var pointers: [HUDModel.FarePointer] = []
 }
 
 /// Each bubble's tag, pinned to its talker, observed by the tags alone.

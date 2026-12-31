@@ -179,7 +179,7 @@ extension GameUI {
         #if os(tvOS)
         deck.byPad = true       // Platform/Gamepad.swift works it
         #endif
-        deck.onCover = { [weak self] up in self?.model.driftPage = up }
+        deck.onCover = { [weak self] part in self?.model.shopPage = part }
         game.garageMenu = deck
         game.onGarage = { [weak self] up in self?.model.garage = up ? deck : nil }
         game.cutToBlack = { [weak self] atBlack in if self?.model.cut(atBlack) != true { atBlack() } }
@@ -453,9 +453,10 @@ extension GameUI {
         model.put(\.dayName, h.dayGoalHidden ? nil : h.dayName)
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
-        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, eventClock: $0.eventClock, meter: ShiftMeter.on && flow.waves.timed) })
+        let timer = model.shiftBar == nil || !ShiftPaper.on ? nil : game.offDuty?.timer()
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, eventClock: $0.eventClock, timer: timer?.name, timerSecs: Int((timer?.left ?? 0).rounded(.up)), meter: ShiftMeter.on && flow.waves.timed) })
         model.put(\.letterRow, game.offDuty?.letterRow)
-        model.shiftMeterLive.feed(flow.waves.state.shiftLeft, timed: model.shiftBar?.clock != nil)
+        model.shiftMeterLive.feed(timer?.left ?? flow.waves.state.shiftLeft, timed: timer != nil || model.shiftBar?.clock != nil)
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen, scared: $0.scared) })
         model.put(\.item, game.parts?.item ?? PartsWire.Item())
         model.tendLoads()
@@ -518,8 +519,7 @@ extension GameUI {
         } else if let aim = game.offDuty?.pointer() {
             // An off-duty event's own mark, as a drop-off's arrow (`offDutyPointer`).
             pointers.append(.init(id: OFF_DUTY_POINTER, screen: screen(aim.at.x, 0.1, aim.at.z), dropoff: true,
-                                  color: aim.color, world: SIMD2(aim.at.x, aim.at.z),
-                                  top: model.letterRow == nil ? 0 : 126))   // main.js `LETTER_WORD_FOOT`
+                                  color: aim.color, world: SIMD2(aim.at.x, aim.at.z)))
         } else if !s.gameOver {
             // farepointers.js's edge pie: each waiting rider's own crystal is slid into the pointers'
             // band while it is out of frame (`setShift`), drawn at the arrow's size there, and glides

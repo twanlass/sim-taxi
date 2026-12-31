@@ -247,6 +247,9 @@ export const spawnGap = (delivered) => FARE_CYCLE / pressure(delivered);
 export const carCount = (delivered) =>
   Math.round(lerp(TUNING.carsStart, TUNING.carsEnd, difficulty(delivered)));
 
+/** The count the curve opens on, before any delivery or day: what Arcade's timed shifts hold (shiftplan.js). */
+export const openingCars = () => TUNING.carsStart;
+
 /** Patrol cruisers that may be on the map at once — see `extraPatrols`. */
 export const patrolCount = () => 1 + TUNING.extraPatrols;
 

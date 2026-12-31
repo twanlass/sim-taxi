@@ -197,7 +197,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   let deck = [];         // top one first
   let picks = [];        // on the taxi and not paid for, in the order they went on
   let show = null;       // a pack being opened
-  let cover = null;      // what a key or a button does while a page is over all of it (game/driftpage.js)
+  let cover = null;      // what a key or a button does while a page is over all of it (game/shoppage.js)
   let have = 0;
   let paidNow = false;
   let open = false;

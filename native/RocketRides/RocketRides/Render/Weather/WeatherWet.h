@@ -38,6 +38,7 @@ static inline float2 wetRipples(float2 p, float t) {
             float2 d = p - centre;
             float r = length(d) + 1e-4;
             float x0 = r - life * 1.2;
+            if (abs(x0) >= 0.3) continue;   // off the ring, where `env` is 0
             float env = (1.0 - smoothstep(0.0, 0.3, abs(x0))) * (1.0 - life) * (1.0 - life);
             slope += d / r * sin(x0 * 22.0) * env;
         }
@@ -57,10 +58,12 @@ struct WetTerms { float here, up, road, grass, puddle; };
 static inline float wetAlbedo(float3 positionWorld, float3 diffuse, float lift, constant WeatherU &u,
                               texture2d<float> wetMap, sampler linearClamp, thread WetTerms &t) {
     float2 xz = positionWorld.xz;
+    float3 across = dfdx(positionWorld), along = dfdy(positionWorld);   // before the early return
     float level = u.rainGround.x, extent = u.rainGround.z;
     t.here = level * wetMap.sample(linearClamp, (xz + extent * 0.5) / extent).r;
+    if (t.here <= 0.0) return 1.0;   // it has not rained here: the factor is 1, and `wetFinish` is not run
     // L111: the geometric normal, from screen derivatives (the web's meshes are flat shaded).
-    t.up = smoothstep(0.8, 0.95, abs(normalize(cross(dfdx(positionWorld), dfdy(positionWorld))).y));
+    t.up = smoothstep(0.8, 0.95, abs(normalize(cross(across, along)).y));
     t.road = 1.0 - smoothstep(0.08, 0.2, positionWorld.y - lift);
     t.grass = step(diffuse.r * 1.08, diffuse.g) * step(diffuse.b, diffuse.g);
     float puddleN = wetNoise(xz * 0.16) * 0.7 + wetNoise(xz * 0.9 + 3.0) * 0.3;
@@ -85,8 +88,9 @@ static inline float3 wetFinish(float3 outgoingLight, float3 positionWorld, float
     float time = u.rainGround.y;
     // L130: under a cell the rings follow its rain; with no cell on, everywhere.
     float now = u.cell.w > 0.5 ? cellRainU(xz, u) : 1.0;
-    float2 rip = wetRipples(xz / 1.1, time) * now;
-    float2 wob = float2(wetNoise(xz * 1.7 + time * 0.4), wetNoise(xz * 1.7 - time * 0.4 + 5.0)) - 0.5;
+    // No rings where it is not raining now, and no wobble in a full puddle: both are multiplied by 0 there.
+    float2 rip = now > 0.0 ? wetRipples(xz / 1.1, time) * now : float2(0.0);
+    float2 wob = t.puddle < 1.0 ? float2(wetNoise(xz * 1.7 + time * 0.4), wetNoise(xz * 1.7 - time * 0.4 + 5.0)) - 0.5 : float2(0.0);
     float2 offset = rip * mix(0.003, 0.009, t.puddle) + wob * 0.006 * (1.0 - t.puddle);
     // L135: the mirror was drawn flipped in x (rain.js FLIP_X), hence 1 - x.
     float2 ruv = float2(1.0 - screenUV.x + offset.x, screenUV.y - offset.y);

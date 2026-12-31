@@ -144,15 +144,33 @@ final class PartsWire {
         owned.put(named.map { (id: $0, level: 1) })
         wear()
     }
-    /// main.js `driftLesson`: whether buying `ids` brings up the page on what the chrome wheels do, once a run. Not
-    /// where they change nothing: every drift pays, or the taxi drives by the route, whose drift never asked for
-    /// them. `-driftpage classic` buys them with nothing said.
-    func driftLesson(_ ids: [String]) -> Bool {
-        let off = { UserDefaults.standard.string(forKey: $0) == "classic" }
-        guard !driftTaught, ids.contains("tyres"), game.freeDrive != nil, !off("driftboost"), !off("driftpage") else { return false }
-        driftTaught = true
-        return true
+    /// main.js `shopLesson`: which of `ids`, just bought, bring up a page on what they do. The chrome wheels once a run,
+    /// and not where they change nothing: every drift pays, or the taxi drives by the route, whose drift never asked
+    /// for them. The two items the player taps, the first time each is ever bought on this device.
+    func shopLesson(_ ids: [String]) -> [String] {
+        let store = UserDefaults.standard
+        return ids.filter { id in
+            guard PartsWire.hasLesson(id) else { return false }
+            if id == "tyres" {
+                guard !driftTaught, game.freeDrive != nil, store.string(forKey: "driftboost") != "classic" else { return false }
+                driftTaught = true
+                return true
+            }
+            let taught = store.stringArray(forKey: PartsWire.ITEMS_TAUGHT) ?? []
+            guard !taught.contains(id) else { return false }
+            store.set(taught + [id], forKey: PartsWire.ITEMS_TAUGHT)
+            return true
+        }
     }
+    /// `-driftpage classic` and `-itemhelp classic` buy them with nothing said.
+    static func hasLesson(_ id: String) -> Bool {
+        switch id {
+        case "tyres": return UserDefaults.standard.string(forKey: "driftpage") != "classic"
+        case "oil", "siren": return UserDefaults.standard.string(forKey: "itemhelp") != "classic"
+        default: return false
+        }
+    }
+    private static let ITEMS_TAUGHT = "simtaxi.itemstaught"
     private var driftTaught = false
 
     // MARK: The item slot

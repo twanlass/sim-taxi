@@ -619,7 +619,7 @@ final class Game {
             let worn = own.wearOut("bench \(no)")
             room.open(ShopVisit(cash: 600, parts: own.parts(), offer: show(own.offer("bench \(no)", rng)), health: 0.5, flat: nil, worn: worn),
                       ShopTill(onPay: { own.fit($0) }, onReroll: { _ in show(own.reroll(rng)) }, onLeave: visit, onFail: {},
-                               onLesson: { $0.contains("tyres") && UserDefaults.standard.string(forKey: "driftpage") != "classic" }))
+                               onLesson: { $0.filter { PartsWire.hasLesson($0) } }))
         }
         visit()
     }
@@ -629,7 +629,7 @@ final class Game {
         shopOpen = true
         onSound?(.still)
         var inside = till
-        inside.onLesson = { [unowned self] in parts?.driftLesson($0) ?? false }
+        inside.onLesson = { [unowned self] in parts?.shopLesson($0) ?? [] }
         inside.onLeave = { [unowned self] in
             self.shopOpen = false
             self.onGarage?(false)
@@ -1429,12 +1429,12 @@ final class Game {
             }
         }
         // main.js L9461 `applyWorldPressure()`: the car count and the patrol's cooldown off the curve.
-        var room: Int? = nil
+        var shiftCars: Int? = nil
         if !ShiftPlan.classic, let flow, flow.wavesOn(), flow.waves.timed {
             let n = flow.waves.state.wave
-            room = ShiftPlan.room(cops: patrolsFor(n), robos: shiftRobos(n).count)
+            shiftCars = ShiftPlan.cars(total: Int(Difficulty.TUNING.carsStart), cops: patrolsFor(n), robos: shiftRobos(n).count)
         }
-        applyCarRamp(traffic, delivered: fares?.state.delivered ?? 0, room: room)
+        applyCarRamp(traffic, delivered: fares?.state.delivered ?? 0, shiftCars: shiftCars)
         story?.applyPressure()
         // Before the traffic: the vignette *is* the taxi's physics while it runs (main.js L9457).
         opening?.update(dt)
@@ -2013,6 +2013,9 @@ final class Game {
         // The special riders' glyphs, while one is up (Game/RiderGlyph.swift).
         for slot in fares?.slots ?? [] {
             guard slot.marker.groupVisible, let kind = slot.marker.glyph else { continue }
+            for rim in [false, true] { out[RiderGlyph.key(kind, rim: rim)] = RiderGlyph.geometry(kind, rim: rim) }
+        }
+        for kind in robotaxis?.robos.compactMap(\.glyph) ?? [] {
             for rim in [false, true] { out[RiderGlyph.key(kind, rim: rim)] = RiderGlyph.geometry(kind, rim: rim) }
         }
         clipGeometries(&out)

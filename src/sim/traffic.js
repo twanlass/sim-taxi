@@ -678,12 +678,12 @@ export function planRampAir(v, y0, window = null, spin = 1) {
  * Send `car` up a parked ramp: `run` is the road from here to the lip, `lip` and `y0` the ramp's own
  * length and height, `th` its angle. The whole flight is planned here, since the speed is held up it.
  */
-export function launchRamp(car, { v, run, lip, y0, th, window, spin }) {
+export function launchRamp(car, { v, run, lip, y0, th, window, spin, roll = 0 }) {
   if (car.hopFrom != null) return;
   launchHop(car, true, { v });
   car.hopKind = 'ramp';
   car.airPlan = planRampAir(v, y0, window, spin);
-  car.rampUp = { run, lip, y0, th };
+  car.rampUp = { run, lip, y0, th, roll };
   car.hopLen = run + car.airPlan.len;
 }
 
@@ -1961,12 +1961,12 @@ export const SKIRT = 1.5;
 // The robo-taxi fleet is 2.44 wide (geometry/robofleet.js), so it goes over this much further: 0.1 off
 // the truck, 0.8 over the line, and still 0.2 clear of another of its kind coming the other way.
 const SKIRT_WIDE = 0.35;
-const skirtOf = (car) => SKIRT + (car.robo && car.len ? SKIRT_WIDE : 0);
+const skirtOf = (car, rig) => (rig.skirt ?? SKIRT) + (car.robo && car.len ? SKIRT_WIDE : 0);
 const SKIRT_IN = 6.5;          // road taken to move over...
 const SKIRT_OUT = 5;           // ...and to come back
 let parkedRigs = [];
 
-/** `[{ lane, s0, s1 }]`: a lane id and where along it the thing starts and ends, cones and all. */
+/** `[{ lane, s0, s1, skirt }]`: a lane id, where along it the thing starts and ends, cones and all, and how far to move over. */
 export function setParkedRigs(rigs) {
   parkedRigs = rigs;
 }
@@ -9100,7 +9100,7 @@ export function createTraffic(
           if (s === null) continue;
           const { level, slope } = skirtAt(s, rig, (car.len ?? CAR_LEN) / 2);
           if (level <= 0) continue;
-          const skirt = skirtOf(car);
+          const skirt = skirtOf(car, rig);
           const over = skirt * level * (1 - (car.pass ?? 0));
           car.x -= Math.sin(car.yaw) * over;
           car.z -= Math.cos(car.yaw) * over;
@@ -9378,6 +9378,7 @@ export function createTraffic(
       // road under the car does not share, and the leaf does share it.
       let rampY = 0;
       let rampPitch = 0;
+      let rampLean = 0;
       if (car.hopFrom != null) {
         const big = car.hopBig === true;
         const bridge = car.hopKind === 'bridge';
@@ -9507,6 +9508,12 @@ export function createTraffic(
           // wheels, like the leaf, so it goes in as `rampPitch` and skips the sagitta lift.
           const at = rampPose(car);
           if (at.up) { rampY = at.y; rampPitch = at.pitch; } else { airY = at.y; airPitch = at.pitch; }
+          // The truck is half up on the kerb, so its deck leans: with it on the way up, level again soon after.
+          const { run, roll: lean } = car.rampUp;
+          const up = car.travelled - car.hopFrom;
+          const on = at.up ? Math.min(1, up / Math.max(1e-3, run * 0.45)) : 1 - Math.min(1, at.u / RAMP_PITCH_BLEND);
+          rampLean = -lean * on;
+          rampY += (KERB_H / 2) * (lean ? on : 0);
           barrel = airRollAt(car.airPlan, at.u);
         } else if (big && car.airPlan) {
           // A projectile (see AIR_G): the parabola, the body pointed part-way along its velocity,
@@ -9597,7 +9604,7 @@ export function createTraffic(
         // `roll`/`shownPitch` before it: it is the road under the wheels tilting, like `deckPitch`,
         // and `kerbLift` is already the mean of the four wheels' heights, so lifting by its sagitta
         // too would float the low side off the road.
-        taxiGroup.rotation.set(roll + (car.kerbRoll || 0) + (car.over?.roll ?? 0), car.yaw,
+        taxiGroup.rotation.set(roll + rampLean + (car.kerbRoll || 0) + (car.over?.roll ?? 0), car.yaw,
           shownPitch + (car.kerbPitch || 0) + (car.over?.pitch ?? 0),
           BODY_EULER_ORDER);
         if (barrel !== 0) {

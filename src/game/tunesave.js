@@ -15,6 +15,7 @@ import { FREE_TUNING, PAD_STEER } from './freedrive.js';
 import { QUARTER_VIEW } from './camera.js';
 import { SHIPPED_MIX } from './sfx.js';
 import { PALETTE } from '../palette.js';
+import { FOG_LINES, RIVER_BENDS, ROAD_SWEEPS, SHAPE_STASH } from '../city/blockswaps.js';
 
 // The Save button, top right (Tyler, 2026-12-05: "a simple save button top right that lets me
 // commit those changes so that I don't have to copy/paste values from the game dev ui to my
@@ -50,7 +51,7 @@ import { PALETTE } from '../palette.js';
 export const TUNE_TARGETS = [
   'procmat', 'proccolor', 'roadtex', 'finish', 'gloss', 'rim', 'shadow', 'palette', 'grade', 'crt', 'bloom',
   'loco', 'daylight', 'softness', 'haze', 'difficulty', 'routeblend', 'wreck', 'aogl', 'aogpu', 'clouds',
-  'entrance', 'freedrive', 'quarter', 'dead', 'mix',
+  'entrance', 'freedrive', 'quarter', 'dead', 'mix', 'rivers', 'roads', 'fogline',
 ];
 
 const MAT_NAME = Object.fromEntries(Object.entries(MAT).map(([name, id]) => [id, name]));
@@ -252,6 +253,17 @@ function registry(s) {
   if (s.blast?.styleName) {
     add({ id: 'wreck', label: 'Wreck fire', snapshot: { style: s.blast.styleName() }, live: () => ({ style: s.blast.styleName() }), route: () => ({ target: 'wreck', path: [] }) });
   }
+  // The map's hand-shaped bends (game/mapshape.js): what is on the sliders, built yet or not.
+  if (s.mapShape) {
+    add({ id: 'rivers', label: 'River bend', base: () => RIVER_BENDS, live: s.mapShape.rivers, stash: SHAPE_STASH });
+    // The list as an object, so one street's angle is one value to write.
+    const angles = () => Object.fromEntries(Object.entries(ROAD_SWEEPS).map(([k, l]) => [k, { ...l.map(({ angle }) => ({ angle })) }]));
+    add({
+      id: 'roads', label: 'Street curve', base: angles, live: s.mapShape.roads, stash: SHAPE_STASH,
+      after: () => { for (const [k, l] of Object.entries(s.mapShape.roads())) for (const [n, { angle }] of Object.entries(l)) ROAD_SWEEPS[k][n].angle = angle; },
+    });
+  }
+  if (s.mapShape) add({ id: 'fogline', label: 'Fog line', base: () => FOG_LINES, live: s.mapShape.fog.live, insert: true, stash: SHAPE_STASH });
   if (s.loco) add({ id: 'loco', label: 'Loco Mode', base: () => LOCO_DEFAULTS, live: s.loco.get, stash: 'simtaxi.loco.v1' });
 
   // --- The world ----------------------------------------------------------------------------------

@@ -60,17 +60,16 @@ export function firstShift(key) {
 }
 
 /**
- * Ordinary cars a shift takes off the road for what it brings, so the street stays drivable (Tyler,
- * 2026-12-30: "when robos get added we need to adjust the overall traffic to account for them on the
- * road. When it gets congested it's less fun to drive"). A cruiser stands in for one car. A robo-taxi
- * stands in for one and a half: it halts for riders and at the all-way stops. Measured headlessly over
- * 10 cities, a taxi on Loco driving random trips for 130 s, cars within 20 units of it at any moment:
- * 22 cars and no robo-taxis 1.27, 22 and 4 on top of them 1.49, 18 and 4 1.28, 16 and 4 1.16 (and the
- * share of the traffic standing still 14.6%, 16.6%, 17.2%, 16.2%). One for one only gets the crowding
- * back to where it was, with more of it stopped.
+ * The ordinary cars a shift runs, the taxi among them: the road holds `total` vehicles whatever the shift
+ * brings, so each cruiser and robo-taxi stands in for one car (Tyler, 2026-12-30: "i think ~12 is our sweet
+ * spot (and should take into account robos + cops as they are added). Shift 3 starts to feel like you're
+ * stuck in rush our traffic"). `total` is the count the difficulty curve opens on (difficulty.js
+ * `carsStart`), and a shift does not climb it with the deliveries as the untimed modes do: that is what
+ * took shift 3 to 19 and the late ones to 22. Never under MIN_CARS, so there is always ordinary traffic to
+ * pass and to flatten; shift 10 on, with 3 cruisers and 4 robo-taxis, is 13 for it.
  *
  * It is the shift's own plan and not a count of who is out this second, so a cruiser leaving at a map
  * edge does not send for a car, and the room is there before the robo-taxis arrive.
  */
-export const ROBO_ROOM = 1.5;
-export const roomFor = (cops, robos) => cops + Math.round(robos * ROBO_ROOM);
+export const MIN_CARS = 6;
+export const carsFor = (total, cops, robos) => Math.max(MIN_CARS, total - cops - robos);
