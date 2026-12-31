@@ -166,7 +166,7 @@ const DOOR_DROP_SHUT_AT = 1.1;                 // ...and start closing here (DRO
 
 // The mark over a robo-taxi with a rider aboard: the same head the player's taxi carries, one per rider,
 // in teal (Tyler, 2026-12-31: "robo taxis should use the same person icon marker as the taxi when they
-// have a rider, albeit in teal"), floating and turning as that one does.
+// have a rider, albeit in teal"; a deeper teal was drawn first and he took the car's own neon), floating and turning as that one does.
 //
 // Where riders still wear the pie (`fares.headsWorn`: no timed shift, or `?riderpin=classic`) so does it
 // (Tyler, 2026-11-27: "show when a robo is occupied. maybe show the pie above them"), in the robot's cyan,
@@ -600,7 +600,7 @@ export function createRoboTaxis({
   /** The heads for `n` riders over this one, built the first time it carries that many. */
   function headsFor(robo, n) {
     if (!robo.heads.has(n)) {
-      const glyph = createRiderGlyph(`group${n}`, PALETTE.roboRider);
+      const glyph = createRiderGlyph(`group${n}`, PALETTE.roboGlow);
       glyph.mesh.name = `robo-heads-${n}`;
       scene.add(glyph.mesh);
       markEmissive(glyph.mesh, 'crystal');

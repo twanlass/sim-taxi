@@ -3317,7 +3317,7 @@ walk-off would read as a bug; the race clock is the robot's distance instead. `?
 lets it run.
 
 **An occupied robo-taxi wears the heads of whoever is in it, in teal** (`poseOccupied` in
-game/robotaxi.js, `roboRider`; Tyler, 2026-12-31: "robo taxis should use the same person icon marker as the
+game/robotaxi.js, the car's own neon `roboGlow`; Tyler, 2026-12-31: "robo taxis should use the same person icon marker as the
 taxi when they have a rider, albeit in teal"): the glyph the taxi carries over its own roof, one head a rider
 (an Arrow with two aboard wears two, a Prism with a group two or three), floating and turning the same way,
 from boarding to the drop-off. Where riders still wear the pie (`fares.headsWorn`: any mode but a timed

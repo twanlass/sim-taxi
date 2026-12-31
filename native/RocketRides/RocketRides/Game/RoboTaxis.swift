@@ -356,7 +356,7 @@ final class RoboTaxi: TapedGuest {
             let q = turn.quaternion
             fill.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
             // One hue at two strengths, in place of the question mark's own emissive.
-            let hue = hexLinear(UrgencyPalette.roboRider)
+            let hue = hexLinear(UrgencyPalette.roboGlow)
             fill.materialColor = hue
             fill.glow = 0
             fill.lift = hue * Float(Diamond.EMISSIVE)

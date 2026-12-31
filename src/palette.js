@@ -867,8 +867,6 @@ export const PALETTE = {
   // clock's green (`urgency[4]`, below), two a sea green, three the blue. The step between sits on the
   // green side of halfway: a true teal's disc glowed to the same cyan as `roboGlow`, which is what a
   // rider a robo-taxi has claimed turns.
-  // Whoever is in a robo-taxi wears the same heads, however many, in this one teal (game/robotaxi.js).
-  roboRider: '#12B5BF',
   specialGroup2: '#1DBE94',
   specialGroup3: '#3D7BFF',
   specialThrill: '#FF3D9A',
