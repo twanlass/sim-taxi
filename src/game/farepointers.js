@@ -268,18 +268,19 @@ const ARC_OVER_GAS = 23;       // px the boost arc stands over the gas (`itemSlo
 const CUT_RUN = 116;           // px out past the brake or the stick along the bottom, which keeps the slope off both
 const ROW_RUN = 90;           // px the line past the end of what is aboard takes to come down
 /** The cut corners of a band: `gas`, `brake` and `stick` are resting rects ({ left, right, top }), or null. */
-export function controlCuts({ minX, maxX, maxY, cy }, { gas, brake, stick, aboard = null }) {
+export function controlCuts({ minX, maxX, maxY, cx, cy }, { gas, brake, stick, aboard = null }) {
   const cuts = [];
   // Never as high as the middle, where the ray starts: a phone 320 high has no room for the whole gap.
   const over = (top) => Math.max(cy + 8, top - CONTROL_CLEAR);
   if (gas && brake) cuts.push({ ax: maxX, ay: over(gas.top - ARC_OVER_GAS), bx: brake.left - CUT_RUN, by: maxY });
   if (stick) cuts.push({ ax: minX, ay: over(stick.top), bx: stick.right + CUT_RUN, by: maxY });
   const kept = cuts.filter((c) => c.ay < c.by);
-  // Whoever and whatever is aboard, right of the stick: over the row, then down past the end of it.
+  // Whoever and whatever is aboard, right of the stick: over the row, then down past the end of it. A row that ends right
+  // of the middle is level all the way across: a line going down from there lies along the rays, and the arrow jumped 136px.
   if (aboard) {
     const y = over(aboard.top);
     const x = aboard.right + CONTROL_CLEAR;
-    if (y < maxY) kept.push({ ax: minX, ay: y, bx: x, by: y, and: { ax: x, ay: y, bx: x + ROW_RUN, by: maxY } });
+    if (y < maxY) kept.push({ ax: minX, ay: y, bx: maxX, by: y, and: x < cx ? { ax: x, ay: y, bx: x + ROW_RUN, by: maxY } : null });
   }
   return kept;
 }
@@ -636,7 +637,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       Math.abs(dx) > 0.001 ? reachX / Math.abs(dx) : Infinity,
       Math.abs(dy) > 0.001 ? reachY / Math.abs(dy) : Infinity,
     );
-    const clip = isDropoff ? clipToCuts(cx, cy, dx * scale, dy * scale, controlCuts({ minX, maxX, maxY, cy }, controls)) : 1;
+    const clip = isDropoff ? clipToCuts(cx, cy, dx * scale, dy * scale, controlCuts({ minX, maxX, maxY, cx, cy }, controls)) : 1;
     const px = cx + dx * scale * clip;
     const py = cy + dy * scale * clip;
     const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;

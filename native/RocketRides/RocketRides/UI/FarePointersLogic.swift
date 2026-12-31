@@ -215,15 +215,16 @@ enum FarePointers {
     static let ARC_OVER_GAS = 23.0
     static let CUT_RUN = 116.0
     static let ROW_RUN = 90.0
-    static func controlCuts(minX: Double, maxX: Double, maxY: Double, cy: Double, gas: CGRect, brake: CGRect, stick: CGRect, aboard: CGRect? = nil) -> [Cut] {
+    static func controlCuts(minX: Double, maxX: Double, maxY: Double, cx: Double, cy: Double, gas: CGRect, brake: CGRect, stick: CGRect, aboard: CGRect? = nil) -> [Cut] {
         // Never as high as the middle, where the ray starts: a phone 320 high has no room for the whole gap.
         func over(_ top: Double) -> Double { max(cy + 8, top - CONTROL_CLEAR) }
         var cuts = [Cut(ax: maxX, ay: over(Double(gas.minY) - ARC_OVER_GAS), bx: Double(brake.minX) - CUT_RUN, by: maxY),
                 Cut(ax: minX, ay: over(Double(stick.minY)), bx: Double(stick.maxX) + CUT_RUN, by: maxY)].filter { $0.ay < $0.by }
-        // Whoever and whatever is aboard, right of the stick: over the row, then down past the end of it.
+        // Whoever and whatever is aboard, right of the stick: over the row, then down past the end of it, or level
+        // all the way across for a row that ends right of the middle.
         if let aboard {
             let y = over(Double(aboard.minY)), x = Double(aboard.maxX) + CONTROL_CLEAR
-            if y < maxY { cuts.append(Cut(ax: minX, ay: y, bx: x, by: y, and: [x, y, x + ROW_RUN, maxY])) }
+            if y < maxY { cuts.append(Cut(ax: minX, ay: y, bx: maxX, by: y, and: x < cx ? [x, y, x + ROW_RUN, maxY] : nil)) }
         }
         return cuts
     }
@@ -267,7 +268,7 @@ enum FarePointers {
                         abs(dy) > 1e-3 ? reachY / abs(dy) : Double.infinity)
         var clip = 1.0
         if dropoff, let c = controls {
-            clip = clipToCuts(cx, cy, dx * scale, dy * scale, controlCuts(minX: minX, maxX: maxX, maxY: maxY, cy: cy, gas: c.gas, brake: c.brake, stick: c.stick, aboard: aboard))
+            clip = clipToCuts(cx, cy, dx * scale, dy * scale, controlCuts(minX: minX, maxX: maxX, maxY: maxY, cx: cx, cy: cy, gas: c.gas, brake: c.brake, stick: c.stick, aboard: aboard))
         }
         return Aim(x: cx + dx * scale * clip, y: cy + dy * scale * clip, angleDeg: atan2(dy, dx) * 180 / Double.pi)
     }

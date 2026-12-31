@@ -5471,7 +5471,8 @@ band clears the glass, not the gas, brake and stick, which stand 100px deep in t
 iPhone parked the arrow under the pedals. Each bottom corner of the band is cut off by a straight line
 and the arrow stops where its ray from the middle meets it: it slides along the line, never jumps, and
 still points true. Whoever and whatever is aboard, right of the stick, is kept clear of the same way: a cut of two
-lines, level over the row and then down past its end (five lunch orders reach most of the way to the brake). Along the sides and the middle of the bottom it stands where it always did.
+lines, level over the row and then down past its end, or level all the way for a row that ends past the middle of the screen,
+as five lunch orders do. Along the sides and the middle of the bottom it stands where it always did.
 
 **An arrow beside a pie knocks with it** (`?edgearrow=classic`). When the rider's pie loses a slice, its arrow swells by the same
 `sliceKnockScale` on the same 0.36s beat (`followKnocks`). It is a Web Animation on the svg with its
