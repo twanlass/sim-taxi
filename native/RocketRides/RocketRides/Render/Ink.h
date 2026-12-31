@@ -23,6 +23,9 @@ constant float INK_BEND_MIN = 0.7, INK_BEND_FULL = 1.4;
 constant float INK_LATTICE = 3.0;
 constant int INK_FLATTEN_TAPS = 8, INK_RING_TAPS = 10;
 constant float INK_SIGNAL_RING = 1.9;
+/// Where the taps fall, worked out once: (cos, sin)(i * 2.39996) * sqrt(i + 0.5) * 1.3, and ten round a circle.
+constant float2 INK_FLATTEN_AT[INK_FLATTEN_TAPS] = { float2(0.919238816, 0.000000000), float2(-1.174011904, 1.075498047), float2(0.179688644, -2.047611289), float2(1.479789044, 1.930084036), float2(-2.715566779, -0.480309347), float2(2.572389611, -1.636402057), float2(-0.860360796, 3.200746679), float2(-1.640991063, -3.159453803) };
+constant float2 INK_RING_AT[INK_RING_TAPS] = { float2(1.000000000, 0.000000000), float2(0.809016994, 0.587785252), float2(0.309016994, 0.951056516), float2(-0.309016994, 0.951056516), float2(-0.809016994, 0.587785252), float2(-1.000000000, 0.000000000), float2(-0.809016994, -0.587785252), float2(-0.309016994, -0.951056516), float2(0.309016994, -0.951056516), float2(0.809016994, -0.587785252) };
 constant uint INK_TILE = 32;            // Renderer.INK_TILE
 constant int INK_TILE_REACH = 15;       // two of these across fit in a tile, so the corners of the reach see every tile it touches
 
@@ -68,8 +71,7 @@ static float3 inkRing(texture2d<float> share, depth2d<float> depth, constant AOU
                       float reach, float own, float me, float z0) {
     float3 hit = float3(0.0);
     for (int i = 0; i < INK_RING_TAPS; i++) {
-        float t = float(i) / float(INK_RING_TAPS) * 2.0 * M_PI_F;
-        float2 at = middle + floor(float2(cos(t), sin(t)) * reach + 0.5) * texel;
+        float2 at = middle + floor(INK_RING_AT[i] * reach + 0.5) * texel;
         float k = share.sample(nearestClamp, at).b;
         if (inkMover(k) < 0.5) continue;
         float dz = viewDepthAt(depth, a, at) - z0;
@@ -93,10 +95,10 @@ static float3 inked(constant InkU& u, constant AOU& a, texture2d<float> frame, t
     float3 sum = float3(0.0);
     float n = 1.0;
     for (int i = 0; i < INK_FLATTEN_TAPS; i++) {
-        float t = float(i) * 2.39996;
-        float2 q = at + float2(cos(t), sin(t)) * sqrt(float(i) + 0.5) * 1.3 * u.pen.x * texel;
+        float2 q = at + INK_FLATTEN_AT[i] * u.pen.x * texel;
+        if (abs(viewDepthAt(depth, a, q) - z0) > 1.2) continue;   // over an edge: its colour is not read
         float3 s = frame.sample(linearClamp, q).rgb - src;
-        float w = step(abs(viewDepthAt(depth, a, q) - z0), 1.2) * step(length(s), 0.22);
+        float w = step(length(s), 0.22);
         sum += s * w;
         n += w;
     }
