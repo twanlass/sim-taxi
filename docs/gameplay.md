@@ -5957,6 +5957,8 @@ Opening it costs no load: its shaders are linked with the rest at boot (`warm`).
   - An item's page comes the first time it is ever bought on the device (`simtaxi.itemstaught`). `?itemhelp=classic` leaves both out.
   - The clips are recordings, `node tools/shopclip.mjs` into `assets/hud/`. An item's has its own button in the corner, drawn
     from `game/itemslot.js`, with a hand coming down on it on the frame the item goes off.
+  - A clip stands on its first frame until the paper has landed (`CLIP_AT`), and a step's number is yellow while the clip is on
+    it (`at` in `SHOP_PAGES`), both Tyler's (2026-12-30: "so players can adjust their eyes / know where to look").
 - **What you can't afford says so** (Tyler, 2026-12-29: "make it clear you can't buy stuff when the cost is higher than
   your cash balance"): its price is red, counting what is already on the taxi (`missing` in `game/garagecards.js`).
   Pulled up it drags heavy and stops short (`HEAVY`), then the card and the counter shake and the counter

@@ -7,11 +7,15 @@ import ImageIO
 
 struct ShopPage {
     var clip: String, headline: String
-    /// `*` round what the yellow marker is drawn over.
+    /// `*` round what the yellow marker is drawn over: at once in the line, and with its step in a step.
     var line: String, steps: [String]
+    /// When each step happens in the clip, in seconds: its number is yellow while it does.
+    var at: [Double]
     /// The headline as it is said, not in capitals.
     var spoken: String
 
+    /// The clip stands on its first frame until this many seconds in, a moment after the paper has landed.
+    static let CLIP_AT = 1.0
     #if os(tvOS)
     private static let TAP = "*Press*"
     #else
@@ -20,11 +24,11 @@ struct ShopPage {
     /// By part.
     static let ALL: [String: ShopPage] = [
         "tyres": ShopPage(clip: "hud/drift-boost.webp", headline: "NEW MOVE: DRIFT BOOST", line: "Your new *Chromies* do more than shine.",
-                          steps: ["Brake into a corner", "Slide it round", "Hit the gas for a *boost*"], spoken: "New move: drift boost."),
+                          steps: ["Brake into a corner", "Slide it round", "Hit the gas for a *boost*"], at: [0.3, 0.75, 1.4], spoken: "New move: drift boost."),
         "oil": ShopPage(clip: "hud/oil-slick.webp", headline: "NEW ITEM: OIL SLICK", line: "One use. Save it for a cop on your tail.",
-                        steps: ["\(TAP) the oil button", "Oil pours out behind you", "Cops spin out"], spoken: "New item: oil slick."),
-        "siren": ShopPage(clip: "hud/fake-siren.webp", headline: "NEW ITEM: FAKE BACON", line: "One use. It lasts 10 seconds.",
-                          steps: ["\(TAP) the siren button", "Traffic pulls over", "Cops stop chasing you"], spoken: "New item: fake bacon."),
+                        steps: ["\(TAP) the oil button", "Oil pours out behind you", "Cops spin out"], at: [0.3, 0.95, 1.6], spoken: "New item: oil slick."),
+        "siren": ShopPage(clip: "hud/fake-siren.webp", headline: "NEW ITEM: FAKE BACON", line: "One use. Cops leave you alone for 10 seconds.",
+                          steps: ["\(TAP) the siren button", "You look like a cop", "Traffic pulls over"], at: [0.25, 0.9, 1.65], spoken: "New item: fake bacon."),
     ]
     var label: String {
         spoken + " " + line.replacingOccurrences(of: "*", with: "") + " " + steps.map { $0.replacingOccurrences(of: "*", with: "") }.joined(separator: ", ") + "."
@@ -37,6 +41,9 @@ struct ShopPageView: View {
     /// A tap; the deck knows whether the page is down yet.
     var tap: () -> Void
     @State private var began = Date()
+    /// The step the clip is on, and when it came round.
+    @State private var step: Int? = nil
+    @State private var lit = Date()
 
     var body: some View {
         let s = PressStage(layout.size)
@@ -104,7 +111,11 @@ struct ShopPageView: View {
     }
 
     private func clip(_ w: CGFloat, _ h: CGFloat) -> some View {
-        LoopingClip(file: news.clip)
+        LoopingClip(file: news.clip, wait: ShopPage.CLIP_AT) { t in
+            let now = news.at.lastIndex { t >= $0 }
+            if now != step { step = now; lit = Date() }
+        }
+        
             .frame(width: w, height: h)
             .background(Color(hex: Press.fold))
             .clipped()
@@ -117,11 +128,13 @@ struct ShopPageView: View {
             ForEach(Array(news.steps.enumerated()), id: \.offset) { i, text in
                 Rectangle().frame(height: 2 * k).padding(.top, gap)
                 HStack(spacing: 10 * k) {
+                    let now = i == step, since = now ? Date().timeIntervalSince(lit) : -1
                     PressLine("\(i + 1)", .headline, 18 * k, 26 * k)
-                        .foregroundColor(Color(hex: Press.paper))
+                        .foregroundColor(Color(hex: now ? Press.ink : Press.paper))
                         .frame(width: 26 * k, height: 26 * k)
-                        .background(Color(hex: Press.ink))
-                    marked(text, .game((s.tall ? 21 : 19) * k, 700), 26 * k, ms - 1400, k)
+                        .background(Color(hex: now ? Press.yellow : Press.ink))
+                        .scaleEffect(1 + (UIAccessibility.isReduceMotionEnabled ? 0 : 0.22 * sin(.pi * min(1, max(0, since / 0.3)))))
+                    marked(text, .game((s.tall ? 21 : 19) * k, 700), 26 * k, now ? since * 1000 : -1, k, tight: true)
                 }
                 .padding(.top, gap)
             }
@@ -129,9 +142,9 @@ struct ShopPageView: View {
     }
 
     /// One line, with the marker run across what stands between the stars from `ms` on (`paper-mark`).
-    private func marked(_ text: String, _ font: Font, _ height: CGFloat, _ ms: Double, _ k: CGFloat) -> some View {
+    private func marked(_ text: String, _ font: Font, _ height: CGFloat, _ ms: Double, _ k: CGFloat, tight: Bool = false) -> some View {
         let parts = text.components(separatedBy: "*")
-        let run = UIAccessibility.isReduceMotionEnabled ? 1 : CubicBezier(x1: 0.3, y1: 0.1, x2: 0.25, y2: 1)(min(1, max(0, ms / 380)))
+        let run = UIAccessibility.isReduceMotionEnabled ? (ms < 0 ? 0 : 1) : CubicBezier(x1: 0.3, y1: 0.1, x2: 0.25, y2: 1)(min(1, max(0, ms / 380)))
         return HStack(spacing: 0) {
             ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
                 if i % 2 == 1 {
@@ -140,6 +153,8 @@ struct ShopPageView: View {
                         .background(alignment: .leading) {
                             GeometryReader { g in Color(hex: Press.yellow).frame(width: g.size.width * run) }
                         }
+                        // A step's word stands where it would unmarked: the marker is not there most of the time.
+                        .padding(.horizontal, tight ? -4 * k : 0)
                 } else if !part.isEmpty {
                     PressLine(part, font, height)
                 }
@@ -152,15 +167,21 @@ struct ShopPageView: View {
 /// the main thread: all of them at once are 70 MB.
 private struct LoopingClip: UIViewRepresentable {
     var file: String
+    /// Seconds on the first frame before it runs.
+    var wait: Double
+    /// Told where it is, in seconds, with every frame shown.
+    var shown: (Double) -> Void
 
     final class Screen: UIView {
         private static let FPS = 30.0
         private let queue = DispatchQueue(label: "clip", qos: .userInitiated)
         private var source: CGImageSource?
         private var link: CADisplayLink?
-        private var upNext = 0, busy = false, due = 0.0
+        private var upNext = 0, busy = false, due = 0.0, wait = 0.0, stood = false
+        var shown: (Double) -> Void = { _ in }
 
-        func play(_ file: String) {
+        func play(_ file: String, wait: Double) {
+            self.wait = wait
             layer.contentsGravity = .resizeAspectFill
             layer.masksToBounds = true
             guard let url = Bundle.main.resourceURL?.appendingPathComponent(file),
@@ -182,7 +203,9 @@ private struct LoopingClip: UIViewRepresentable {
         @objc private func tick(_ link: CADisplayLink) {
             guard let source, !busy, link.timestamp >= due else { return }
             // A frame that comes late is not made up for: a slow phone sees the clip a little slower.
-            due = max(due + 1 / Screen.FPS, link.timestamp - 1 / Screen.FPS)
+            // The first frame stands for `wait`, once.
+            if upNext == 0 && !stood { stood = true; due = link.timestamp + wait }
+            else { due = max(due + 1 / Screen.FPS, link.timestamp - 1 / Screen.FPS) }
             busy = true
             let i = upNext
             upNext = (i + 1) % CGImageSourceGetCount(source)
@@ -196,6 +219,7 @@ private struct LoopingClip: UIViewRepresentable {
                     CATransaction.setDisableActions(true)
                     if let image { self.layer.contents = image }
                     CATransaction.commit()
+                    self.shown(Double(i) / Screen.FPS)
                 }
             }
         }
@@ -203,9 +227,10 @@ private struct LoopingClip: UIViewRepresentable {
     func makeUIView(context: Context) -> Screen {
         let v = Screen()
         v.isUserInteractionEnabled = false
-        v.play(file)
+        v.shown = shown
+        v.play(file, wait: wait)
         return v
     }
-    func updateUIView(_ view: Screen, context: Context) {}
+    func updateUIView(_ view: Screen, context: Context) { view.shown = shown }
     static func dismantleUIView(_ view: Screen, coordinator: ()) { view.stop() }
 }

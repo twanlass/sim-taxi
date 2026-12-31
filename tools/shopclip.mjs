@@ -9,7 +9,8 @@
  * The scenes are `tools/breakdown/films/<name>.js`. The two items the player taps get their button in the corner, the
  * game's own (game/itemslot.js in a page by itself), with a hand coming down on it on the frame the film sets the item
  * off. Run it again when the taxi, the street or the button look different enough to matter, and commit the pictures.
- * Needs ffmpeg with `libwebp_anim`.
+ * A new take needs its steps timed again: `at` and `loop` in game/shoppage.js, and `at` in the app's UI/ShopPageView.swift.
+ * The last line printed is the length. Needs ffmpeg with `libwebp_anim`.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -26,8 +27,8 @@ const EVERY = 2, WIDTH = 672, HEIGHT = 356, QUALITY = 62;
  */
 const CLIPS = {
   'drift-boost': { shot: 'turn' },
-  'oil-slick': { shot: 'tap', item: 'oil', tap: 30, spent: 30 + 26 },
-  'fake-siren': { shot: 'tap', item: 'siren', tap: 20, lasts: 0.22 },
+  'oil-slick': { shot: 'tap', item: 'oil', tap: 48, spent: 48 + 40 },
+  'fake-siren': { shot: 'tap', item: 'siren', tap: 40, lasts: 0.22 },
 };
 /** The button's size and its place in the corner, in the clip's pixels: 55 across on the page, and 60 in the game. */
 const SLOT = 132, SLOT_RIGHT = 28, SLOT_BOTTOM = 26;
@@ -74,7 +75,7 @@ async function drawButton(name, count, dir) {
         const el = document.getElementById('item-slot'), hand = document.getElementById('hand'), ring = document.getElementById('ring');
         const clamp = (v) => Math.max(0, Math.min(1, v)), ease = (v) => 1 - (1 - v) ** 3;
         // In from below, down on the button for a fifth of a second, and away again.
-        const come = ease(clamp((f - down + 20) / 14)), press = clamp((f - down + 5) / 5) * (1 - clamp((f - down - 10) / 6)), go = clamp((f - down - 18) / 14) ** 2;
+        const come = ease(clamp((f - down + 34) / 16)), press = clamp((f - down + 5) / 5) * (1 - clamp((f - down - 10) / 6)), go = clamp((f - down - 18) / 14) ** 2;
         const off = (1 - come) + go;
         hand.style.transform = `translate(${-52 + off * 30}px, ${17 + off * 130}px) rotate(-14deg) scale(${1.12 - press * 0.14})`;
         const wave = clamp((f - down) / 22);
@@ -113,5 +114,5 @@ for (const name of names.length ? names : Object.keys(CLIPS)) {
   run('ffmpeg', ['-v', 'error', '-y', ...rate, '-i', join(plates, '*.jpg'),
     ...(CLIPS[name].item ? [...rate, '-i', join(button, '*.png'), '-filter_complex', `${fit}[city];[city][1]overlay=shortest=1,trim=start_frame=1,setpts=PTS-STARTPTS`] : ['-filter_complex', fit]),
     '-c:v', 'libwebp_anim', '-quality', `${QUALITY}`, '-compression_level', '6', '-loop', '0', out]);
-  console.log(`${out}  ${(statSync(out).size / 1024).toFixed(0)} KB`);
+  console.log(`${out}  ${(statSync(out).size / 1024).toFixed(0)} KB  ${((readdirSync(plates).filter((f) => f.endsWith('.jpg')).length - (CLIPS[name].item ? 1 : 0)) * EVERY / 60).toFixed(3)} s`);
 }
