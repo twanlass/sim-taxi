@@ -557,8 +557,10 @@ final class FareSystem {
     /// nil for the pie (or the VIP's question mark, or the bank's "!").
     private func pinOf(_ fare: Fare) -> SpecialMark? {
         if let mark = markOf(fare) { return mark }
-        return PLAIN_HEADS && o.race() && o.waves()?.timed == true && !fare.vip && !fare.quest ? PLAIN_MARK : nil
+        return headsWorn && !fare.vip && !fare.quest ? PLAIN_MARK : nil
     }
+    /// An ordinary rider wears a head and not the pie, so whoever is in a robo-taxi does too.
+    var headsWorn: Bool { PLAIN_HEADS && o.race() && o.waves()?.timed == true }
     /// Aboard in a timed shift there is no clock to wear, so the line, the disc it runs to and the arrow keep the
     /// colour of the head or glyph the rider had on the kerb, or one yellow, as the Drop-off path row has it. nil
     /// leaves the fare to its clock.

@@ -215,6 +215,21 @@ const REFUSE_AMPLITUDE = 0.55; // world units at the first swing, ~4px at play z
  * slot rather than anything random, because the bounce is driven off sim time and screenshots have
  * to be reproducible.
  */
+const turn = new THREE.Quaternion();
+const turnEuler = new THREE.Euler(0, 0, 0, 'ZYX');
+/**
+ * A glyph's turn, lean and slide at `t` (riderglyph.js, "How a glyph moves"), about its own axes under
+ * the billboard, on top of wherever `mesh` has been put. `still` 0 holds it square on. Shared with the
+ * heads over an occupied robo-taxi (game/robotaxi.js).
+ */
+export function turnGlyph(mesh, t, still = 1) {
+  const at = t * TURN_RATE;
+  const trail = Math.sin(at - TURN_TRAIL) * still;
+  turnEuler.set(0, Math.sin(at) * TURN_ANGLE * still, -trail * TURN_LEAN);
+  mesh.quaternion.multiplyQuaternions(BILLBOARD, turn.setFromEuler(turnEuler));
+  mesh.position.addScaledVector(RIGHT, trail * TURN_SWAY);
+}
+
 export function createFareMarker(scene, phase = 0) {
   const diamond = createDiamond(fareColor(URGENCY_SEGMENTS));
   // Raycast, and a tap target for the rider (game/fares.js tags this group and the disc below). It
@@ -256,9 +271,6 @@ export function createFareMarker(scene, phase = 0) {
   // The question mark's rock, about world Y on top of the billboard turn.
   const rock = new THREE.Quaternion();
   const WORLD_Y = new THREE.Vector3(0, 1, 0);
-  // A glyph's turn and lean, about its own axes under the billboard (riderglyph.js, "How a glyph moves").
-  const turn = new THREE.Quaternion();
-  const turnEuler = new THREE.Euler(0, 0, 0, 'ZYX');
   /** How far off its resting height the mark hangs: a glyph floats, the pie and the question mark bounce. */
   const hover = (t) => (glyph?.mesh.visible ? glyphFloat(t) : bounceOffset(t));
   /** Put the question mark (or a glyph) where the crystal is, at the same size, facing the camera. */
@@ -269,12 +281,7 @@ export function createFareMarker(scene, phase = 0) {
     shown.scale.copy(diamond.mesh.scale);
     if (shown !== mystery.mesh) {
       // The step-back stills it, as it does the bob.
-      const still = 1 - bg;
-      const at = (elapsed + phase) * TURN_RATE;
-      const trail = Math.sin(at - TURN_TRAIL) * still;
-      turnEuler.set(0, Math.sin(at) * TURN_ANGLE * still, -trail * TURN_LEAN);
-      shown.quaternion.multiplyQuaternions(BILLBOARD, turn.setFromEuler(turnEuler));
-      shown.position.addScaledVector(RIGHT, trail * TURN_SWAY);
+      turnGlyph(shown, elapsed + phase, 1 - bg);
       return;
     }
     rock.setFromAxisAngle(WORLD_Y, Math.sin((elapsed + phase) * ROCK_RATE) * ROCK_ANGLE);

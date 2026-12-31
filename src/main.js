@@ -3734,7 +3734,7 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   // Off duty between shifts the board is the break's (its race or robbery), not theirs.
   offDuty: () => Boolean(shiftFleet()) && waves.breakLeft(fares.state.elapsed) > 0,
   race: riderRace,
-  // The cyan pie over a car with a rider aboard; `?riders=classic` goes without, as before.
+  // The teal heads (or the cyan pie) over a car with a rider aboard; `?riders=classic` goes without, as before.
   occupiedPie: !ridersClassic,
   claimRing: roboClaimShown || ridersClassic,
   fleetSize: shareClassic ? null : () => rideShare.fleet(),

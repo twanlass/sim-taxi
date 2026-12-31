@@ -3316,15 +3316,19 @@ and runs on from there if the lock lapses (Tyler, 2026-11-27). Someone is coming
 walk-off would read as a bug; the race clock is the robot's distance instead. `?riders=classic`
 lets it run.
 
-**An occupied robo-taxi wears a cyan pie** (`poseOccupied` in game/robotaxi.js): the taxi's own
-aboard marker, at a rider's pie height, always full. It drained by distance to the drop-off for a
+**An occupied robo-taxi wears the heads of whoever is in it, in teal** (`poseOccupied` in
+game/robotaxi.js, the car's own neon `roboGlow`; Tyler, 2026-12-31: "robo taxis should use the same person icon marker as the
+taxi when they have a rider, albeit in teal"): the glyph the taxi carries over its own roof, one head a rider
+(an Arrow with two aboard wears two, a Prism with a group two or three), floating and turning the same way,
+from boarding to the drop-off. Where riders still wear the pie (`fares.headsWorn`: any mode but a timed
+shift, and `?riderpin=classic`) it wears a cyan pie, always full. That drained by distance to the drop-off for a
 build, and read as a ride that could time out; a robo ride has no clock and never fails, so the pie
 says "occupied" and nothing else. **Its door opens** for
 the rider getting in and getting out, on the kerb side (`setDoor`): Blade's flank lifts about the
 roof line like a gull wing, and Arrow's and Prism's part in the middle and slide along the car over a
 lit cabin. Both read at play zoom, where a swing along the flank would not. **No "Rider stolen!"
-callout** any more ("confusing"): the rider running to the car, the door and the pie say it.
-`?riders=classic` brings the callout back and drops the pie.
+callout** any more ("confusing"): the rider running to the car, the door and the heads say it.
+`?riders=classic` brings the callout back and drops the mark.
 
 **And the robo-taxis are quicker, and their number follows the ride-share bar** (below): one, two
 or three out, the first after your first drop-off and the rest spaced by `SHARE.gap`. Under

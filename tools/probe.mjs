@@ -27693,6 +27693,8 @@ let chopperOrder; // likewise
     const groupBy = new Set();
     const signSizes = new Set();
     let signOdd = 0;
+    let headsOdd = 0;
+    const headsSeen = new Set();
     let tipped = null;
     let two = null;
     for (const look of FLEET_LOOKS) {
@@ -27702,6 +27704,7 @@ let chopperOrder; // likewise
       // Nobody's clock runs, as in a timed shift, or riders walk off before a slow one gets there.
       const qFares = createFareSystem(makeRng(seed + 841), sScene, { race: () => true, clockHeld: () => true });
       qFares.state.delivered = 1;
+      qFares.headsWorn = () => true;   // as in a timed shift: heads over them, not the pie
       const qRobos = createRoboTaxis({
         rng: makeRng(seed + 842), scene: sScene, traffic: qTraffic, fares: qFares, race: () => true,
         shiftFleet: () => ({ ...shiftRobos(5), count: 2 }), spill: true, soon: true, looks: [look],
@@ -27722,6 +27725,11 @@ let chopperOrder; // likewise
         }
         qRobos.update(1 / 60);
         for (const r of qRobos.state.robos) {
+          // One teal head a rider over the car, the one mark up at a time, and nothing over an empty one.
+          const up = [...r.heads].filter(([, g]) => g.mesh.visible).map(([n]) => n);
+          const aboard = r.car ? r.rides.reduce((n, q) => n + (q.fare.party ?? 1), 0) : 0;
+          if (up.length > 1 || (up[0] ?? 0) !== aboard || r.pie.mesh.visible) headsOdd += 1;
+          if (up.length) headsSeen.add(up[0]);
           if (!r.car) continue;
           at.top = Math.max(at.top, r.car.v);
           at.most = Math.max(at.most, r.rides.length);
@@ -27756,6 +27764,8 @@ let chopperOrder; // likewise
       FLEET_LOOKS.map((l) => `${l} ${seen[l].top.toFixed(1)} u/s, ${seen[l].most} aboard, ${seen[l].taken} taken, ${seen[l].dropped} home`).join('; '));
     check('robo sign: up while free, away with a rider aboard, back up when rammed, and one size throughout',
       signOdd === 0 && signSizes.size === 3, `${signOdd} frames wrong; ${[...signSizes].join(', ')}`);
+    check('robo heads: an occupied robo-taxi wears one head a rider and no pie, an empty one nothing',
+      headsOdd === 0 && [1, 2, 3].every((n) => headsSeen.has(n)), `${headsOdd} frames wrong; ${[...headsSeen].sort().join(', ')} heads seen`);
     check('robo styles: only a Prism takes a group, and a ram tips everybody out onto corners and back on the board',
       [...groupBy].join() === 'prism' && Boolean(tipped?.empty && tipped.back && tipped.fare.party === 3)
       && Boolean(two?.empty && two.apart && two.back),
