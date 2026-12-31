@@ -18271,7 +18271,8 @@ let chopperOrder; // likewise
   // would do at the overdrive top) leaves the frame on a close shot, and debris that outlives the
   // zone is a prop nobody cleared away.
   check('a smash flips cones into the air rather than sliding them along the road',
-    flights.every((f) => f.peakCone > 1.2 && f.peakCone < 4),
+    // The ceiling is `CONE_VY_MAX`: 5.6 for the big hits (game/bighits.js), 3.25 under `BIGHITS=classic`.
+    flights.every((f) => f.peakCone > 1.2 && f.peakCone < 6),
     flights.map((f) => `${f.boosting ? 'boost' : 'cruise'} peak ${f.peakCone.toFixed(2)}`).join(', '));
 
   check('and blows splinters off the barricade, which land flat on the road',
