@@ -372,6 +372,10 @@ body:is(.strips-up, .shift-due) :is(#pause, #item-slot, #rider-finder-stack, #ta
 #shift-bar.is-paper .paper-time { position: relative; display: grid; place-items: center; width: 56px; height: 27px; }
 #shift-bar.is-paper .paper-time[hidden], #shift-bar.is-paper:not(.is-words) .paper-words { display: none; }
 #shift-bar.is-paper.is-words :is(.paper-line, .paper-rider, .paper-count) { display: none; }
+/* An off-duty event on a clock: its name in the count's place, in the width of a count, so the time stands where a shift's does. */
+#shift-bar.is-paper .paper-name { display: none; width: 66px; text-align: center; font-size: 22px; letter-spacing: 0; }
+#shift-bar.is-paper.is-event .paper-name { display: block; }
+#shift-bar.is-paper.is-event :is(.paper-rider, .paper-count) { display: none; }
 #shift-bar.is-paper .paper-number { display: block; }
 #shift-bar.is-paper .paper-line { width: 1.5px; height: 25px; margin: 0 8px 0 7px; background: currentColor; }
 #shift-bar.is-paper .paper-rider {
@@ -390,13 +394,14 @@ body:is(.strips-up, .shift-due) :is(#pause, #item-slot, #rider-finder-stack, #ta
 #shift-bar.is-paper.is-words .paper-time { width: 47px; margin-left: 6px; background: var(--press-yellow); }
 @media (max-width: 639px) { #shift-bar.is-paper { top: calc(var(--hud-row) + 2px); } }
 
-/* The letter hunt's word (game/letterword.js): small white letters under the shift bar, faint until a letter is in. */
-#letter-word[hidden] { display: none; }
+/* The letter hunt's word (game/letterword.js): small white letters, bottom center, faint until a letter is in. It is
+   where the break's Shop button stands (index.html's `#shop-now`), which is put away while the event runs. */
+#letter-word[hidden], body:is(.shot-mode, .game-over, .replaying, .hud-away) #letter-word { display: none; }
 #letter-word {
-  position: absolute; top: calc(var(--hud-row) + 8px); left: calc(50vw - var(--hud-side) - var(--safe-left));
+  position: fixed; left: 50%; bottom: calc(var(--ctl-bottom) + var(--ctl-h) + 20px); z-index: 20;
   translate: -50% 0; display: flex; pointer-events: none; transition: opacity 0.2s ease;
 }
-@media (max-width: 639px) { #letter-word { top: calc(var(--hud-row) + 52px); } }
+@media (orientation: landscape) { body.steer-stick #letter-word { bottom: var(--ctl-bottom); } }
 #letter-word.is-leaving { opacity: 0; }
 #letter-word > canvas {
   opacity: 0.55; scale: 0.9; filter: drop-shadow(0 0 0.8px rgba(0, 0, 0, 0.75)) drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.5));

@@ -94,6 +94,9 @@ final class OffDuty {
     /// What an event under way puts on the shift bar in place of the break's countdown.
     func label() -> String? { lunch?.label() ?? santa?.label() ?? letters?.label() }
 
+    /// An event on a clock of its own in the shift bar (shiftpaper.js `timer`): its name and the seconds left.
+    func timer() -> (name: String, left: Double)? { letters?.timer().map { ("Letters", $0) } }
+
     /// main.js `offDutyPointer`: where the edge arrow points while an event has marks out, and its colour.
     func pointer() -> (at: XZ, color: UInt32)? {
         let taxi = game.traffic.taxi, here = XZ(x: taxi.x, z: taxi.z)

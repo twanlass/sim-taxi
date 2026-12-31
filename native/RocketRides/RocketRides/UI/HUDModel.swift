@@ -67,6 +67,9 @@ final class HUDModel: ObservableObject {
         var clock: Int? = nil
         /// An off-duty event's label, in place of the break's countdown while it runs.
         var event: String? = nil
+        /// An off-duty event on a clock of its own: its name, and its whole seconds left (UI/ShiftPaperView.swift).
+        var timer: String? = nil
+        var timerSecs = 0
         /// The shift meter (UI/ShiftMeterView.swift) draws it, and not the notched bar.
         var meter = ShiftMeter.on
     }
@@ -74,7 +77,7 @@ final class HUDModel: ObservableObject {
     @Published var strikesShown = false
     /// Nil unless `wavesOn() && runBegun` (`body.waves-on`).
     @Published var shiftBar: ShiftBarState? = nil
-    /// The letter hunt's word, under the shift bar (UI/LetterWordView.swift).
+    /// The letter hunt's word, bottom center (UI/LetterWordView.swift).
     @Published var letterRow: LetterWordRow? = nil
     /// The robbery getaway's heat (heatmeter.js), in the shift bar's place from the alarm until the
     /// police are lost. Nil otherwise.
@@ -162,8 +165,6 @@ final class HUDModel: ObservableObject {
         /// while their disc is in frame.
         var edgePie = false
         var edge: FarePointers.EdgeArrow? = nil
-        /// How far down the frame it has to stay, for what hangs under the shift bar (the letter hunt's word).
-        var top = 0.0
     }
     /// In a live object of its own, for `taxiMarker`'s reason: each one's `screen` moves with the camera.
     var farePointers: [FarePointer] {

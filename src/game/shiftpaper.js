@@ -37,7 +37,8 @@ export function createShiftPaper(el) {
   const line = make('span', 'paper-line');
   const count = make('span', 'paper-count');
   time.append(number);
-  page.append(words, time, line, rider(), count);
+  const name = make('span', 'paper-name');
+  page.append(words, time, line, name, rider(), count);
   el.append(page);
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
@@ -71,10 +72,15 @@ export function createShiftPaper(el) {
   }
 
   return {
-    /** As `createShiftMeter`'s. */
-    set({ shift, done, quota, breakSecs = 0, clock: secs = null, left = secs, event = null }) {
-      const off = breakSecs > 0;
-      const mood = off ? 'none' : timerMood(left, done, quota);
+    /**
+     * As `createShiftMeter`'s, plus `timer`: an off-duty event on a clock of its own, `{ name, left }`. It has the
+     * shift's page, with the event's name where the count goes, and runs short in red like a shift does.
+     */
+    set({ shift, done, quota, breakSecs = 0, clock = null, left: shiftLeft = clock, event = null, timer = null }) {
+      const off = breakSecs > 0 && !timer;
+      const secs = timer ? Math.ceil(timer.left) : clock;
+      const left = timer ? timer.left : shiftLeft;
+      const mood = off ? 'none' : timer ? timerMood(left, 0, 1) : timerMood(left, done, quota);
       const up = !off && clockUp(left);
       // Words alone before the first clock and through an event, which has its own in them.
       const say = off ? event ?? 'Next shift in' : secs === null ? `Shift ${shift}` : '';
@@ -87,6 +93,8 @@ export function createShiftPaper(el) {
       }
       el.classList.toggle('is-clock', up);
       el.classList.toggle('is-break', off);
+      el.classList.toggle('is-event', !!timer);
+      if (timer && name.textContent !== timer.name) name.textContent = timer.name;
       if (say !== shownWords) {
         shownWords = say;
         words.textContent = say;
@@ -110,7 +118,7 @@ export function createShiftPaper(el) {
         if (shownDone >= 0 && done > shownDone && !off) knock(count, 1.45, 420);
         shownDone = done;
       }
-      el.setAttribute('aria-label', off
+      el.setAttribute('aria-label', timer ? `${timer.name}: ${secs} seconds left` : off
         ? `Off duty: shift ${shift} in ${breakSecs} seconds`
         : `Shift ${shift}: ${done} of ${quota} fares`);
     },

@@ -1,5 +1,5 @@
 /**
- * The letter hunt's word on screen (game/letterhunt.js), under the shift bar: the street's own solid white
+ * The letter hunt's word on screen (game/letterhunt.js), bottom center: the street's own solid white
  * letters, small, faint until theirs is in the cab. A letter taken lands big and turns once round; the whole
  * word jumps along its length, and the row goes a beat after the event does.
  *
