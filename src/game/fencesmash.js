@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { bakeColor, hash01, propMaterial } from '../util/geo.js';
 import { color as paletteColor } from '../palette.js';
-import { markOccluder } from './ssao.js';
+import { markOccluder, unmarkOccluder } from './ssao.js';
 import { BIG_HITS } from './bighits.js';
 
 // The wooden fences the taxi drives through (city/fences.js says where they stand and why).
@@ -377,5 +377,11 @@ export function createFences(plan, { roadY = 0, airborne = () => 0 } = {}) {
       }
     },
     restore() { for (const run of runs) rebuild(run); },
+    /** Edit mode's (game/propplace.js): a new run from a plan's entry, and one taken away or put back. */
+    add(f) { const run = build(f); markOccluder(run.holder); runs.push(run); return run; },
+    take(run) { runs.splice(runs.indexOf(run), 1); unmarkOccluder(run.holder); run.holder.removeFromParent(); },
+    put(run) { runs.push(run); group.add(run.holder); markOccluder(run.holder); },
+    /** For one that is not coming back: its boards are its own. */
+    drop(run) { run.mesh.geometry.dispose(); run.mesh.dispose(); },
   };
 }

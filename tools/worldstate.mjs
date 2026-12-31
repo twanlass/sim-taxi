@@ -29,6 +29,7 @@ import { planSquareProps } from '../src/game/streetprops.js';
 import { createProps } from '../src/city/props.js';
 import { createBuildings } from '../src/city/buildings.js';
 import { planFences } from '../src/city/fences.js';
+import { createPlacedProps } from '../src/city/placedprops.js';
 import { readFileSync } from 'node:fs';
 
 const arg = (name, fallback) => {
@@ -163,7 +164,8 @@ const state = {
     mailbox: MAILBOX_HALF, cart: CART_HALF, cafe: CAFE_HALF, sandwich: SANDWICH_HALF, newsbox: NEWSBOX_HALF, bench: BENCH_HALF } },
   hydrants: hydrantPlan(kitPath),
   // The wooden fences (city/fences.js) need nothing a headless city lacks.
-  fences: planFences(layout, createProps(makeRng(seed + 33), layout), createBuildings(makeRng(seed + 22), layout).mesh),
+  fences: createPlacedProps(seed).settle(['fence'], planFences(layout, createProps(makeRng(seed + 33), layout), createBuildings(makeRng(seed + 22), layout).mesh))
+    .map(({ row, ...f }) => f),
   ltrain: {
     route: ltrain.plan.route, line: ltrain.plan.line, x: ltrain.plan.x, z: ltrain.plan.z,
     from: ltrain.plan.from, to: ltrain.plan.to, columns: ltrain.plan.columns, laneOff: ltrain.plan.laneOff,
