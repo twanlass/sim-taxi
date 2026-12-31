@@ -6,10 +6,10 @@
  * color its drop-off wears, the black line, light that never changes, a top over the disc's edge, and the same way in and
  * out (`exitLift`, `exitDisc`). One disc is one thing to drop off, and the last in the row is the one that goes.
  *
- * In between it stands still, and it is the burger or the donut alone, without the drink its order has on the corner
- * (Tyler, same day: "animate them in / out, but keep them static in between (it will be really noisy to see a bunch of
- * animated burgers moving diff directions"). So each kind is one picture, drawn once with the page from the real mesh, and
- * a hop only moves it. `?cargochip=classic` is the bare load, turning.
+ * It is the burger or the donut alone, without the drink its order has on the corner, and everything aboard makes one slow
+ * turn in step. Each turned its own way at first, and five burgers doing that was noise (Tyler, same day: "have them all
+ * animate slowly in the same direction"; he picked that over standing still). In step they are all one picture, so one
+ * drawing 30 times a second does for the row, and a hop only moves it. `?cargochip=classic` is the bare load.
  */
 import * as THREE from 'three';
 import { forWebGL } from '../util/gpu.js';
@@ -27,20 +27,22 @@ import {
 
 /** One load's picture, CSS px: the disc and the room either side of it, as a rider's. */
 const WIDE = DISC + SIDE * 2;
-/** How each is posed: turned by `yaw` and tipped back by `lean`, `px` wide with the line, its middle `lift` over the disc's
+/** How each is posed as the turn opens: turned by `yaw` and tipped back by `lean`, `px` wide with the line, its middle `lift` over the disc's
  *  so that its top breaks the edge as a head does. */
 const POSE = {
-  parcel: { yaw: 0.3, lean: 0, px: 50, lift: 4 },
+  parcel: { yaw: 0.3, lean: 0, px: 48, lift: 4 },
   food: { yaw: 0.4, lean: 0, px: 54, lift: 5 },
   donut: { yaw: -Math.PI / 4 + 0.3, lean: 0.35, px: 50, lift: 5 },
 };
 /** The room between two discs, and between the last and the brake. Narrower than the row and they overlap instead. */
 const GAP = 8;
+const SPIN_MS = 20000;
+const FRAME_MS = 1000 / 31;
 const BOX = DISC + 4;
 
-/** A picture of each kind, `WIDE` by `TALL` at `ratio`, by one small renderer that is gone again after (also baked for the
- *  app: tools/uiassets.mjs). */
-export function drawLoads(ratio) {
+/** `draw(kind, turn)`: that load `turn` radians round, on the one canvas it gives back, `WIDE` by `TALL` at `ratio` (baked
+ *  for the app by tools/uiassets.mjs). */
+export function createLoadDrawer(ratio) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(ratio);
   renderer.setSize(WIDE, TALL, false);
@@ -61,7 +63,7 @@ export function drawLoads(ratio) {
   camera.position.set(-VIEW_DIR.x, VIEW_DIR.y, VIEW_DIR.z).multiplyScalar(30);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
-  const pictures = {};
+  const rigs = {};
   for (const [kind, { yaw, lean, px, lift }] of Object.entries(POSE)) {
     const scene = new THREE.Scene();
     addPortraitLights(scene);
@@ -80,7 +82,12 @@ export function drawLoads(ratio) {
     const unit = (seen.max.x - seen.min.x) / (px - LINE_PX * 2);
     const cx = (seen.min.x + seen.max.x) / 2;
     const cy = (seen.min.y + seen.max.y) / 2 - lift * unit;
-    Object.assign(camera, { left: cx - (WIDE / 2) * unit, right: cx + (WIDE / 2) * unit, top: cy + (TALL - DISC / 2) * unit, bottom: cy - (DISC / 2) * unit });
+    rigs[kind] = { scene, mesh, yaw, frame: { left: cx - (WIDE / 2) * unit, right: cx + (WIDE / 2) * unit, top: cy + (TALL - DISC / 2) * unit, bottom: cy - (DISC / 2) * unit } };
+  }
+  return (kind, turn) => {
+    const { scene, mesh, yaw, frame } = rigs[kind];
+    Object.assign(camera, frame);
+    mesh.rotation.y = yaw + turn;
     renderer.clear();
     scene.overrideMaterial = ink;
     for (let i = 0; i < 8; i++) {
@@ -92,24 +99,22 @@ export function drawLoads(ratio) {
     camera.clearViewOffset();
     renderer.clearDepth();
     renderer.render(scene, camera);
-    const picture = document.createElement('canvas');
-    picture.width = renderer.domElement.width;
-    picture.height = renderer.domElement.height;
-    picture.getContext('2d').drawImage(renderer.domElement, 0, 0);
-    pictures[kind] = picture;
-  }
-  renderer.dispose();
-  renderer.forceContextLoss();
-  return pictures;
+    return renderer.domElement;
+  };
 }
 
 export function createLoadDiscs(el, { flight: FLIGHT }) {
   el.classList.add('is-discs');
-  const pictures = drawLoads(Math.min(window.devicePixelRatio, Math.max(2, getPixelRatioCap())));
+  const draw = createLoadDrawer(Math.min(window.devicePixelRatio, Math.max(2, getPixelRatioCap())));
+  // Once with the page, so the first pickup compiles nothing.
+  const { width, height } = draw('food', 0);
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   /** In the row, left to right. `left` is when it started out, or null. */
   let loads = [];
+  /** When the row's turn opened, and when it was last drawn. */
+  let opened = 0;
+  let drawn = 0;
 
   function add(kind) {
     const disc = document.createElement('div');
@@ -118,16 +123,17 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
     const crop = document.createElement('div');
     Object.assign(crop.style, { width: `${WIDE}px`, height: `${TALL}px`, left: `${-SIDE}px` });
     const picture = document.createElement('canvas');
-    picture.width = pictures[kind].width;
-    picture.height = pictures[kind].height;
-    picture.getContext('2d').drawImage(pictures[kind], 0, 0);
+    picture.width = width;
+    picture.height = height;
     crop.append(picture);
     disc.append(crop);
+    if (!loads.length) opened = performance.now();
     const load = { disc, crop, picture, kind, since: performance.now(), left: null, flight: null, home: false };
     loads.push(load);
     el.append(disc);
     space();
     pose(load, load.since);
+    turnAll(load.since);
     return load;
   }
   function drop(load) {
@@ -166,7 +172,21 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
     return last;
   }
 
-  /** Where the hop has got to: in as a rider gets in, still, and out as one gets out. */
+  /** Everything aboard, as far round as the rest. */
+  function turnAll(now) {
+    drawn = now;
+    const turn = still.matches ? 0 : ((now - opened) / SPIN_MS) * Math.PI * 2;
+    for (const kind of new Set(loads.map((l) => l.kind))) {
+      const picture = draw(kind, turn);
+      for (const l of loads) {
+        if (l.kind !== kind) continue;
+        const paper = l.picture.getContext('2d');
+        paper.clearRect(0, 0, width, height);
+        paper.drawImage(picture, 0, 0);
+      }
+    }
+  }
+  /** Where the hop has got to: in as a rider gets in, home, and out as one gets out. */
   function pose(l, now) {
     const t = (now - l.since) / 1000;
     const calm = still.matches || l.flight;
@@ -203,7 +223,7 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
       load.flight.onfinish = () => { load.flight?.cancel(); };
       pose(load, load.since);
     },
-    /** Wall time, as the rider's: it goes on through a pause. Nothing to do for one that is in. */
+    /** Wall time, as the rider's: it goes on through a pause. */
     render() {
       const now = performance.now();
       for (const l of [...loads]) {
@@ -214,6 +234,7 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
           space();
         } else pose(l, now);
       }
+      if (loads.length && !still.matches && now - drawn >= FRAME_MS) turnAll(now);
     },
   };
 }

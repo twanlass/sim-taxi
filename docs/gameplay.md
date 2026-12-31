@@ -5348,9 +5348,10 @@ disc and the load, the same light whatever the hour, a top that clears the disc'
 - **A disc is one thing to drop off.** A lunch rush has five in a row ("render 5 orders here"), each coming up as its order
   flies in at the window, and the last in the row goes with each one handed over, so the rest stand still. 8px apart, and
   closer where the phone is too narrow to keep the row off the brake: they touch on a 667px one.
-- **Still, but for getting in and out** (Tyler, 2026-12-30: "it will be really noisy to see a bunch of animated burgers
-  moving diff directions"). Each kind is one picture (`drawLoads`), drawn from the real mesh as the page loads, and a hop
-  only moves it, so a load that is aboard costs nothing. The WebGL context that drew them is gone again after.
+- **One slow turn, in step**: once round in 20 s, everything aboard facing the same way. Five burgers each turning their own
+  way was noise (Tyler, 2026-12-30: "have them all animate slowly in the same direction", which he picked over standing
+  still). In step they are one picture, so one small WebGL drawing (`createLoadDrawer`, from the real mesh) 30 times a second
+  does for the row, and a hop only moves it. Under `prefers-reduced-motion` they are still.
 - **The burger or the donut alone.** The order on the corner has a drink beside it; at 52px the two were one busy shape.
 - **It slides in the way the box left** (`flyIn`); a load with nothing to come from pops up as a rider does. Taps go through
   it to the city.

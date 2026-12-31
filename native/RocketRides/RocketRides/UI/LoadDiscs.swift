@@ -1,10 +1,10 @@
 // src/game/loaddiscs.js: what is in the back, the package or the food, each in a disc of its own beside the rider's
 // (UI/RidePortrait.swift) and drawn as they are: the disc in the color its drop-off wears, the black line, a top that
-// clears the disc's edge, the same way in and out, and still in between. One disc is one thing to drop off, and the last in
-// the row is the one that goes.
+// clears the disc's edge, the same way in and out. One disc is one thing to drop off, and the last in the row is the one
+// that goes. Everything aboard makes one slow turn, in step.
 //
-// The picture is the web's own, outline and all (`load-disc*`, baked by `tools/uiassets.mjs --only discs`); the hop and the
-// crop are here. `-cargochip classic` is the bare 42 pt load, turning (UI/CargoSpin.swift).
+// The turn is the web's own picture, 72 frames of it, outline and all (`load-disc*`, baked by `tools/uiassets.mjs --only
+// discs`); the hop and the crop are here. `-cargochip classic` is the bare 42 pt load (UI/CargoSpin.swift).
 import QuartzCore
 import SwiftUI
 import UIKit
@@ -12,6 +12,8 @@ import UIKit
 enum LoadDiscs {
     static let on = UserDefaults.standard.string(forKey: "cargochip") != "classic"
     static let BOX = RidePortrait.DISC + RidePortrait.BORDER * 2, GAP: CGFloat = 8
+    /// A frame's height in points: the sheet holds a load at rest and no more.
+    static let FRAME_TALL: CGFloat = 70
     static let WIDE = RidePortrait.DISC + RidePortrait.SIDE * 2
     static var still: Bool { UIAccessibility.isReduceMotionEnabled || UserDefaults.standard.bool(forKey: "reducedmotion") }
 
@@ -19,6 +21,8 @@ enum LoadDiscs {
         var id: Int
         var kind: String
         var since: Double
+        /// When the row's turn opened, the same for all of it.
+        var opened: Double
         var leftAt: Double? = nil
         /// Where it slides in from, in points off its place.
         var from: CGSize? = nil
@@ -31,8 +35,9 @@ enum LoadDiscs {
             if loads[i].kind != kind { loads[i].leftAt = now } else if have > count { loads[i].leftAt = now; have -= 1 }
         }
         guard let kind else { return }
+        let opened = loads.first?.opened ?? now
         while have < count {
-            loads.append(Load(id: (loads.map(\.id).max() ?? 0) + 1, kind: kind, since: now, from: from))
+            loads.append(Load(id: (loads.map(\.id).max() ?? 0) + 1, kind: kind, since: now, opened: opened, from: from))
             have += 1
         }
     }
@@ -99,8 +104,8 @@ private struct LoadDisc: View {
     @State private var home = false
 
     var body: some View {
-        // Every frame for a hop, and none in between.
-        TimelineView(.animation(paused: LoadDiscs.still || (home && load.leftAt == nil))) { _ in picture(CACurrentMediaTime()) }
+        // 30 Hz for the turn, and every frame for a hop.
+        TimelineView(.animation(minimumInterval: home && load.leftAt == nil ? 1.0 / 30 : nil, paused: LoadDiscs.still)) { _ in picture(CACurrentMediaTime()) }
             .frame(width: LoadDiscs.BOX, height: LoadDiscs.BOX)
             .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + RidePortrait.ENTER + 0.1) { home = true } }
     }
@@ -110,17 +115,29 @@ private struct LoadDisc: View {
         let up = still || home || load.from != nil ? 1 : blockOver(max(0, now - load.since) / RidePortrait.ENTER)
         let out = still ? nil : load.leftAt.map { now - $0 }
         let lift = out.map(RidePortrait.exitLift) ?? 0
+        let turns = still ? 0 : max(0, now - load.opened) / CargoSpin.SPIN
         return ZStack(alignment: .bottom) {
             Circle().fill(.black).frame(width: LoadDiscs.BOX, height: LoadDiscs.BOX)
                 .shadow(color: Color(rgb: 20, 40, 55, 0.65), radius: 3, x: 0, y: 2)
             Circle().fill(Self.color).frame(width: RidePortrait.DISC, height: RidePortrait.DISC).padding(.bottom, b)
-            Image(load.kind == "parcel" ? "load-disc" : "load-disc-\(load.kind)").resizable()
-                .frame(width: LoadDiscs.WIDE, height: RidePortrait.TALL)
+            frame(turns * Double(CargoSpin.FRAMES))
+                .frame(width: LoadDiscs.WIDE, height: LoadDiscs.FRAME_TALL)
                 .offset(y: -CGFloat((up - 1 + lift) * hop))
+                .frame(width: LoadDiscs.WIDE, height: RidePortrait.TALL, alignment: .bottom)
                 .clipShape(DiscCrop(lift: CGFloat(max(0, lift) * hop)))
                 .padding(.bottom, b)
         }
         .frame(width: LoadDiscs.BOX, height: LoadDiscs.BOX, alignment: .bottom)
         .scaleEffect(max(0.001, out.map(RidePortrait.exitDisc) ?? 1))
+    }
+    /// The turn `u` frames in: the frame it is on, and the next one coming up over it.
+    @ViewBuilder private func frame(_ u: Double) -> some View {
+        if let frames = CargoSpin.frames(load.kind, sheet: "load-disc") {
+            let f = Int(u)
+            ZStack {
+                Image(uiImage: frames[f % CargoSpin.FRAMES]).resizable()
+                Image(uiImage: frames[(f + 1) % CargoSpin.FRAMES]).resizable().opacity(u - Double(f))
+            }
+        }
     }
 }

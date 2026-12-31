@@ -1339,8 +1339,7 @@ try {
   await evaluate("window.__taxi.cargoChip?.setCarrying(true, 'parcel')");
   await sleep(900);
 
-  // ...and it holds still once it is in: five burgers turning five ways was noise (game/loaddiscs.js). Two looks a second
-  // apart, at the picture and at where it has been put.
+  // ...and it turns, all of them together (game/loaddiscs.js): once round in 20 s. Two looks a second apart.
   const chipGrab = (stash) => evaluate(`(() => {
     const chip = window.__taxi.cargoChip;
     if (!chip) return JSON.stringify({ missing: true });
@@ -1365,9 +1364,9 @@ try {
   await chipGrab(true);
   await sleep(1000);
   const chipMoved = JSON.parse(await chipGrab(false));
-  const chipAt = await evaluate("document.querySelector('#cargo-chip .load-disc:last-child canvas').style.transform");
-  check('and it stands still while it rides', chipMoved.diff === 0 && !chipAt,
-    chipMoved.missing ? 'no courier layer on this page' : `${chipMoved.diff.toFixed(1)} of 255 changed, moved by "${chipAt}"`);
+  // The disc's canvas is two thirds empty and the turn is slow, so what this tells apart is turning and not.
+  check('and it turns while it rides', chipMoved.diff > 1,
+    chipMoved.missing ? 'no courier layer on this page' : `${chipMoved.diff.toFixed(1)} of 255 mean pixel change over 1s`);
 
   // --- Tapping a package: a detour with a rider aboard, a dispatch with the seat empty. See
   // src/game/parcels.js.
