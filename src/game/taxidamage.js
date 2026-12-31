@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { color } from '../palette.js';
 import { TAXI_DECK_Y, TAXI_SCALE } from '../geometry/taxi.js';
 import { CAR_LEN, CAR_W } from '../sim/traffic.js';
+import { armored } from './upgrades.js';
 
 // The drawn taxi's half-extents, for telling a hit on the flank from one on an end.
 const TAXI_HALF_LEN = (CAR_LEN / 2) * TAXI_SCALE;
@@ -12,17 +13,20 @@ const TAXI_HALF_W = (CAR_W / 2) * TAXI_SCALE;
 //
 //   1  any hit      the lamp at the corner that was struck is shaken out of its socket and swings
 //                   on its wire — still lit, still blinking, still braking
-//   2  ≤ 67%        the boot lid is up and bouncing, and a bumper hangs off the back dragging sparks
+//   2  ≤ 80%        the boot lid is up and bouncing, and a bumper hangs off the back dragging sparks
 //
 // And one piece off the tiers: **rear-ending a car pops the bonnet**, however much HP is left, and it
 // flaps on the same spring as the boot for the rest of the run. It belongs to the kind of hit rather
 // than to the running total — a nose driven into a boot is the one collision that obviously bursts a
 // bonnet catch — which also gives the first tier something louder than a swinging lamp when the first
-// hit is the commonest one in Loco Mode.
-//   3  ≤ 34%        smoke off the bonnet going from steam to black, and the car
+// hit is the commonest one in Loco Mode. Tier 3 pops it too, whatever was hit (Tyler, 2026-12-29: it
+// is "a super strong visual indicator that you're about to get wrecked and not always seeing it feels
+// off"). No one hit takes more than 60, so every wreck starts from tier 3 and has its bonnet up.
+//   3  ≤ 60%        the bonnet up, smoke off it going from steam to black, and the car
 //                   sitting low on its damaged side and rattling
-//   4  ≤ 20%        and under all of that, a thin dark plume that never stops — the car is one
-//                   hit from the wreck
+//                   From here the body beats red, slowly: one big hit can now be the wreck
+//   4  ≤ 34%        under all of that, a thin dark plume that never stops
+//   5  ≤ 24%        the red beating fast and without a rest: the next square hit is the wreck
 //
 // **This is the whole of the health display.** There was a bar in the HUD, and it came out: the
 // point of the damage is that the car says how hurt it is without the player looking away from it,
@@ -76,24 +80,47 @@ const smokeDrift = (moving) => 0.15 + 0.85 * moving;
 // And the rattle starts at amber instead of red, so a car with its boot up also *drives* broken.
 const FLASH_TIME = 0.3;           // s, both pulses
 const FLASH_PEAK = 0.55;          // emissive at the top of a pulse
-// **The repair-me pulse** (the default; `?critpulse=classic` for none). From CRITICAL down the body
+// **The repair-me pulse** (the default; `?critpulse=classic` for none). From PULSE_FROM down the body
 // beats red, twice and then a rest, until it is mended. Tyler, 2026-12-26, over a health bar that was
 // mocked up and dropped: the caret or the rider's clock already sits over the car, and a third gauge
 // there was one too many, so the car itself says it. A heartbeat rather than a steady blink so it
 // is told apart from the hit flash (one quick double, on contact) and from the police bars (never
 // off). Each beat is nearly twice the hit flash's, slow enough to read as a glow and not as a hit.
+// It starts at the smoke line, 60%, where one hit can first be the wreck. It started at CRITICAL (34%)
+// until Tyler, 2026-12-30, on the iPhone: "several wrecks now where I've not seen the flashing red
+// warning before hand". Measured with tools/autoplay.mjs's Loco player (holds the button, dodges
+// nothing) over 28 wrecks: 2 came from above 34 HP with no red at all, and 10 more had under 3 s of
+// it, because a T-bone or a head-on (37 to 49) crosses the whole red band in one go. From 60% no
+// wreck is unannounced, and the median is a minute of red before it. LAST_HIT's fast beat is what
+// says the end is close.
+const PULSE_FROM = LOW;
 const PULSE_EVERY = 1.5;          // s from one pair of beats to the next
 const PULSE_BEAT = 0.27;          // s, one beat
 const PULSE_GAP = 0.33;           // s between the starts of the pair
 const PULSE_PEAK = 0.6;           // emissive at the top of a beat
-/** The pulse's level `t` seconds into it: sin² over each of the two beats, 0 through the rest. */
-export function criticalPulse(t) {
+/** The pulse's level `t` seconds into it: sin² over each beat, 0 through the rest. `last` is the fast one. */
+export function criticalPulse(t, last = false) {
+  if (last) {
+    const at = t % LAST_EVERY;
+    if (at >= LAST_BEAT) return 0;
+    const s = Math.sin(Math.PI * (at / LAST_BEAT));
+    return LAST_PEAK * s * s;
+  }
   const at = t % PULSE_EVERY;
   const beat = at < PULSE_GAP ? at : at - PULSE_GAP;
   if (beat >= PULSE_BEAT) return 0;
   const s = Math.sin(Math.PI * (beat / PULSE_BEAT));
   return PULSE_PEAK * s * s;
 }
+// **The last-hit pulse**: the same red, beating evenly with no rest, once the next hit is the wreck
+// (Tyler, 2026-12-29). The line is what a rear-end at boost cruise costs, 24 HP (`impactDamage`,
+// sim/collisions.js), the cheapest *square* hit there is; a clip costs 7 to 19 and can still be lived
+// through. The ram bar halves its hits, so with one on the line is 12. 2.5 beats a second, under the
+// three a second that photosensitivity guidance (WCAG 2.3.1) allows, so do not speed it up past that.
+export const LAST_HIT = 0.24;
+const LAST_EVERY = 0.4;           // s from one beat to the next
+const LAST_BEAT = 0.32;           // s, one beat
+const LAST_PEAK = 0.75;
 const GRIME_FIRST = 0.4;          // grime after any hit at all... (`?taxidamage=classic`)
 const GRIME_EASE = 4;             // 1/s — it soaks in over a quarter second rather than snapping
 // **The chipped paint** (the default; `?taxidamage=classic` for the grime). Tyler, 2026-10-21: the
@@ -227,10 +254,13 @@ export function createTaxiDamage({
   let lastV = 0;
   let flashT = Infinity;
   let pulseT = -1;              // s into the repair-me pulse, −1 while the car does not need it
+  let mended = false;           // shown as good as new without being it (`preview`), so nothing beats
   let grime = 0;
   let steamIn = 0;
 
   const fraction = () => (taxi.hp ?? maxHp) / maxHp;
+  /** Whether the next square hit is the wreck: which of the two red pulses the car wears. */
+  const lastHit = () => hits > 0 && fraction() <= armored(LAST_HIT, taxi.armor ?? 0);
   const wearLevels = new Map();
   let wornAt = 1;
   /** Push the chipped paint for the hits so far and `hp` (0..1 of maxHp); see WEAR_FIRST. */
@@ -281,7 +311,7 @@ export function createTaxiDamage({
     boot.v -= BOOT_HIT_KICK;
     if (hood.open) {
       hood.v -= BOOT_HIT_KICK;
-    } else if (rearEnd) {
+    } else if (rearEnd || (!classic && fraction() <= LOW)) {
       hood.open = true;
       hood.angle = 0;
       hood.v = HOOD_POP;
@@ -349,6 +379,29 @@ export function createTaxiDamage({
   }
 
   /**
+   * The red on the paint, a frame on: the hit's flash, then the repair-me pulse. On its own because the
+   * garage has to run it too: the sim (and `update` with it) stands still in there, and a car that drove
+   * in mid-beat stayed solid red for the whole visit.
+   */
+  function flash(dt) {
+    if (classic) return;
+    // Two red pulses, sin² over two half-cycles of FLASH_TIME.
+    if (flashT < FLASH_TIME) {
+      flashT += dt;
+      const s = Math.sin(Math.PI * 2 * Math.min(1, flashT / FLASH_TIME));
+      damage.setFlash?.(flashT < FLASH_TIME && !mended ? FLASH_PEAK * s * s : 0);
+      // The hit's own flash has the paint; the pulse opens on its rest once that is done.
+      if (pulseT >= 0) pulseT = lastHit() ? LAST_BEAT : PULSE_GAP + PULSE_BEAT;
+    } else if (pulse && hits && !mended && fraction() <= PULSE_FROM) {
+      pulseT = pulseT < 0 ? 0 : pulseT + dt;
+      damage.setFlash?.(criticalPulse(pulseT, lastHit()));
+    } else if (pulseT >= 0) {
+      pulseT = -1;
+      damage.setFlash?.(0);
+    }
+  }
+
+  /**
    * Once a frame, after the sim has written the taxi's transform — the lean and the rattle are
    * added on top of it, and it is rewritten from scratch next frame, so nothing accumulates.
    */
@@ -365,20 +418,7 @@ export function createTaxiDamage({
     lastV = v;
 
     if (!classic) {
-      // Two red pulses, sin² over two half-cycles of FLASH_TIME.
-      if (flashT < FLASH_TIME) {
-        flashT += dt;
-        const s = Math.sin(Math.PI * 2 * Math.min(1, flashT / FLASH_TIME));
-        damage.setFlash?.(flashT < FLASH_TIME ? FLASH_PEAK * s * s : 0);
-        // The hit's own flash has the paint; the pulse opens on its rest once that is done.
-        if (pulseT >= 0) pulseT = PULSE_GAP + PULSE_BEAT;
-      } else if (pulse && hits && fraction() <= CRITICAL) {
-        pulseT = pulseT < 0 ? 0 : pulseT + dt;
-        damage.setFlash?.(criticalPulse(pulseT));
-      } else if (pulseT >= 0) {
-        pulseT = -1;
-        damage.setFlash?.(0);
-      }
+      flash(dt);
       if (tint) {
         const want = hits ? GRIME_FIRST + (1 - GRIME_FIRST) * (1 - fraction()) : 0;
         grime += (want - grime) * Math.min(1, dt * GRIME_EASE);
@@ -457,6 +497,7 @@ export function createTaxiDamage({
 
   function reset() {
     hits = 0;
+    mended = false;
     lamps.clear();
     mirrorsOff.clear();
     boot.angle = BOOT_REST;
@@ -476,6 +517,7 @@ export function createTaxiDamage({
 
   /** Show the car mended without mending it (the garage, trying a repair on), or as it really is again. */
   function preview(on) {
+    mended = on;
     damage.reset();
     if (on) return;
     for (const s of mirrorsOff) damage.setMirror?.(s, false);
@@ -489,7 +531,7 @@ export function createTaxiDamage({
   }
 
   return {
-    hit, scuff, update, reset, tier, preview, smoke,
+    hit, scuff, update, reset, tier, preview, smoke, flash, lastHit,
     bootAngle: () => boot.angle,
     hoodAngle: () => (hood.open ? hood.angle : null),
     lampAngle: (end, s) => lamps.get(`${end},${s}`)?.angle ?? null,

@@ -337,6 +337,15 @@ function covered(point, normal, dir, lift, tris, grid) {
   return false;
 }
 
+/** How far the smaller triangle's middle stands off the bigger one's plane. */
+function gapBetween(t, u) {
+  const span = ({ p }) => (p[3] - p[0]) ** 2 + (p[4] - p[1]) ** 2 + (p[5] - p[2]) ** 2
+    + (p[6] - p[0]) ** 2 + (p[7] - p[1]) ** 2 + (p[8] - p[2]) ** 2;
+  const [big, small] = span(t) >= span(u) ? [t, u] : [u, t];
+  const off = (ax) => (small.p[ax] + small.p[ax + 3] + small.p[ax + 6]) / 3 - big.p[ax];
+  return Math.abs(big.nx * off(0) + big.ny * off(1) + big.nz * off(2));
+}
+
 /**
  * Coplanar overlapping surfaces under `root`, grouped by the pair of meshes they belong to and
  * sorted largest first. `view` is the unit vector from the scene toward the camera (`VIEW_DIR` in
@@ -373,6 +382,10 @@ export function findZFighting(root, {
     const dot = t.nx * u.nx + t.ny * u.ny + t.nz * u.nz;
     if (dot < SAME_NORMAL && !((t.two || u.two) && -dot >= SAME_NORMAL)) return;
     if (Math.abs(t.d * t.s - u.d * u.s) > tolerance) return;
+    // `d` is measured from the world's origin, so a small triangle's rounding is multiplied by how far
+    // out it stands: a 0.06 check 80 units away read 0.001 off paint it is 0.02 clear of (the car on the
+    // robo-taxi board, city/roboboard.js). Asked again of the gap itself, where the two are.
+    if (gapBetween(t, u) > tolerance) return;
     if (t.shade !== null && t.shade === u.shade) return;
     // Cheap reject on the world-space boxes before clipping.
     const pt = t.p; const pu = u.p;

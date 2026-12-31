@@ -20,6 +20,7 @@ import {
 import { createTaxiMesh, TAXI_ROLL_PIVOT, TAXI_SCALE } from '../geometry/taxi.js';
 import { inkAs, stampPolice } from '../game/inkclass.js';
 import { convertibleGeometry, convertibleInteriorGeometry, westfaliaGeometry } from '../geometry/classics.js';
+import { copCarGeometry, copWheelGeometry, copCarGloss, COP_CLASSIC } from '../geometry/copcar.js';
 import { bumperGeometries, bumperAt, bumperLength, BUMPER_D, BUMPER_H } from '../geometry/bumpers.js';
 import { bumperHinge, lampSocket, lampHang } from '../geometry/damage.js';
 import { mirrorGeometries, CAR_BODY_TOP } from '../geometry/mirrors.js';
@@ -3802,6 +3803,8 @@ const TRUCK_CAB_LEN = TRUCK_LEN * 0.3;
 const TRUCK_CAB_X = TRUCK_LEN / 2 - TRUCK_CAB_LEN / 2 - 0.1; // 0.1 nose gap
 const TRUCK_CAB_Y = TRUCK_BASE_Y + 0.4 + 0.55;
 const TRUCK_RAKE = 0.5;   // how far the cab's top front edge sits behind its bottom one
+/** The middle of the cab's metal roof, on top of it: where a light would stand. */
+export const TRUCK_ROOF = { x: TRUCK_CAB_X - TRUCK_RAKE / 2, y: TRUCK_CAB_Y + 0.55 + 0.14 - 0.04 };
 // Exported for game/flatbed.js, which swaps one truck's box for an open deck in exactly this
 // footprint: the deck has to sit on the chassis top the box sat on, or it floats or sinks.
 // The box runs from its tail gap up to a set gap behind the cab, so its length follows the cab
@@ -4905,7 +4908,7 @@ export function createTraffic(
     setHighlight: setTaxiHighlight, setSteer: setTaxiSteer, setLights: setTaxiLights,
     damage: taxiDamage, setDoor: setTaxiDoor, signLamp: taxiSignLamp, updateSign: updateTaxiSign,
     settleSign: settleTaxiSign, douseSign: douseTaxiSign, setParts: setTaxiParts, updatePaint: updateTaxiPaint,
-    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, jet: taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setFez, setCoat: setTaxiCoat, setWash: setTaxiWash, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
+    setGlove: setTaxiGlove, setSeat: setTaxiSeat, seatFrame, jet: taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setFez, setBobbles, setCoat: setTaxiCoat, setWash: setTaxiWash, setInk, partMesh: taxiPartMesh, trunkLoad, setTrunkLoose,
     rollWheels: rollTaxiWheels, noseReach: taxiNoseReach, rideHeight: taxiRideHeight, stockWheels: taxiStockWheels,
   } = createTaxiMesh();
   scene.add(inkAs(taxiGroup, 'taxi'));
@@ -5161,12 +5164,13 @@ export function createTraffic(
   // Sized for every ambient slot like the rest of them, and drawn to `ambient.length` — an unlit
   // bar is a zero-scale matrix in a buffer that is already there, so the cost of a fleet that is
   // mostly *not* police is a matrix write per car per frame and nothing on screen.
+  const roundSirenPod = () => sirenPodGeometry({ round: true });
   const sirenRedMesh = lightMesh(
     'carSirenRed', sirenRedMaterial, [sirenRedAnchor(CABIN_X, CABIN_TOP)], ambient,
-    sirenPodGeometry, 'siren');
+    roundSirenPod, 'siren');
   const sirenBlueMesh = lightMesh(
     'carSirenBlue', sirenBlueMaterial, [sirenBlueAnchor(CABIN_X, CABIN_TOP)], ambient,
-    sirenPodGeometry, 'siren');
+    roundSirenPod, 'siren');
   // One lamp in a stride of `LIGHT_PODS`, so the second slot of every car is never written — and an
   // InstancedMesh starts at the identity, which would park a lit pod at the world origin. Zeroed
   // once here; nothing writes those slots afterwards except the wreck, which writes zero too.
@@ -5232,6 +5236,41 @@ export function createTraffic(
     }
     classicMeshes[model] = classic;
   }
+  // The police car (geometry/copcar.js), on the same terms: a body of its own in the same index
+  // space, drawn for a car while it is `police`. Its colours are baked, so its instance colour is
+  // white, and it brings its own steered wheels and its own bumpers. Under `?copcar=classic` there
+  // is none, and a cop is the ordinary car in blue under `policeCabMesh` again.
+  //
+  // **Its count is not the fleet's.** It is a few thousand triangles where a sedan is under one,
+  // and an instanced mesh runs every instance through the vertex shader, collapsed or not. So the
+  // pair is drawn to `ambient.length` only on a frame some instance of it is live, and to zero
+  // otherwise, which is most of a run: see `copLive`.
+  let copMesh = null;
+  let copWheelMesh = null;
+  if (!COP_CLASSIC) {
+    const geometry = copCarGeometry();
+    copMesh = neverCull(new THREE.InstancedMesh(
+      geometry, propMaterial({ smooth: true, gloss: copCarGloss() }), MAX_AMBIENT));
+    copMesh.name = 'carPolice';
+    const wheel = copWheelGeometry();
+    copWheelMesh = neverCull(new THREE.InstancedMesh(
+      wheel, propMaterial({ smooth: true, gloss: { geometry: wheel } }), MAX_AMBIENT * FRONT.length));
+    copWheelMesh.name = 'carPoliceWheels';
+    for (const inst of [copMesh, copWheelMesh]) {
+      inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      inst.castShadow = true;
+      inst.receiveShadow = true;
+      for (let i = 0; i < inst.instanceMatrix.count; i++) inst.setMatrixAt(i, collapsed);
+    }
+    for (let i = 0; i < MAX_AMBIENT; i++) copMesh.setColorAt(i, white);
+    copMesh.count = 0;
+    copWheelMesh.count = 0;
+    classicMeshes.police = copMesh;
+    // The ghost outline masks a car's wheels from the mesh that draws them (game/carghosts.js).
+    copMesh.userData.wheels = copWheelMesh;
+  }
+  /** Whether any cop car was drawn as an instance this frame. Set by `writeAmbient`. */
+  let copLive = false;
   const classicList = Object.values(classicMeshes);
   // The convertible's interior and driver: untinted, so a mesh of their own rather than part of a
   // body the fleet paints (see convertibleInteriorGeometry). Rides the convertible's matrix and is collapsed
@@ -5247,10 +5286,12 @@ export function createTraffic(
   for (let i = 0; i < MAX_AMBIENT; i++) interiorMesh.setMatrixAt(i, collapsed);
   // Every mesh the classics add, for anything that has to treat them all alike (counts, the
   // per-frame upload, and main.js's occluder, outline and hide lists).
-  const classicDrawn = [...classicList, interiorMesh];
-  // Which classic body a car is drawn with, or null for the ordinary one. A cop is always the
-  // ordinary car — the white cab and the siren bar are built to its roof — and so is a truck.
-  const modelOf = (car) => (car.isTruck || car.police ? null : car.model ?? null);
+  const classicDrawn = [...classicList, interiorMesh, ...(copWheelMesh ? [copWheelMesh] : [])];
+  // Which body of its own a car is drawn with, or null for the ordinary one. A cop is always the
+  // police car, whatever classic it was drawn as, and a truck is always a truck.
+  const modelOf = (car) => (car.isTruck ? null : car.police ? (copMesh ? 'police' : null) : car.model ?? null);
+  /** The mesh that draws this car's steered front wheels. */
+  const wheelMeshFor = (car) => (car.isTruck ? truckWheelMesh : modelOf(car) === 'police' ? copWheelMesh : wheelMesh);
   /** The instanced mesh that draws this car's body this frame. */
   const bodyMeshFor = (car) => (car.isTruck ? truckMesh : classicMeshes[modelOf(car)] ?? mesh);
 
@@ -5265,7 +5306,9 @@ export function createTraffic(
   // The Westfalia's two-tone is baked, so its instance colour is white — and so are its front
   // wheels', to match the rear pair baked into the same untinted body. Every body mesh gets the
   // car's colour at its index, drawn or not, so a slot is right whichever body it next wears.
-  const tintOf = (car) => (modelOf(car) === 'westfalia' ? white : bodyColor(car));
+  // The police car's is baked too, and it goes ghost purple with the rest when it is running scared.
+  const tintOf = (car) => (modelOf(car) === 'westfalia' || (modelOf(car) === 'police' && !car.scared)
+    ? white : bodyColor(car));
   const paint = (car, index) => {
     tint.set(tintOf(car));
     mesh.setColorAt(index, tint);
@@ -5291,17 +5334,75 @@ export function createTraffic(
   /**
    * Grow the ambient traffic toward `n` total vehicles, taxi included.
    *
-   * **It only ever grows.** Difficulty ramps one way, and removing a car would mean deleting one
-   * out of the middle of the instance buffer while the player watches — every index after it
-   * shifts, and the car itself vanishes from a road it was visibly driving down.
+   * It only ever grows. Arcade's shifts, which take ordinary cars off the road for the cops and
+   * robo-taxis they bring, go through `fitCarCount` below.
    *
    * Adds at most one car per call and gives up quietly when the draw can't find a legal spot, so
    * a saturated network just tries again on the next frame rather than looping.
    */
   function setCarCount(n) {
     const want = Math.max(cars.length, Math.min(MAX_CARS, Math.round(n)));
-    if (cars.length >= want) return;
+    if (cars.length < want) addCar();
+  }
 
+  /**
+   * Take the *ordinary* traffic toward `n`, taxi included and police and guests left out, one car a
+   * call: up the way `setCarCount` goes, and down by retiring the car furthest from the taxi.
+   */
+  function fitCarCount(n) {
+    let have = 0;
+    for (const car of cars) if (!car.police && !car.guest) have += 1;
+    const want = Math.max(1, Math.min(MAX_CARS, Math.round(n)));
+    if (have < want) addCar();
+    else if (have > want) retireCar();
+  }
+
+  /**
+   * Take one ordinary car off the road, out of sight: SPAWN_CLEARANCE from the taxi, the distance
+   * cars arrive at. Only one that is plainly driving down a lane, so nothing a game module has in
+   * hand (staged at the drive-through, wrecked, routed, mid-pass) goes from under it. Never a truck:
+   * the flatbed is one. False when none qualifies, and the caller asks again next frame.
+   *
+   * The hole it leaves in the instance buffer is filled by the last ordinary car and that car's slot
+   * by the last cop, which keeps the police a contiguous block at the tail; `policeCars` turns with
+   * them, the other way round from `addCar`. Each slot is collapsed as it is vacated: a live car is
+   * written again this frame, and a wrecked one is drawn by its shell and never is, so moved in on top
+   * of somebody else's matrices it would leave a parked ghost of them there for the rest of the run.
+   */
+  function retireCar() {
+    let car = null;
+    let far = SPAWN_CLEARANCE;
+    const end = ambient.length - policeCars.length;
+    for (let k = 0; k < end; k++) {
+      const c = ambient[k];
+      if (c.state !== 'drive' || c.crashed || c.staged || c.flat || c.skin || c.passing || c.knock || c.route?.length) continue;
+      const d = Math.hypot(c.x - taxi.x, c.z - taxi.z);
+      if (d > far) { far = d; car = c; }
+    }
+    if (!car) return false;
+    const fill = (from, to) => {
+      if (from === to) return;
+      const moved = ambient[from];
+      ambient[to] = moved;
+      moved.instanceIndex = to;
+      paint(moved, to);
+    };
+    const last = ambient[end - 1];
+    collapseInstances(car);
+    if (last !== car) collapseInstances(last);
+    fill(end - 1, car.instanceIndex);
+    if (policeCars.length) {
+      fill(ambient.length - 1, end - 1);
+      policeCars.unshift(policeCars.pop());
+    }
+    ambient.pop();
+    car.instanceIndex = -1;
+    cars.splice(cars.indexOf(car), 1);
+    countPolice();
+    return true;
+  }
+
+  function addCar() {
     const before = cars.length;
     spawnCars(rng, 1, cars, ({ lane, s }) => {
       // A closed lane has no traffic *because* nothing turns into it, and a car materialising
@@ -5388,8 +5489,8 @@ export function createTraffic(
   // and are taken off the road again at the end.
   //
   // **They live at the tail of `ambient`, which is what makes taking them off cheap.** Removing a
-  // car out of the *middle* of an instance buffer is the thing `setCarCount` refuses to do — every
-  // index after it shifts and the car vanishes off a road it was visibly driving down. At the tail
+  // car out of the *middle* of an instance buffer takes surgery (`retireCar`): the hole has to be
+  // filled and whatever fills it repainted. At the tail
   // there is no index after it: the count comes down, the matrices beyond it are never read, and
   // nothing else moves. Keeping them contiguous is why `setCarCount` slots a new density car in at
   // the head of the police block rather than behind it.
@@ -5961,7 +6062,7 @@ export function createTraffic(
     // PALETTE.carBody at this car's own colorIndex; a truck's cargo box is a second, separately
     // coloured mesh added below only for a truck.
     const bodyInst = bodyMeshFor(car);
-    const wheelInst = car.isTruck ? truckWheelMesh : wheelMesh;
+    const wheelInst = wheelMeshFor(car);
     const front = car.isTruck ? TRUCK_FRONT : FRONT;
 
     // Copies of the fleet's own materials (`cloneProp`), so the wreck keeps the paint it was
@@ -6005,7 +6106,8 @@ export function createTraffic(
     // ends, unpainted, on a material of their own so the chrome is not tinted the car's colour.
     const bumperInst = car.isTruck ? truckBumperMesh : bumperMesh;
     const chrome = cloneProp(bumperInst.material);
-    for (const end of BUMPER_ENDS) {
+    // The police car's bumpers are part of its body.
+    for (const end of bodyInst === copMesh ? [] : BUMPER_ENDS) {
       const bar = new THREE.Mesh(bumperInst.geometry, chrome);
       bumperAt(car.isTruck ? TRUCK_LEN : CAR_LEN, end, bar.position);
       bar.castShadow = true;
@@ -6034,14 +6136,15 @@ export function createTraffic(
       driver.castShadow = true;
       driver.receiveShadow = true;
       shell.add(driver);
-      interiorMesh.setMatrixAt(car.instanceIndex, ZERO_MATRIX);
-      interiorMesh.instanceMatrix.needsUpdate = true;
     }
     if (car.police && !car.isTruck) {
-      const cab = new THREE.Mesh(policeCabMesh.geometry, cloneProp(policeCabMesh.material));
-      cab.castShadow = true;
-      cab.receiveShadow = true;
-      shell.add(cab);
+      // (The police car of geometry/copcar.js has its white roof in its body.)
+      if (!copMesh) {
+        const cab = new THREE.Mesh(policeCabMesh.geometry, cloneProp(policeCabMesh.material));
+        cab.castShadow = true;
+        cab.receiveShadow = true;
+        shell.add(cab);
+      }
       // ...and its siren bar, dark: the housing and its two painted lenses. The lit pods go (below)
       // because a bar still strobing on a wreck says the police are still coming, but the bar itself
       // is bolted to the roof and goes where the roof goes. Left out, it vanished on impact.
@@ -6053,7 +6156,21 @@ export function createTraffic(
     }
     scene.add(shell);
 
-    // Collapse everything the copy replaces — body instance and both wheel instances.
+    collapseInstances(car);
+    return shell;
+  }
+
+  /** Take a fleet car's instances off the screen at its index: body, wheels, bumpers and every lamp. */
+  function collapseInstances(car) {
+    const bodyInst = bodyMeshFor(car);
+    const wheelInst = wheelMeshFor(car);
+    const front = car.isTruck ? TRUCK_FRONT : FRONT;
+    const bumperInst = car.isTruck ? truckBumperMesh : bumperMesh;
+    if (!car.isTruck) {
+      interiorMesh.setMatrixAt(car.instanceIndex, ZERO_MATRIX);
+      interiorMesh.instanceMatrix.needsUpdate = true;
+    }
+    // Everything the copy replaces — body instance and both wheel instances.
     matrix.compose(pos.set(car.x, ROAD_Y, car.z), quat.identity(), ZERO_SCALE);
     bodyInst.setMatrixAt(car.instanceIndex, matrix);
     for (let w = 0; w < front.length; w++) {
@@ -6105,7 +6222,6 @@ export function createTraffic(
       truckBoxMesh.setMatrixAt(car.instanceIndex, matrix);
       truckBoxMesh.instanceMatrix.needsUpdate = true;
     }
-    return shell;
   }
 
   // **Every part `wreckShell` can build, once, for the boot's warm-up to draw** (game/warmup.js).
@@ -6122,7 +6238,7 @@ export function createTraffic(
     warm.name = 'wreckShellWarm';
     warm.visible = false;
     const parts = [mesh, truckMesh, ...classicList, wheelMesh, truckWheelMesh, bumperMesh, truckBumperMesh,
-      truckBoxMesh, interiorMesh, policeCabMesh, sirenHousingMesh];
+      truckBoxMesh, interiorMesh, policeCabMesh, sirenHousingMesh, ...(copWheelMesh ? [copWheelMesh] : [])];
     for (const inst of parts) {
       const part = new THREE.Mesh(inst.geometry, alsoWarmAs(cloneProp(inst.material), FADED_SHELL));
       part.castShadow = true;
@@ -6226,8 +6342,11 @@ export function createTraffic(
    */
   function writeAmbient(car) {
     const bodyInst = bodyMeshFor(car);
-    const wheelInst = car.isTruck ? truckWheelMesh : wheelMesh;
+    const wheelInst = wheelMeshFor(car);
     const front = car.isTruck ? TRUCK_FRONT : FRONT;
+    const cop = bodyInst === copMesh;
+    // A skinned cop's instance is collapsed (the patrol cruiser draws it), so it is not one to draw.
+    if (cop && !car.skin) copLive = true;
     // For the ink's outlines (game/inkclass.js), and off again before the wheels compose through it.
     stampPolice(matrix, car);
     bodyInst.setMatrixAt(car.instanceIndex, matrix);
@@ -6255,6 +6374,10 @@ export function createTraffic(
       wheelLocal.compose(wheelPos, wheelQuat, scl);
       wheelMatrix.multiplyMatrices(matrix, wheelLocal);
       wheelInst.setMatrixAt(car.instanceIndex * front.length + w, wheelMatrix);
+      // ...and the pair it is not wearing, collapsed, like the bodies above.
+      if (copWheelMesh && !car.isTruck) {
+        (cop ? wheelMesh : copWheelMesh).setMatrixAt(car.instanceIndex * front.length + w, ZERO_MATRIX);
+      }
     }
 
     writeLamps(car, 1);
@@ -6267,6 +6390,11 @@ export function createTraffic(
     const hanging = car.wear?.bumper;
     for (let e = 0; e < 2; e++) {
       const end = BUMPER_ENDS[e];
+      if (cop) {
+        // The police car's bumpers are part of its body.
+        bumperInst.setMatrixAt(car.instanceIndex * 2 + e, ZERO_MATRIX);
+        continue;
+      }
       if (hanging && hanging.end === end) {
         bumperHinge(len, car.isTruck ? TRUCK_W : CAR_W, hanging.side, end, hanging.lift,
           bumperPos, bumperEuler);
@@ -6307,7 +6435,9 @@ export function createTraffic(
       lightLocal.compose(SIREN_HOUSING_AT, LIGHT_QUAT, lightScale.setScalar(cap));
       lightMatrix.multiplyMatrices(matrix, lightLocal);
       sirenHousingMesh.setMatrixAt(car.instanceIndex, lightMatrix);
-      lightLocal.makeScale(cap, cap, cap);
+      // The white cab is the ordinary car's (`?copcar=classic`): the police car has its roof on.
+      const cab = copMesh ? 0 : cap;
+      lightLocal.makeScale(cab, cab, cab);
       lightMatrix.multiplyMatrices(matrix, lightLocal);
       policeCabMesh.setMatrixAt(car.instanceIndex, lightMatrix);
     }
@@ -6847,6 +6977,10 @@ export function createTraffic(
       });
     };
 
+    /** Stopped at its line with a left next on its route. */
+    const standingLeft = (car) => car.v < 0.05 && car.state === 'drive' && Boolean(car.route?.length)
+      && car.lane.length - car.s < STOP_SETBACK + 0.1 && exitToward(net, car.lane, car.route[0])?.hand === 'left';
+
     /** Left turns yield to oncoming traffic close to the same intersection. */
     const leftYieldBlocked = (car) => {
       if (car.boost && priorityCovers(car.i, car.j)) {
@@ -6865,6 +6999,11 @@ export function createTraffic(
         // taker, and the two cars stood side by side at its start (`holdsLine`, game/race.js).
         // Yielding to the rival deadlocked every left across it for the whole half-minute offer.
         if (other.holdsLine && other.v < 0.05) return false;
+        // Two cars facing each other at a stand, each turning left on a route, each yielding to the
+        // other for good. An unrouted car re-rolls its turn out of it; a routed one never does, and two
+        // robo-taxis stood at one junction for 136 s and more with a street queued behind each (two of
+        // them in tools/probe.mjs's `shift robos` run). The first in the fleet's order goes.
+        if (standingLeft(other) && standingLeft(car) && cars.indexOf(car) < cars.indexOf(other)) return false;
         const otherDist = other.lane.length - other.s;
         return otherDist >= 0 && otherDist < YIELD_RANGE;
       });
@@ -8839,7 +8978,8 @@ export function createTraffic(
           car.archHopLane = car.lane.id;
           // A kick still being carried is the drift launch, if the far bank lets the taxi fly
           // straight over it — see DRIFT_LAUNCH_LEN.
-          const kicked = car.drift?.phase === 'carry'
+          // The rocket engine is a kick of its own (`archAir`, off the shop's `gearFor`), at its own top speed.
+          const kicked = car.drift?.phase === 'carry' || car.archAir === true
             || (car.kickSpentAt != null && car.travelled - car.kickSpentAt <= DRIFT_LAUNCH_GRACE);
           // Free-driving, the far bank's exit is a dice roll the player never sees, and losing the
           // jackpot to it reads as the game forgetting the kick. With no route, fly straight on.
@@ -8862,6 +9002,7 @@ export function createTraffic(
             }
           }
           car.kickSpentAt = null;
+          if (big && car.archAir) car.v = Math.max(car.v, boostCruise() * motorOf(car));
           // The roll goes the way the drift threw the tail (`driftSign`), so a left-hander onto the
           // bridge and a right-hander spin the taxi opposite ways.
           launchHop(car, big, { spin: -(car.driftSign || -1) });
@@ -9550,6 +9691,12 @@ export function createTraffic(
     sirenHousingMesh.instanceMatrix.needsUpdate = true;
     policeCabMesh.instanceMatrix.needsUpdate = true;
     for (const classic of classicDrawn) classic.instanceMatrix.needsUpdate = true;
+    if (copMesh) {
+      // To the whole fleet while a cop is drawn, and to nothing while none is: see `copMesh`.
+      copMesh.count = copLive ? ambient.length : 0;
+      copWheelMesh.count = copMesh.count * FRONT.length;
+      copLive = false;
+    }
     headMesh.count = brakeMesh.count;
     truckHeadMesh.count = truckBrakeMesh.count;
     coneMesh.count = brakeMesh.count;
@@ -9576,8 +9723,8 @@ export function createTraffic(
 
   return {
     /** The shop parts' own handles on the drawn taxi (geometry/taxi.js): the glove's stretch, a part's mesh. */
-    setTaxiGlove, setTaxiSeat, seatFrame, taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setFez, setTaxiCoat, setTaxiWash, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
-    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, updateTaxiPaint, setCarCount, mesh,
+    setTaxiGlove, setTaxiSeat, seatFrame, taxiJet, magnetFrame, rockMagnet, poseGoose, poseOil, spinDisco, setBeacon, beaconLamp, setDog, tongueTip, setMohawk, setFez, setBobbles, setTaxiCoat, setTaxiWash, setInk, taxiPartMesh, trunkLoad, setTrunkLoose,
+    cars, taxi, taxiGroup, taxiDamage, setTaxiOccupied, setTaxiHighlight, setTaxiDoor, setTaxiParts, taxiNoseReach, taxiRideHeight, taxiStockWheels, updateTaxiPaint, setCarCount, fitCarCount, mesh,
     settleTaxiSign,
     wheelMesh, barMesh, update, warmup,
     /**

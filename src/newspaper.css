@@ -30,7 +30,13 @@
 .press-pile > * { position: absolute; left: 0; bottom: 0; display: block; }
 .press-tap {
   position: absolute; left: 0; right: 0; text-align: center; font: 600 14px/20px var(--game-font); color: #fff;
-  opacity: 0.75; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); pointer-events: none;
+  opacity: 0.9; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); pointer-events: none;
+  bottom: 18px; animation: press-tap 0.28s var(--tap-at, 0s) both, press-pulse 1.8s calc(var(--tap-at, 0s) + 0.28s) ease-in-out infinite;
+}
+/* The run-end screen's own pulse (`run-end-pulse` in index.html), over the shadow that keeps it readable. */
+@keyframes press-pulse {
+  0%, 100% { opacity: 0.9; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 0 rgba(255, 255, 255, 0); }
+  50% { opacity: 0.5; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 14px rgba(255, 255, 255, 0.6); }
 }
 
 /* --- The strips ------------------------------------------------------------------------------- */
@@ -39,14 +45,16 @@
   position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 27; overflow: hidden;
   touch-action: none; user-select: none; -webkit-user-select: none;
 }
-/* The stick and the pedals still feel the thumbs through them, as through the black they replaced. */
+/* The stick and the pedals keep track of the thumbs through them, but nothing drives (`controlsHidden` in main.js):
+   a thumb still down when they are back on screen takes hold without lifting. */
 body.steer-stick #shift-strips { pointer-events: none; }
 /* A pause under them (the app put away mid-strip) is its menu's screen; their clock holds meanwhile. */
 body.is-paused #shift-strips { visibility: hidden; }
-/* The strips have the screen: the HUD goes, but the controls keep feeling the thumbs on them. */
-body.strips-up :is(#hud, #pause, #item-slot, #cargo-dock, #boost, #boost-meter, #brake, #gas, #stick,
+/* The strips have the screen: the HUD goes. `shift-due` is a run's first strips on their way (`firstShiftComing`
+   in main.js), so the controls never come up ahead of them. */
+body:is(.strips-up, .shift-due) :is(#hud, #pause, #item-slot, #cargo-dock, #boost, #boost-meter, #brake, #gas, #stick,
   #rider-finder-stack, #taxi-finder, #fare-pointers, #near-miss) { opacity: 0 !important; transition: opacity 0.15s ease; }
-body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { pointer-events: none !important; }
+body:is(.strips-up, .shift-due) :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { pointer-events: none !important; }
 
 .strip { position: absolute; transform: rotate(-2.5deg); }
 .strip > svg { position: absolute; left: 0; top: 0; overflow: visible; filter: drop-shadow(0 7px 8px rgba(0, 0, 0, 0.45)); }
@@ -78,7 +86,17 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 }
 .strip-row .press-name { font-size: 32px; margin-right: auto; white-space: nowrap; }
 .strip-stat { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
-.strip-alarm { display: block; width: 50px; height: 65px; transform-origin: 50% 90%; }
+/* What the shift brings for the first time, where "Ready?" is: a paper cut-out standing over the strip's
+   edge, popped on as the strip lands, and its name under a small "New this shift". */
+.strip-fresh { display: flex; flex-direction: column; margin-right: auto; white-space: nowrap; }
+.strip-fresh > span:first-child { font: 700 14px/18px var(--game-font); }
+.strip-row .strip-fresh .press-name { font-size: 30px; line-height: 34px; margin: 0; }
+.strip-cut {
+  position: absolute; display: block; height: auto; pointer-events: none;
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.35)); animation: strip-cut 0.3s 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+@keyframes strip-cut { from { opacity: 0; transform: scale(0.4) rotate(-14deg); } 40% { opacity: 1; } to { transform: none; } }
+.strip-alarm { display: block; width: 60px; height: 68px; transform-origin: 50% 90%; }
 .strip-pop { animation: strip-pop 0.26s 0.68s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
 @keyframes strip-pop { from { transform: scale(0); } to { transform: none; } }
 /* The alarm drops onto the strip, squashes, and rattles itself still. */
@@ -106,7 +124,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   62.5% { transform: translateX(-3.9px) rotate(-1.7deg); } 75% { transform: translateX(2.6px) rotate(1.2deg); }
   87.5% { transform: translateX(-1.3px) rotate(-0.6deg); }
 }
-#shift-strips .press-tap { bottom: 18px; animation: press-tap 0.28s 2.1s both; }
+#shift-strips .press-tap { --tap-at: 2.1s; }
 @keyframes press-tap { from { opacity: 0; } }
 #shift-strips .is-leaving .press-tap { animation: none; opacity: 0; }
 
@@ -117,7 +135,11 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 .press-stage.is-tall .strip .press-headline { left: 20px; top: 28px; font-size: 54px; line-height: 66px; }
 .press-stage.is-tall .strip-row { left: 20px; right: 20px; height: 112px; flex-wrap: wrap; align-content: center; gap: 4px 32px; font-size: 32px; line-height: 40px; }
 .press-stage.is-tall .strip-row .press-name { width: 100%; font-size: 25px; line-height: 32px; }
-.press-stage.is-tall .strip-alarm { width: 38px; height: 49px; margin: -5px 0; }
+.press-stage.is-tall .strip-alarm { width: 45px; height: 51px; margin: -5px 0; }
+.press-stage.is-tall .strip-fresh { width: 100%; }
+.press-stage.is-tall .strip-fresh > span:first-child { font-size: 12px; line-height: 15px; }
+.press-stage.is-tall .strip-row .strip-fresh .press-name { width: auto; font-size: 25px; line-height: 30px; }
+.press-stage.is-tall .strip-cut { right: -4px; top: -22px; }
 
 /* --- The front page --------------------------------------------------------------------------- */
 
@@ -129,7 +151,7 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 @keyframes paper-city { from { opacity: 0; } }
 
 .paper {
-  position: absolute; left: 77px; top: 14px; width: 690px; height: 306px; box-sizing: border-box; padding: 10px 24px;
+  position: absolute; left: 77px; top: 24px; width: 690px; height: 306px; box-sizing: border-box; padding: 10px 24px;
   background: var(--press-paper); transform: rotate(-2deg);
   box-shadow: 0 14px 0 -4px var(--press-fold), 0 24px 50px rgba(0, 0, 0, 0.5);
   animation: paper-spin 0.91s both;
@@ -149,6 +171,11 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   right: 6px; top: 6px; width: 26px; height: 26px; border-radius: 4px; background: var(--press-paper);
 }
 .paper-photo .reel-expand svg { stroke: var(--press-ink); stroke-linecap: butt; stroke-linejoin: miter; width: 18px; height: 18px; }
+.paper-photo .reel-share {
+  position: absolute; left: 6px; bottom: 6px; height: 30px; padding: 0 11px 0 8px; gap: 4px; border-radius: 4px;
+  background: var(--press-yellow, #F5C130); color: var(--press-ink); font: 700 14px/1 var(--game-font);
+}
+.paper-photo .reel-share svg { width: 17px; height: 17px; }
 .paper-story { flex: 1; min-width: 0; }
 .paper-line { font-size: 15px; line-height: 19px; text-wrap: pretty; }
 .paper-by { display: flex; align-items: center; width: max-content; font-size: 13px; font-weight: 700; line-height: 18px; margin-top: 3px; }
@@ -178,7 +205,17 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   animation: paper-mark 0.38s 1.24s cubic-bezier(0.3, 0.1, 0.25, 1) both;
 }
 @keyframes paper-mark { from { background-size: 0% 100%; } }
-#run-end .press-stage .press-tap { bottom: 18px; animation: press-tap 0.28s 1.82s both; }
+/*
+ * In the bottom right corner, where the page's tilt leaves the most room under it: its fold is at 335 where
+ * they start and 328 at its corner, of the stage's 390, so the words (352 to 372) stand clear of it and of
+ * the screen's edge. Upright there is no such corner, and they sit either side of the middle.
+ */
+#run-end .press-stage .paper-choices { left: auto; right: 20px; bottom: 6px; display: flex; justify-content: flex-end; opacity: 1; animation: press-tap 0.28s 1.82s both; }
+.paper-choices button {
+  width: 120px; height: 44px; padding: 0; border: 0; background: none; color: inherit; font: 600 16px/20px var(--game-font);
+  text-shadow: inherit; cursor: pointer; pointer-events: auto;
+}
+.paper-choices button:active { opacity: 0.6; }
 
 /* Upright: one column, the headline on up to two lines, the runs under the story. */
 .press-stage.is-tall .paper { left: 18px; top: 36px; width: 354px; height: auto; padding: 12px 18px 16px; }
@@ -189,7 +226,33 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
 .press-stage.is-tall .paper-story > :not(.paper-stat) { grid-column: 1 / -1; }
 .press-stage.is-tall .paper-line { font-size: 16px; line-height: 21px; }
 .press-stage.is-tall .paper-runs { width: 100%; border-left: 0; border-top: 2px solid var(--press-ink); padding: 8px 0 0; }
-#run-end .press-stage.is-tall .press-tap { bottom: 10px; }
+#run-end .press-stage.is-tall .paper-choices { left: 0; right: 0; bottom: 0; justify-content: center; gap: 20px; }
+.is-tall .paper-choices button { width: 150px; height: 52px; }
+
+/* A move the garage has just sold (game/driftpage.js): the same page over the shop, with steps for a story. */
+.paper-over { position: absolute; inset: 0; z-index: 2000; overflow: hidden; touch-action: none; cursor: pointer; }
+.paper-over > .paper-dim { animation: paper-city 0.35s ease-out both; }
+.paper-over .paper { top: 14px; }
+.paper-over .paper-columns { gap: 18px; }
+.paper-over .paper-photo > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.paper-over .press-tap { --tap-at: 1s; }
+.paper-step {
+  display: flex; align-items: center; gap: 10px; border-top: 2px solid var(--press-ink); margin-top: 5px; padding-top: 5px;
+  font-size: 19px; font-weight: 700; line-height: 26px; white-space: nowrap;
+}
+.paper-step b {
+  flex: none; width: 26px; height: 26px; background: var(--press-ink); color: var(--press-paper); text-align: center;
+  font: 400 18px/27px var(--press-headline);
+}
+.paper-hl {
+  padding: 0 4px; background: linear-gradient(var(--press-yellow), var(--press-yellow)) no-repeat; background-size: 100% 100%;
+  animation: paper-mark 0.38s 1.1s cubic-bezier(0.3, 0.1, 0.25, 1) both;
+}
+.paper-step .paper-hl { animation-delay: 1.4s; }
+.press-stage.is-tall .paper-story.paper-lesson { display: block; }
+.press-stage.is-tall .paper-step { margin-top: 8px; padding-top: 8px; font-size: 21px; }
+.paper-over .press-stage.is-tall .paper { top: 90px; }
+.paper-over .press-stage.is-tall .press-tap { bottom: 60px; }
 
 @media (prefers-reduced-motion: reduce) {
   .press-stage *, .paper-city, .paper-dim { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
@@ -274,3 +337,70 @@ body.strips-up :is(#pause, #item-slot, #rider-finder-stack, #taxi-finder) { poin
   .speech-paper.speech-docked.speech-perched > .speech > .speech-body, .speech-paper.speech-docked.speech-perched.is-open > .speech > .speech-body,
   .speech-paper.speech-docked.speech-perched.is-closing > .speech > .speech-body { transform: rotate(var(--tilt)); transition: opacity 0.2s ease; }
 }
+
+/* Shop, through the break between two shifts (game/shiftdone.js): the same yellow scrap as an offer's. index.html
+   places it. It turns and lands on `rotate` and `scale`, which leaves `transform` to the press. */
+#shop-now.is-paper {
+  box-sizing: border-box; width: 146px; min-width: 0; height: 52px; padding: 0; border: 0; border-radius: 0; background: none;
+  color: var(--press-ink); font: 400 35px/53px 'Anton', Impact, sans-serif; letter-spacing: 1px; text-transform: uppercase;
+  rotate: -2deg; animation: shop-paper-in 0.24s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+#shop-now.is-paper > svg {
+  position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.42));
+}
+#shop-now.is-paper > span { position: relative; display: block; text-align: center; pointer-events: none; }
+@keyframes shop-paper-in { from { opacity: 0; rotate: -11deg; scale: 1.45; } 35% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { #shop-now.is-paper { animation: shop-now-in 0.3s ease-out; } }
+
+/* The shift's seconds and its fares, top centre (game/shiftpaper.js): a scrap of the front page, its rule along
+   the top. index.html's `#shift-bar` places it. In the px of the board Tyler picked (2026-12-28). */
+#shift-bar.is-paper { width: max-content; height: 41px; text-shadow: none; }
+#shift-bar.is-paper .paper-page {
+  position: relative; box-sizing: border-box; display: flex; align-items: center; height: 40px; padding: 7px 9px 0;
+  rotate: -0.8deg; border-radius: 1.5px; background: var(--press-paper); color: var(--press-ink);
+  box-shadow: 1.5px 4px 0 -0.5px var(--press-fold); filter: drop-shadow(0 2px 2.5px rgba(0, 0, 0, 0.45));
+  font: 400 26px/27px 'Anton', Impact, sans-serif; letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap;
+}
+#shift-bar.is-paper .paper-page::before {
+  content: ''; position: absolute; left: 7px; right: 7px; top: 3.8px; height: 2.4px; background: currentColor;
+}
+/* A fixed box, so the page does not breathe with every second. */
+#shift-bar.is-paper .paper-time { position: relative; display: grid; place-items: center; width: 56px; height: 27px; }
+#shift-bar.is-paper .paper-time[hidden], #shift-bar.is-paper:not(.is-words) .paper-words { display: none; }
+#shift-bar.is-paper.is-words :is(.paper-line, .paper-rider, .paper-count) { display: none; }
+#shift-bar.is-paper .paper-number { display: block; }
+#shift-bar.is-paper .paper-line { width: 1.5px; height: 25px; margin: 0 8px 0 7px; background: currentColor; }
+#shift-bar.is-paper .paper-rider {
+  display: block; overflow: visible; margin-right: 1px; fill: var(--press-green); stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round;
+}
+#shift-bar.is-paper .paper-count { display: block; padding: 0 3px; }
+#shift-bar.is-paper.is-warn .paper-time { background: var(--press-red); color: var(--press-torn); }
+#shift-bar.is-paper.is-made .paper-count { background: var(--press-green); }
+#shift-bar.is-paper.is-alarm .paper-count { color: var(--press-red); }
+#shift-bar.is-paper.is-clock :is(.paper-number, .paper-line) { visibility: hidden; }
+#shift-bar.is-paper .shift-clock-alarm {
+  position: absolute; left: 50%; top: 50%; width: 280px; height: 280px; margin: -152px 0 0 -140px; scale: 0.75; pointer-events: none;
+}
+/* Off duty: the words, and the time marked in yellow. */
+#shift-bar.is-paper.is-words .paper-page { padding-inline: 15px; font-size: 22px; }
+#shift-bar.is-paper.is-words .paper-time { width: 47px; margin-left: 6px; background: var(--press-yellow); }
+@media (max-width: 639px) { #shift-bar.is-paper { top: calc(var(--hud-row) + 2px); } }
+
+/* The letter hunt's word (game/letterword.js): small white letters under the shift bar, faint until a letter is in. */
+#letter-word[hidden] { display: none; }
+#letter-word {
+  position: absolute; top: calc(var(--hud-row) + 8px); left: calc(50vw - var(--hud-side) - var(--safe-left));
+  translate: -50% 0; display: flex; pointer-events: none; transition: opacity 0.2s ease;
+}
+@media (max-width: 639px) { #letter-word { top: calc(var(--hud-row) + 52px); } }
+#letter-word.is-leaving { opacity: 0; }
+#letter-word > canvas {
+  opacity: 0.55; scale: 0.9; filter: drop-shadow(0 0 0.8px rgba(0, 0, 0, 0.75)) drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.5));
+  animation: hunt-letter-in 0.3s calc(var(--n) * 45ms) cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+#letter-word > canvas.is-got { opacity: 1; scale: 1; animation: hunt-letter-got 0.4s cubic-bezier(0.3, 1.4, 0.5, 1); }
+#letter-word.is-whole > canvas { animation: hunt-letter-hop 0.42s calc(var(--n) * 70ms) ease-in-out 3; }
+@keyframes hunt-letter-in { from { opacity: 0; scale: 0.3; } }
+@keyframes hunt-letter-got { from { opacity: 0.4; scale: 2.3; } }
+@keyframes hunt-letter-hop { 40% { transform: translateY(-9px); } }
+@media (prefers-reduced-motion: reduce) { #letter-word > canvas { animation: none; } }

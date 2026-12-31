@@ -200,6 +200,7 @@ function playIntro(cold, blur) {
  * @param {{ isOn: () => boolean, set: (on: boolean) => void }} opts.sound  The game's one mute.
  * @param {ReturnType<import('./settings.js').createSettings>} opts.settings
  * @param {ReturnType<import('./progress.js').createDemo>} [opts.demo]  Demo mode, for its Settings row.
+ * @param {{ built: boolean, apply: () => void }} [opts.xmas]  For the Xmas mode row (`settingsRows`).
  * @param {() => void} opts.onPlay  Fired once, on the press that starts the run.
  * @param {(done: () => void) => boolean} [opts.beforePlay]  Asked on the press: answer true to take
  *   the screen over first (the menu goes, the gate stays shut) and call `done` to let the run go —
@@ -211,7 +212,7 @@ function playIntro(cold, blur) {
  *   letters standing in the city. The buttons are then laid over them with nothing drawn in them, and
  *   the camera holds on the words instead of drifting. Without it, the flat menu.
  */
-export function createTitleScreen(root, { sound, settings, demo = null, onPlay, beforePlay = null, onChoose = null, words = null }) {
+export function createTitleScreen(root, { sound, settings, demo = null, onPlay, beforePlay = null, onChoose = null, words = null, xmas = null }) {
   if (!root) return null;
 
   let holding = true;
@@ -249,7 +250,7 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
   for (const b of [...playButtons, boardButton, settingsButton, creditsButton]) b.type = 'button';
   if (words) {
     menu.classList.add('title-in-city');
-    words.attach({ play: playButtons[0], settings: settingsButton, credits: creditsButton });
+    words.attach({ play: playButtons[0], settings: settingsButton, credits: creditsButton, scores: boardButton });
     words.hold(true);
   }
   // The small print sits inside the menu so it fades in with it and goes when a page opens.
@@ -259,7 +260,7 @@ export function createTitleScreen(root, { sound, settings, demo = null, onPlay, 
   const settingsPage = menuPage('settings', 'Settings', () => show('menu'));
   // Five quick taps on the heading reveal the Demo mode row — the way in on the App Store build,
   // which has no URL bar for `?demo` (game/progress.js, menupage.js).
-  const settingsBody = settingsRows(settingsPage.body, { sound, settings, demo, header: settingsPage.header });
+  const settingsBody = settingsRows(settingsPage.body, { sound, settings, demo, xmas, header: settingsPage.header });
 
   // --- Credits ----------------------------------------------------------------------------------
   const creditsPage = menuPage('credits', 'Credits', () => show('menu'));

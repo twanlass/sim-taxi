@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { createPerson } from '../geometry/person.js';
 import { shiftClockFor } from './waves.js';
+import { firstShift, planned } from './shiftplan.js';
 
 /**
  * Special riders: a rider who asks for a different way of driving, marked by a glyph over their
@@ -30,7 +31,9 @@ import { shiftClockFor } from './waves.js';
  * **When:** from shift SPECIAL_FROM_SHIFT, the first rider to spawn once SPECIAL_AFTER seconds of
  * the shift have gone is special, up to `perShift` of them a shift and never two on the board at
  * once (wave game map: "one per shift, then more"; "add one new thing per shift, never two").
- * Which kind is a draw over KINDS that never repeats the last one, off this module's own stream so
+ * How many is the shift plan's (shiftplan.js): shift 3 is about nothing else, 4 and 5 have none, and they are
+ * back from 6. Which kind is a draw over KINDS that never repeats the last one, and goes through all
+ * three before a shift sees one again, off this module's own stream so
  * handing them out does not reshuffle where riders spawn.
  *
  * `?special=group|thrill|celeb` forces that kind from shift 1 (after the tutorial fare), one at a time,
@@ -43,13 +46,12 @@ import { shiftClockFor } from './waves.js';
 /** The kinds that can turn up, in the order they were built. */
 export const KINDS = Object.freeze(['group', 'thrill', 'celeb']);
 
-/** First shift with special riders (wave game map: "Special riders start" at shift 3). */
-export const SPECIAL_FROM_SHIFT = 3;
+/** First shift with special riders. */
+export const SPECIAL_FROM_SHIFT = firstShift('vips');
 /** Seconds into a shift before its special rider may turn up — never on the shift's first kerb. */
 export const SPECIAL_AFTER = 15;
-/** Special riders per shift: one, and one more every three shifts after the first that has any. */
-export const perShift = (shift) => (shift < SPECIAL_FROM_SHIFT ? 0
-  : Math.min(3, 1 + Math.floor((shift - SPECIAL_FROM_SHIFT) / 3)));
+/** Special riders per shift, at most: the next only turns up once the last is off the board. */
+export const perShift = (shift) => planned('vips', shift);
 
 /** The mark over each kind: which glyph and which fixed hue (palette.js `special*`). */
 export function markOf(fare) {
@@ -128,7 +130,7 @@ export const FORCED = KINDS.includes(PARAM) ? PARAM : null;
  * The spawn policy. `rng` is its own stream (main.js hands one off the run seed).
  */
 export function createSpecialRiders({ rng, forced = FORCED, off = SPECIALS_OFF } = {}) {
-  const state = { shift: 0, given: 0, last: null };
+  const state = { shift: 0, given: 0, last: null, dealt: [] };
   return {
     state,
     /**
@@ -140,15 +142,17 @@ export function createSpecialRiders({ rng, forced = FORCED, off = SPECIALS_OFF }
       if (off || first || !wave?.timed || wave.state.shiftLeft === null) return null;
       if (board.some((f) => f.special)) return null;
       const shift = wave.state.wave;
-      if (shift !== state.shift) { state.shift = shift; state.given = 0; }
+      if (shift !== state.shift) { state.shift = shift; state.given = 0; state.dealt = []; }
       if (!forced) {
         if (state.given >= perShift(shift)) return null;
         // The clock counts down from the shift's length; this is how much of it has gone.
         const gone = shiftClockFor(shift) - wave.state.shiftLeft;
         if (gone < SPECIAL_AFTER) return null;
       }
-      const pool = KINDS.filter((k) => k !== state.last);
-      const kind = forced ?? rng.pick(pool.length ? pool : KINDS);
+      const other = KINDS.filter((k) => k !== state.last);
+      const fresh = other.filter((k) => !state.dealt.includes(k));
+      const kind = forced ?? rng.pick(fresh.length ? fresh : other);
+      state.dealt.push(kind);
       state.given += 1;
       state.last = kind;
       return kind;
@@ -156,7 +160,7 @@ export function createSpecialRiders({ rng, forced = FORCED, off = SPECIALS_OFF }
     /** A party size and a thrill move, drawn at spawn off the same stream. */
     partySize: () => rng.pick(PARTY_SIZES),
     thrillMove: () => rng.pick(THRILL_MOVES),
-    reset() { Object.assign(state, { shift: 0, given: 0, last: null }); },
+    reset() { Object.assign(state, { shift: 0, given: 0, last: null, dealt: [] }); },
   };
 }
 
@@ -189,6 +193,8 @@ export function createParty(postGroup) {
   return {
     /** How many friends are standing with the leader (0 when the fare is not a group). */
     count: () => count,
+    /** Who each of them is (geometry/people.js). */
+    looks: () => friends.slice(0, count).map((f) => f.figure.lookNow?.()),
     /**
      * Show `n` friends at a kerb corner. `sx`, `sz` are the signs of the corner's offset from its
      * junction: the corner is a block's corner, and its two kerbs run off it along +sx (beside the

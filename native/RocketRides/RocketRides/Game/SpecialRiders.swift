@@ -8,18 +8,18 @@ import Foundation
 //   celeb   two black cars of photographers come after the taxi (Game/Paparazzi.swift); lose them
 //           and they tip half as much again on top of the fare.
 //
-// Arcade's timed shifts only, from shift SPECIAL_FROM_SHIFT, never two on the board, never the same
-// kind twice running, off a stream of their own so handing them out moves nobody else's spawn.
+// Arcade's timed shifts only, in the shifts the plan gives them (Game/Waves.swift `ShiftPlan`), never two
+// on the board, never the same kind twice running and all three before one comes round again, off a stream of their own so handing them out moves nobody else's spawn.
 // `-special group|thrill|celeb` forces a kind from shift 1 (the web's `?special=`), and `-special off`
 // or `-specialriders classic` turns them off.
 
 enum SpecialKind: String, CaseIterable { case group, thrill, celeb }
 
-let SPECIAL_FROM_SHIFT = 3
+let SPECIAL_FROM_SHIFT = ShiftPlan.firstShift(.vips)
 /// Seconds into a shift before its special rider may turn up.
 let SPECIAL_AFTER = 15.0
-/// Special riders shift `n` hands out: one, and one more every three shifts, up to three.
-func perShift(_ shift: Int) -> Int { shift < SPECIAL_FROM_SHIFT ? 0 : min(3, 1 + (shift - SPECIAL_FROM_SHIFT) / 3) }
+/// Special riders shift `n` hands out at most (`ShiftPlan`): the next only once the last is off the board.
+func perShift(_ shift: Int) -> Int { ShiftPlan.planned(.vips, shift) }
 
 /// palette.js `specialGroup2`, `specialGroup3`, `specialThrill`, `specialCeleb`, `paparazziBody`, `paparazziFlash`.
 enum SpecialPalette {
@@ -27,8 +27,8 @@ enum SpecialPalette {
     static let paparazziBody = "#1C1E23", paparazziFlash = "#F2F6FF"
 }
 
-/// The mark over a special rider: which glyph, and the fixed hue it and their disc wear. `plain` is an
-/// ordinary rider's single head, which alone gives its hue way to a robo-taxi's claim.
+/// The mark over a special rider: which glyph, and the fixed hue it and their disc wear. `plain` is one
+/// a robo-taxi can be after, whose hue gives way to its claim: an ordinary rider's head, or a group's.
 struct SpecialMark: Equatable { let glyph: String; let colour: String; var plain = false }
 /// `PLAIN_MARK`: an ordinary rider in a timed shift, where nobody has a clock for a pie to tell. It
 /// wears the fresh clock's green. `-riderpin classic` keeps the pie.
@@ -36,7 +36,7 @@ let PLAIN_MARK = SpecialMark(glyph: "group1", colour: fareColor(URGENCY_SEGMENTS
 let PLAIN_HEADS = UserDefaults.standard.string(forKey: "riderpin") != "classic"
 func markOf(_ fare: Fare) -> SpecialMark? {
     switch fare.special {
-    case .group: return SpecialMark(glyph: "group\(fare.party)", colour: fare.party > 2 ? SpecialPalette.group3 : SpecialPalette.group2)
+    case .group: return SpecialMark(glyph: "group\(fare.party)", colour: fare.party > 2 ? SpecialPalette.group3 : SpecialPalette.group2, plain: true)
     case .thrill: return SpecialMark(glyph: "thrill", colour: SpecialPalette.thrill)
     case .celeb: return SpecialMark(glyph: "celeb", colour: SpecialPalette.celeb)
     case nil: return nil
@@ -63,7 +63,7 @@ let CELEB_TIP = 1.5
 
 /// The spawn policy: `createSpecialRiders`.
 final class SpecialRiders {
-    struct State { var shift = 0, given = 0; var last: SpecialKind? = nil }
+    struct State { var shift = 0, given = 0; var last: SpecialKind? = nil; var dealt: [SpecialKind] = [] }
     private(set) var state = State()
     private let rng: Rng
     private let forced: SpecialKind?
@@ -81,12 +81,15 @@ final class SpecialRiders {
         guard !off, !first, let wave, wave.timed, let left = wave.state.shiftLeft else { return nil }
         if board.contains(where: { $0.special != nil }) { return nil }
         let shift = wave.state.wave
-        if shift != state.shift { state.shift = shift; state.given = 0 }
+        if shift != state.shift { state.shift = shift; state.given = 0; state.dealt = [] }
         if forced == nil {
             if state.given >= perShift(shift) { return nil }
             if shiftClockFor(shift) - left < SPECIAL_AFTER { return nil }
         }
-        let kind = forced ?? rng.pick(SpecialKind.allCases.filter { $0 != state.last })
+        let other = SpecialKind.allCases.filter { $0 != state.last }
+        let fresh = other.filter { !state.dealt.contains($0) }
+        let kind = forced ?? rng.pick(fresh.isEmpty ? other : fresh)
+        state.dealt.append(kind)
         state.given += 1
         state.last = kind
         return kind
@@ -95,6 +98,9 @@ final class SpecialRiders {
     func thrillMove() -> ThrillMove { rng.pick(THRILL_MOVES) }
     func reset() { state = State() }
 }
+
+/// Seconds between one of a group and the next out of a rammed robo-taxi.
+private let SPILL_GAP = 0.16
 
 /// The leader's friends on one fare slot (`createParty`): up to two more figures under the pin's
 /// post. Each plays the leader's own pose with its offset along the kerb taken out, so a friend runs
@@ -108,6 +114,8 @@ final class FareParty {
     private(set) var friends: [Friend] = []
     private(set) var count = 0
     private var out: ArraySlice<Friend> { friends.prefix(count) }
+    /// Who each of them is.
+    var looks: [PersonLook] { out.compactMap { $0.figure.lookNow } }
 
     /// `n` friends at a kerb corner; `sx`, `sz` are the signs of its offset from the junction. The
     /// first steps along one kerb, the second along the other. `look` says who each of them is; left
@@ -135,4 +143,17 @@ final class FareParty {
         for f in out { f.figure.board(t, rx - f.dx, rz - f.dz, ix - f.dx, iz - f.dz) }
     }
     func exit(_ t: Double, _ dx: Double, _ dz: Double) { for f in out { f.figure.exit(t, dx - f.dx, dz - f.dz) } }
+    /// Knocked out of a robo-taxi with the leader (Game/SpillRun.swift), one popping out after the next.
+    func spill(_ t: Double, _ dx: Double, _ dz: Double) {
+        for (k, f) in out.enumerated() {
+            let at = t - SPILL_GAP * Double(k + 1)
+            f.visible = at > 0
+            if at > 0 { poseSpill(f.figure, at, dx - f.dx, dz - f.dz) }
+        }
+    }
+    /// Seconds until the last of them is on the kerb.
+    func spillSeconds(_ dx: Double, _ dz: Double) -> Double {
+        out.enumerated().reduce(0) { max($0, SPILL_GAP * Double($1.offset + 1) + spillRunSeconds(dx - $1.element.dx, dz - $1.element.dz)) }
+    }
+    func rest() { for f in friends { f.figure.rest() } }
 }

@@ -57,6 +57,7 @@ final class ShellWire {
     /// flow's `dropTutorial` (tips off, or the run reset). Nil under the stills aids and `-tutorial 0`.
     private(set) var tutorial: Tutorial?
     private(set) var coach: CoachBubble!
+    let hail = Hail()
     /// main.js `tutorialTalking`: one of the things that hold the board's clocks.
     private(set) var tutorialTalking = false
     /// main.js `locoHeld` (L5525): latched the first time Loco Mode is held past LOCO_HINT_HOLD.
@@ -92,6 +93,7 @@ final class ShellWire {
     // Counters main.js keeps beside the taxi's (L9537-9585): `driftsPaid`, `spinKicksFelt`.
     private var driftsPaid = 0
     private var spinKicksFelt = 0
+    private var driftsSeen = 0
 
     init(game: Game, garage: GarageSite?, burger: LotSite?) {
         self.game = game
@@ -242,6 +244,11 @@ final class ShellWire {
             spinKicksFelt = taxi.spinKicks
             if !over { game.fx?.flames.bark(taxi) }
         }
+        if taxi.plainDrifts > driftsSeen {
+            // No boost and nothing on the meter, but a thrill seeker who asked for a drift has had one.
+            driftsSeen = taxi.plainDrifts
+            if !over, let fares = game.fares, fares.job() != nil { fares.moveLanded("drift") }
+        }
         if taxi.drifts > driftsPaid {
             driftsPaid = taxi.drifts
             if !over {
@@ -256,6 +263,7 @@ final class ShellWire {
     func rebaseline() {
         driftsPaid = game.traffic.taxi.drifts
         spinKicksFelt = game.traffic.taxi.spinKicks
+        driftsSeen = game.traffic.taxi.plainDrifts
     }
 
     /// main.js L9334-9336 (the latch), L9728 (the tutorial), L9895-9925 (the depot's line and the
@@ -267,6 +275,9 @@ final class ShellWire {
         if tutorial?.state.step == "rider", UserDefaults.standard.string(forKey: "tutorial") == "boost" { tutorial?.dismiss() }
         guard let fares = game.fares else { return }
         let over = fares.state.gameOver
+        let strips = game.shiftStrips.isUp(.next) && game.shiftStrips.card?.leaving == false
+        hail.update(dt, taxi: (game.traffic.taxi.x, game.traffic.taxi.z), fares: fares.state.fares,
+                    held: game.shiftStart.waiting || strips, over: over)
 
         // `driveThruSpeaker`: the subtitles start with the speaker and stop when the lot lets go.
         let lot = holdsTaxiInLot() || orderTalkForced()

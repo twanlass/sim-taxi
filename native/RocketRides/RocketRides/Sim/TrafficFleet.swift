@@ -151,7 +151,48 @@ final class Traffic {
 
     func setCarCount(_ n: Double) {
         let want = max(cars.count, min(MAX_CARS, Int(jsRound(n))))
-        if cars.count >= want { return }
+        if cars.count < want { addCar() }
+    }
+    /// `fitCarCount`: the ordinary traffic toward `n`, police and guests left out, one car a call. Up
+    /// the way `setCarCount` goes, down by retiring the car furthest from the taxi (`retireCar`).
+    func fitCarCount(_ n: Double) {
+        let have = cars.reduce(0) { $0 + ($1.police || $1.guest ? 0 : 1) }
+        let want = max(1, min(MAX_CARS, Int(jsRound(n))))
+        if have < want { addCar() } else if have > want { retireCar() }
+    }
+    /// One ordinary car off the road, SPAWN_CLEARANCE from the taxi, plainly driving and in nobody's
+    /// hands. The last ordinary car fills its slot and the last cop that one's, so the police stay a
+    /// block at the tail. A wreck lying in the road is drawn in its slot, so its whole slot moves.
+    @discardableResult private func retireCar() -> Bool {
+        var car: Car? = nil
+        var far = SPAWN_CLEARANCE
+        let end = ambient.count - policeCars.count
+        for k in 0..<max(0, end) {
+            let c = ambient[k]
+            if c.state != "drive" || c.crashed || c.staged || c.flat || c.skin != nil || c.passing || c.knock != nil || !c.route.isEmpty { continue }
+            let d = hypot(c.x - taxi.x, c.z - taxi.z)
+            if d > far { far = d; car = c }
+        }
+        guard let car else { return false }
+        func fill(_ from: Int, _ to: Int) {
+            if from == to { return }
+            let moved = ambient[from]
+            ambient[to] = moved
+            moved.instanceIndex = to
+            if moved.crashed { copySlot(from, to) } else { paint(moved, to) }
+        }
+        fill(end - 1, car.instanceIndex)
+        if !policeCars.isEmpty {
+            fill(ambient.count - 1, end - 1)
+            policeCars.insert(policeCars.removeLast(), at: 0)
+        }
+        ambient.removeLast()
+        car.instanceIndex = -1
+        if let at = cars.firstIndex(where: { $0 === car }) { cars.remove(at: at) }
+        countPolice()
+        return true
+    }
+    private func addCar() {
         let before = cars.count
         let taxi = self.taxi
         spawnOne({ spot in
@@ -250,10 +291,17 @@ final class Traffic {
         setCount(.carSirenBlue, ambient.count * LIGHT_PODS)
         setCount(.carSirenHousing, ambient.count)
         setCount(.carPoliceCab, ambient.count)
+        countCops()
         setCount(.carConvertible, ambient.count)
         setCount(.carWestfalia, ambient.count)
         setCount(.carConvertibleInterior, ambient.count)
         setCount(.carBumpers, ambient.count * 2)
+    }
+    /// Repaint a cop as frightened, or back in its livery (Game/Spook.swift).
+    func scareCop(_ car: Car, _ on: Bool) {
+        guard car.scared != on, car.instanceIndex >= 0, car.instanceIndex < ambient.count, ambient[car.instanceIndex] === car else { return }
+        car.scared = on
+        paint(car, car.instanceIndex)
     }
     @discardableResult func leavePolice(_ car: Car?) -> Bool {
         guard let car, let tail = ambient.last, car === tail, car.police else { return false }
@@ -267,6 +315,9 @@ final class Traffic {
         car.ram = false
         car.skin = nil
         car.patrol = false
+        car.spooked = false
+        car.scared = false
+        car.beaten = false
         if !car.route.isEmpty { car.route.removeAll() }
         countPolice()
         return true
@@ -447,7 +498,7 @@ final class Traffic {
     func chaseAccel() -> Double { CHASE_ACCEL }
     func ambientAccel() -> Double { ACCEL }
     func boostAccelTop() -> Double { BOOST_ACCEL }
-    func modelOf(_ car: Car) -> String? { car.isTruck || car.police ? nil : car.model }
+    func modelOf(_ car: Car) -> String? { car.isTruck ? nil : car.police ? "police" : car.model }
 
     // --- What `update` asks of the frame -----------------------------------------------------------
 

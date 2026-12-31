@@ -86,7 +86,8 @@ final class Drawbridge {
     /// The leaves have come home; a foot at each abutment, for the dust.
     var onLand: (([XZ]) -> Void)?
     /// An arm snapped where the taxi hit it (main.js `onSnap`): the crash, the shake, the dust.
-    var onSnap: ((_ x: Double, _ z: Double, _ dir: Double) -> Void)?
+    /// `arms` is how many are down this cycle.
+    var onSnap: ((_ x: Double, _ z: Double, _ dir: Double, _ arms: Int) -> Void)?
     /// The pieces a snapped arm comes apart in.
     let debris = ArmBreak(rng: Rng(66_066), dark: colorHex(0x26282C), light: colorHex(0xEDE9DF))
     /// game/route.js `setBlockedLanes` and `setStuntLanes`, for whoever ports the router.
@@ -256,7 +257,7 @@ final class Drawbridge {
         state.broken[k] = true
         let post = armPost(k)
         debris.snap(k, post: post, angle: armAngle(k), len: armLen, hit: hit)
-        onSnap?(hit.x ?? post.x + armLen / 2, post.z, hit.dir ?? 1)
+        onSnap?(hit.x ?? post.x + armLen / 2, post.z, hit.dir ?? 1, state.broken.filter { $0 }.count)
     }
 
     /// What a piece lands on: the road, a leaf at its live angle, or the water between them.

@@ -1,11 +1,14 @@
 /**
- * The alarm clock a shift's last ten seconds turn into, when the quota is not in yet: it bursts out of the
+ * The alarm clock a shift's last ten seconds turn into: it bursts out of the
  * timer's number big and spinning, drops into the number's place, rattles harder as the seconds go, and at
  * the buzzer throws its bells off and springs open.
  *
  * Tyler, 2026-12-26: "something we can shake and rattle when shift time runs low", "the classic ⏰ but in a
  * 3d style like a shop item", and "only show it when there's like 10 seconds left ... the rest of the round
  * it can just be a simple number that'll transform into the clock".
+ *
+ * It comes every shift, and the wedge on its face is red only while the quota is short, green once it is in (Tyler,
+ * 2026-12-30: "always show the 3d clock at the 10s mark. Only red if under rider quota").
  *
  * **It is a flipbook, not a live model.** tools/shiftclock.mjs renders the 3D clock to one sheet
  * (assets/hud/shiftclock.webp) at every angle this file plays back, and a 2D canvas draws the pieces: no
@@ -23,13 +26,24 @@ export const ALARM_SECS = 10;
 const FRANTIC_SECS = 5;
 
 /**
- * How the sheet is laid out. Lengths are the model's own units (the case is 1 in radius): `units` a cell
+ * How the sheet is laid out. Lengths are the model's own units (the case is `BODY`, half its width and height): `units` a cell
  * covers, `lift` what its middle is above the case's.
  */
 export const CLOCK_SHEET = Object.freeze({
   cell: 288, cols: 8, units: 3.8, lift: 0.14, pitch: 0.12, faceZ: 0.43, rest: -0.42,
-  sway: 0.3, swayFrames: 9, spinFrames: 16, bell: Object.freeze({ x: 0.6, y: 0.98 }), coilY: 0.85, coilUp: 1,
+  sway: 0.3, swayFrames: 9, spinFrames: 16, bell: Object.freeze({ x: 0.64, y: 0.93 }), coilY: 0.85, coilUp: 1,
 });
+/** The case's outline, a retro rounded rectangle (Tyler, 2026-12-29): half its width and height, and how square. */
+export const BODY = { a: 1.24, b: 0.92, n: 3.3 };
+/** A point on the case's outline at angle `a`, `inset` in from the edge. */
+export function squircle(a, inset = 0) {
+  const { n } = BODY, c = Math.cos(a), s = Math.sin(a);
+  return [(BODY.a - inset) * Math.sign(c) * Math.abs(c) ** (2 / n), (BODY.b - inset) * Math.sign(s) * Math.abs(s) ** (2 / n)];
+}
+
+/** From the dial's middle to `inset` in from the case's edge, in the direction `a` clockwise from 12. */
+const reach = (a, inset) => (Math.abs(Math.sin(a) / (BODY.a - inset)) ** BODY.n + Math.abs(Math.cos(a) / (BODY.b - inset)) ** BODY.n) ** (-1 / BODY.n);
+
 const S = CLOCK_SHEET;
 const SWAY = S.swayFrames * 2;
 const CASE = SWAY + S.spinFrames;
@@ -93,7 +107,7 @@ const BURST_SECS = 0.45;
 /**
  * How far below the number's middle the clock's sits, in pixels. It hangs from the top of the screen, so the
  * bigger it is the lower it goes. Measured off the sheet: this keeps the bells on a landscape phone's screen
- * through the burst, and within 2px of its edge at the top of the hardest bounce (it was 14px over).
+ * through the burst and at the top of the hardest bounce, where they just touch its edge (844 x 390, 2026-12-29).
  */
 export const clockDrop = (scale) => PX * (0.62 + 1.62 * (scale - 1));
 
@@ -129,19 +143,25 @@ export function createShiftClock() {
     }
   }
 
-  function dial(yaw, left, of) {
+  function dial(yaw, left, of, made) {
     g.save();
     g.transform(...faceMatrix(yaw));
-    g.fillStyle = C.wedge;
+    g.fillStyle = made ? C.wedgeMade : C.wedge;
     g.beginPath();
     g.moveTo(0, 0);
-    g.arc(0, 0, 0.72, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * clamp01(left / of));
+    const end = 2 * Math.PI * clamp01(left / of);
+    for (let i = 0; i <= 72; i++) {
+      const a = (end * i) / 72;
+      const r = reach(a, 0.23);
+      g.lineTo(r * Math.sin(a), -r * Math.cos(a));
+    }
     g.fill();
     g.fillStyle = C.ink;
     for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * 2 * Math.PI;
       g.save();
-      g.rotate((i / 12) * 2 * Math.PI);
-      g.fillRect(-0.02, -0.71, 0.04, i % 3 ? 0.06 : 0.11);
+      g.rotate(a);
+      g.fillRect(-0.0225, -reach(a, 0.28), 0.045, i % 3 ? 0.07 : 0.12);
       g.restore();
     }
     // Set at 100 and scaled down: a canvas font of one unit is rounded to nothing on some browsers.
@@ -154,8 +174,8 @@ export function createShiftClock() {
 
   return {
     canvas,
-    /** `left` seconds to go, `over` seconds since the buzzer. The wedge is the clock's own ten seconds. */
-    draw(left, over = 0) {
+    /** `left` seconds to go, `over` seconds since the buzzer, and whether the quota is in. The wedge is the clock's own ten seconds. */
+    draw(left, over = 0, made = false) {
       const dpr = Math.min(3, window.devicePixelRatio || 1);
       const side = Math.round(CLOCK_BOX * dpr);
       if (canvas.width !== side) canvas.width = canvas.height = side;
@@ -198,7 +218,7 @@ export function createShiftClock() {
         yaw = frames[i].yaw;
         sprite(i, 0, -S.lift);
       }
-      if (Math.cos(yaw) > 0.1) dial(yaw, left, ALARM_SECS);
+      if (Math.cos(yaw) > 0.1) dial(yaw, left, ALARM_SECS, made);
     },
   };
 }

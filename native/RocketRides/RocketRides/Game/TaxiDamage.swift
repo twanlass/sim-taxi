@@ -17,12 +17,23 @@ private let SMOKE_AHEAD = 1.1
 private func smokeDrift(_ moving: Double) -> Double { 0.15 + 0.85 * moving }
 private let FLASH_TIME = 0.3
 private let TD_FLASH_PEAK = 0.55
-// The repair-me pulse: from CRITICAL down the body beats red, twice and then a rest, until mended.
+// The repair-me pulse: from the smoke line (60%, where one hit can first be the wreck) down the body beats red, twice and then a rest, until mended.
 private let PULSE_EVERY = 1.5
 private let PULSE_BEAT = 0.27
 private let PULSE_GAP = 0.33
 private let PULSE_PEAK = 0.6
-func criticalPulse(_ t: Double) -> Double {
+// The last-hit pulse: even and fast, from the HP a rear-end takes (24, or 12 with the ram bar on).
+let LAST_HIT = 0.24
+private let LAST_EVERY = 0.4
+private let LAST_BEAT = 0.32
+private let LAST_PEAK = 0.75
+func criticalPulse(_ t: Double, _ last: Bool = false) -> Double {
+    if last {
+        let at = t.truncatingRemainder(dividingBy: LAST_EVERY)
+        if at >= LAST_BEAT { return 0 }
+        let s = sin(Double.pi * (at / LAST_BEAT))
+        return LAST_PEAK * s * s
+    }
     let at = t.truncatingRemainder(dividingBy: PULSE_EVERY)
     let beat = at < PULSE_GAP ? at : at - PULSE_GAP
     if beat >= PULSE_BEAT { return 0 }
@@ -148,6 +159,8 @@ final class TaxiDamage {
     private var lastV = 0.0
     private var flashT = Double.infinity
     private var pulseT = -1.0
+    /// Shown as good as new without being it (`preview`), so nothing beats.
+    private var mended = false
     private var steamIn = 0.0
     private var wornAt = 1.0
 
@@ -156,6 +169,8 @@ final class TaxiDamage {
         self.fx = fx; self.roadY = roadY; self.rng = rng
     }
     private func fraction() -> Double { (taxi.hp ?? maxHp) / maxHp }
+    /// Whether the next square hit is the wreck: which of the two red pulses the car wears.
+    func lastHit() -> Bool { hits > 0 && fraction() <= armored(LAST_HIT, taxi.armor) }
     private func bump(_ key: String) {
         if let k = corners.firstIndex(where: { $0.key == key }) { corners[k].n += 1 } else { corners.append((key, 1)) }
     }
@@ -206,7 +221,7 @@ final class TaxiDamage {
         boot.v -= BOOT_HIT_KICK
         if hood.open {
             hood.v -= BOOT_HIT_KICK
-        } else if rearEnd {
+        } else if rearEnd || fraction() <= SMOKE_FRACTION {
             hood.open = true
             hood.angle = 0
             hood.v = HOOD_POP
@@ -254,6 +269,24 @@ final class TaxiDamage {
             fx.dustAdd(x, z, yaw, PLUME_SIZE, 0.08, smokeDark, y, smokeDrift(moving))
         }
     }
+    /// The red on the paint, a frame on: the hit's flash, then the repair-me pulse. On its own because the
+    /// garage has to run it too: `update` stands still in there, and a car that drove in mid-beat stayed
+    /// solid red for the whole visit.
+    func flash(_ dt: Double) {
+        if flashT < FLASH_TIME {
+            flashT += dt
+            let s = sin(Double.pi * 2 * min(1, flashT / FLASH_TIME))
+            damage.setFlash(flashT < FLASH_TIME && !mended ? TD_FLASH_PEAK * s * s : 0)
+            // The hit's own flash has the paint; the pulse opens on its rest once that is done.
+            if pulseT >= 0 { pulseT = lastHit() ? LAST_BEAT : PULSE_GAP + PULSE_BEAT }
+        } else if hits > 0 && !mended && fraction() <= SMOKE_FRACTION {
+            pulseT = pulseT < 0 ? 0 : pulseT + dt
+            damage.setFlash(criticalPulse(pulseT, lastHit()))
+        } else if pulseT >= 0 {
+            pulseT = -1
+            damage.setFlash(0)
+        }
+    }
     func update(_ dt: Double) {
         if taxi.crashed { return }
         let t = tier()
@@ -266,19 +299,7 @@ final class TaxiDamage {
         }
         let accel = dt > 1e-6 ? (v - lastV) / dt : 0
         lastV = v
-        if flashT < FLASH_TIME {
-            flashT += dt
-            let s = sin(Double.pi * 2 * min(1, flashT / FLASH_TIME))
-            damage.setFlash(flashT < FLASH_TIME ? TD_FLASH_PEAK * s * s : 0)
-            // The hit's own flash has the paint; the pulse opens on its rest once that is done.
-            if pulseT >= 0 { pulseT = PULSE_GAP + PULSE_BEAT }
-        } else if hits > 0 && fraction() <= CRITICAL {
-            pulseT = pulseT < 0 ? 0 : pulseT + dt
-            damage.setFlash(criticalPulse(pulseT))
-        } else if pulseT >= 0 {
-            pulseT = -1
-            damage.setFlash(0)
-        }
+        flash(dt)
         if t >= 1 { smoke(dt, fraction(), CV3(taxi.x, roadY, taxi.z), taxi.yaw, moving) }
         for (_, lamp) in lamps {
             stepLamp(lamp, dt, moving, accel, rng)
@@ -344,6 +365,7 @@ final class TaxiDamage {
     func reset() {
         onReset()
         hits = 0
+        mended = false
         lamps.removeAll()
         mirrorsOff.removeAll()
         boot.angle = BOOT_REST
@@ -361,6 +383,7 @@ final class TaxiDamage {
     }
     /// Show the car mended without mending it (the garage, trying a repair on), or as it really is again.
     func preview(_ on: Bool) {
+        mended = on
         damage.reset()
         if on { return }
         for s in mirrorsOff { damage.setMirror(s, false) }

@@ -1,7 +1,7 @@
 import Foundation
 
 // game/shiftclock.js and the rules of game/shiftmeter.js: the alarm clock a shift's last ten seconds
-// turn into when the quota is not in yet, and what the timer is showing before that. The clock is a
+// turn into, and what the timer is showing before that. The clock is a
 // flipbook (assets/hud/shiftclock.webp, tools/shiftclock.mjs); this is where each cell of it is and the
 // pose for a number of seconds left, and UI/ShiftMeterView.swift draws it.
 
@@ -23,6 +23,12 @@ enum ShiftMeter {
         if done >= quota { return .made }
         return left <= ShiftClock.ALARM_SECS ? .alarm : left <= WARN_SECS ? .warn : .calm
     }
+    /// `clockUp`: the 3D clock stands in for the number, every shift's last seconds, quota in or not.
+    static func clockUp(_ left: Double?) -> Bool { left.map { $0 <= ShiftClock.ALARM_SECS } ?? false }
+    /// `looseness`: how far the number has shaken loose, 0 to 1, just before the clock takes its place.
+    static func looseness(_ left: Double) -> Double {
+        clockUp(left) ? 0 : max(0, 1 - (left - ShiftClock.ALARM_SECS) / LOOSEN_SECS)
+    }
     /// A checker's width: whole pairs between two ticks, so every fare's stretch of the strip looks the same.
     static func checkerWidth(_ quota: Int) -> Double {
         let fare = TRACK_W / Double(max(1, quota))
@@ -36,13 +42,21 @@ enum ShiftClock {
     /// ...and at which the rattle goes from most of each second to all of it.
     static let FRANTIC_SECS = 5.0
 
-    // `CLOCK_SHEET`. Lengths are the model's own units: the case is 1 in radius.
+    // `CLOCK_SHEET`. Lengths are the model's own units: the case is `BODY_A` and `BODY_B`, half its width and height.
     static let CELL = 288, COLS = 8
     /// What a cell covers, and what its middle is above the case's.
     static let UNITS = 3.8, LIFT = 0.14
     static let PITCH = 0.12, FACE_Z = 0.43, REST = -0.42
     static let SWAY = 0.3, SWAY_FRAMES = 9, SPIN_FRAMES = 16
-    static let BELL_X = 0.6, BELL_Y = 0.98, COIL_Y = 0.85, COIL_UP = 1.0
+    static let BELL_X = 0.64, BELL_Y = 0.93, COIL_Y = 0.85, COIL_UP = 1.0
+    /// `BODY`: the case's outline, a retro rounded rectangle: half its width and height, and how square.
+    static let BODY_A = 1.24, BODY_B = 0.92, BODY_N = 3.3
+    /// From the dial's middle to `inset` in from the case's edge, in the direction `a` clockwise from 12.
+    static func reach(_ a: Double, _ inset: Double) -> Double {
+        let across = pow(abs(sin(a) / (BODY_A - inset)), BODY_N)
+        let up = pow(abs(cos(a) / (BODY_B - inset)), BODY_N)
+        return pow(across + up, -1 / BODY_N)
+    }
     /// The cells, in order: the sway with the hammer on either bell, the spin, then the pieces.
     static let SPIN = SWAY_FRAMES * 2
     static let CASE = SPIN + SPIN_FRAMES

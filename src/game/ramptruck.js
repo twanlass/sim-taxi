@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { cityNetwork } from '../city/roadnet.js';
 import { isRiverGap } from '../city/grid.js';
+import { drawbridgeLine } from '../city/river.js';
 import { propMaterial } from '../util/geo.js';
 import { markOccluder } from './ssao.js';
 import { sightlineClear } from './sightline.js';
 import { sinkShadowCaster } from './scene.js';
 import { STOP_SETBACK, airborneHeight, setParkedRigs } from '../sim/traffic.js';
+import { beaconLit } from '../geometry/garbage.js';
 import { coneGeometry, CONE_REST_Y } from '../geometry/roadworks.js';
 import {
   createRampTruckMesh, RIG_LEN, RIG_W, RAMP_LEN, LIP_Y, RAMP_TH,
@@ -15,8 +17,8 @@ import {
 // Tyler, 2026-12-27: "traffic sort of goes around it in the lane. But of course, you being a taxi, you
 // just drive straight up and launch off the ramp").
 //
-// **Scenery that is a move.** Two of them stand in the same place all run, off the city seed, so they
-// are something the player learns and plans a line through, like the arched bridges, and a city with a
+// **Scenery that is a move.** One stands in the same place all run, off the city seed, so it
+// is something the player learns and plans a line through, like the arched bridges, and a city with a
 // far-off river still has Big Air in it. Three systems meet at one:
 //  - Traffic moves over beside it and back (`setParkedRigs` in sim/traffic.js). The lane is
 //    not closed and no light is any different.
@@ -32,7 +34,9 @@ const PARAM = typeof location !== 'undefined'
   : globalThis.process?.env?.RAMPTRUCK;
 export const RAMPTRUCK_MODE = PARAM === 'classic' ? 'classic' : 'on';
 
-const COUNT = 2;
+// One a city. It was two, and the app's city put both on one street: "Two on one road is to many", then
+// "Just one pls" (Tyler, 2026-12-29). MIN_SEP is what would keep a second one off its neighbour.
+const COUNT = 1;
 const MIN_SEP = 45;            // two blocks apart
 /** The ramp's toe, along the lane. Behind it the cones, in front of the truck a clear corner. */
 export const TOE_S = 2.6;
@@ -52,18 +56,23 @@ const CONE_G = 26;
 const CONE_BACK = 70;          // once the taxi is this far off, somebody has stood them up again
 
 /**
- * Where they stand: `[{ lane, x, z, dx, dz, yaw, laneOff, window }]`, the toe and the way it climbs.
+ * Where it stands (a list, of one): `[{ lane, x, z, dx, dz, yaw, laneOff, window }]`, the toe and the way it climbs.
  * After the city's height field is built, since the ramp has to be in sight of the camera.
  */
 export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
   if (RAMPTRUCK_MODE === 'classic') return [];
   const net = cityNetwork();
   const candidates = [];
+  const span = drawbridgeLine();
+  const atDrawbridge = (n) => n.gi === span && (isRiverGap(n.gj) || isRiverGap(n.gj - 1));
   for (const lane of net.lanes) {
     if (lane.degenerate || lane.path?.kind !== 'line' || lane.edge.oneway || lane.length < MIN_LANE) continue;
     const a = net.nodeById.get(lane.edge.a);
     const b = net.nodeById.get(lane.edge.b);
     if (!a || !b || (a.gi === b.gi && isRiverGap(Math.min(a.gj, b.gj)))) continue;
+    // Not at the drawbridge's own corners: the barrier arms and pillars stand there, and the bridge is
+    // already that junction's jump. The truck Tyler circled to remove stood with its cones at one.
+    if (atDrawbridge(a) || atDrawbridge(b)) continue;
     const t = lane.path.tangentAt(0);
     const dx = Math.round(t.x);
     const dz = Math.round(t.z);
@@ -137,16 +146,19 @@ function capsuleOf(p) {
   return { ax: a.x, az: a.z, bx: b.x, bz: b.z, r, open: false };
 }
 
+/** The lane each is in, and from where to where along it: `setParkedRigs`'s, which the native app's bake reads too. */
+export const rampTruckRigs = (plan) => plan.map((p) => ({ lane: p.lane.id, s0: CONES[0][0] + 0.6, s1: TOE_S + RIG_LEN }));
 /** Tell traffic to go round them. Its own call, so a tool can plan a city without moving its cars. */
-export const parkRampTrucks = (plan) => setParkedRigs(plan.map((p) => (
-  { lane: p.lane.id, s0: CONES[0][0] + 0.6, s1: TOE_S + RIG_LEN })));
+export const parkRampTrucks = (plan) => setParkedRigs(rampTruckRigs(plan));
 
 export function createRampTrucks(scene, plan, rng) {
   const group = new THREE.Group();
   group.name = 'ramp-trucks';
   scene.add(group);
-  if (!plan.length) return { group, plan, cones: [], update() {}, reset() {}, onKnock() {} };
+  if (!plan.length) return { group, plan, cones: [], emissiveMeshes: [], update() {}, reset() {}, onKnock() {} };
 
+  const lamps = [];
+  let clock = 0;
   plan.forEach((p, n) => {
     const truck = createRampTruckMesh(p.dx ? 1 : -1);
     truck.name = `ramp-truck-${n}`;
@@ -154,6 +166,7 @@ export function createRampTrucks(scene, plan, rng) {
     truck.rotation.y = p.yaw;
     // The bed is a thin plate that would shade itself in a sawtooth (`sinkShadowCaster`).
     sinkShadowCaster(truck.getObjectByName('ramp-truck-bed'), 0.5);
+    lamps.push(truck.getObjectByName('ramp-truck-beacon'));
     group.add(truck);
   });
 
@@ -256,10 +269,14 @@ export function createRampTrucks(scene, plan, rng) {
     group,
     plan,
     cones,
+    /** The amber lamps on the cabs, for main.js to put in the bloom. */
+    emissiveMeshes: lamps,
     reset,
     onKnock: (cb) => { listeners.push(cb); },
     update(dt, taxi) {
       if (dt <= 0) return;
+      clock += dt;
+      for (const lamp of lamps) lamp.visible = beaconLit(clock);
       let moved = false;
       const low = airborneHeight(taxi) < 0.9 && Math.abs(taxi.v) > 2 && !taxi.staged;
       for (const c of cones) {

@@ -501,7 +501,16 @@ function wheelGeometry(r) {
 
 /** Everything on one of the bodies, unmerged, for tools/probe.mjs to check. */
 export const fleetParts = (look) => BODIES[look]();
+/** One of their wheels, for a robo-taxi built standing still (city/roboboard.js). */
+export const fleetWheels = (r) => wheelGeometry(r);
 export const fleetDoors = (look) => doorGeometries(BODIES[look]().door);
+/** The shapes the rig below swaps in, for the native kit (tools/rrsc.mjs `standRoboFleet`). */
+export const fleetVariants = (look) => {
+  const spec = BODIES[look]();
+  const plainEnds = lampGeometry([...spec.tails, ...spec.heads]);
+  plainEnds.setAttribute('color', new THREE.BufferAttribute(new Float32Array(plainEnds.attributes.position.count * 3).fill(1), 3));
+  return { people: spec.man, arcs: arcGeometries(spec.fin.foot, spec.wheels, spec.track), plainEnds };
+};
 
 /**
  * The rig the game drives: the pod's (geometry/robotaxi.js `createRoboTaxiMesh`) plus what this fleet

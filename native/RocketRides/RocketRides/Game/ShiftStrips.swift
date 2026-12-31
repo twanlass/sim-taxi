@@ -5,12 +5,15 @@ import Foundation
 // a made one goes by itself, or on a tap; a missed one stands until the front page (UI/FrontPageView.swift)
 // comes in over it. The beats and the words are here, the drawing is UI/ShiftStripsView.swift.
 // `-shiftstrips classic` (`?shiftstrips=classic`) is the two black screens, Game/ShiftDone.swift and ShiftStart.swift.
+// What a shift brings for the first time is on its yellow pair where "Ready?" otherwise is (`Fresh`).
 
 enum StripBeats {
     /// The sim's slide to a stop, over by the time the second strip lands.
     static let down = 350.0
     /// Strips off, and the sim back up under them.
     static let out = 450.0
+    /// The controls fade back in this fast (`away` in UI/GameOverlay.swift), and take input again then.
+    static let back = 150.0
     /// When a tap counts: later than the landing, or the thumb still driving at the buzzer takes them down unread.
     static let arm = 1300.0
     static let holdDone = 3400.0, holdFailed = 2400.0
@@ -29,6 +32,41 @@ func stripCount(_ ms: Double, _ n: Int, from: Double, step: Double, most: Int = 
     return Int((Double(n * k) / Double(steps)).rounded())
 }
 
+/// shiftstrips.js `FRESH`: what a shift can bring for the first time, in the order they are looked for.
+/// `w x y` lay the paper cut-out on the wide strip (stage px), `tall` is its width upright.
+enum Fresh: CaseIterable, Equatable {
+    case cops, vips, robos, parcels
+    /// Its name, its picture, how `w x y` lay it on the wide strip, its width upright, and its height over its width.
+    private var look: (name: String, image: String, w: Double, x: Double, y: Double, tall: Double, aspect: Double) {
+        switch self {
+        case .cops: return ("Cops", "new-cops", 150, 0, -24, 104, 471.0 / 626)
+        case .vips: return ("VIP riders", "new-vips", 178, -6, -15, 128, 346.0 / 627)
+        case .robos: return ("Robo-taxis", "new-robos", 164, -4, -14, 120, 427.0 / 626)
+        case .parcels: return ("Deliveries", "new-parcels", 164, -4, -20, 116, 468.0 / 626)
+        }
+    }
+    var name: String { look.name }
+    var image: String { look.image }
+    var w: Double { look.w }
+    var x: Double { look.x }
+    var y: Double { look.y }
+    var tall: Double { look.tall }
+    var aspect: Double { look.aspect }
+    /// How many of it shift `n` has out, by the game's own rules and switches.
+    func count(_ n: Int) -> Int {
+        switch self {
+        case .cops: return patrolsFor(n)
+        case .vips: return SpecialRiders.argOff || SpecialRiders.argForced != nil ? 0 : perShift(n)
+        case .robos: return shiftRobos(n).count
+        case .parcels: return ShiftPlan.planned(.parcels, n)
+        }
+    }
+    /// `freshFor`: what shift `n` has that no shift before it had.
+    static func of(_ n: Int) -> Fresh? {
+        allCases.first { key in key.count(n) > 0 && !(1..<max(1, n)).contains { key.count($0) > 0 } }
+    }
+}
+
 struct StripNews: Equatable {
     enum Kind: Equatable { case next, done, failed }
     var kind: Kind
@@ -39,6 +77,8 @@ struct StripNews: Equatable {
     var got = 0
     var seconds = 0
     var earned = 0
+    /// What a next shift brings for the first time, in place of "Ready?".
+    var fresh: Fresh? = nil
 
     var title: String {
         switch kind {
@@ -51,7 +91,7 @@ struct StripNews: Equatable {
     private func riders(_ n: Int) -> String { "\(n) \(n == 1 ? "rider" : "riders")" }
     var line: String {
         switch kind {
-        case .next: return "Ready?"
+        case .next: return fresh?.name ?? "Ready?"
         case .done: return "Shift \(shift)"
         case .failed: return "\(need - got <= 2 ? "Just " : "")\(riders(need - got)) short!"
         }
@@ -60,7 +100,7 @@ struct StripNews: Equatable {
     static func mmss(_ s: Int) -> String { "\(s / 60):\(s % 60 < 10 ? "0" : "")\(s % 60)" }
     var label: String {
         switch kind {
-        case .next: return "\(first ? "" : "Next: ")Shift \(shift). \(riders(need)) in \(clock). Tap to continue."
+        case .next: return "\(first ? "" : "Next: ")Shift \(shift). \(fresh.map { "New this shift: \($0.name). " } ?? "")\(riders(need)) in \(clock). Tap to continue."
         case .done: return "Shift \(shift) complete. \(got) of \(riders(need)), $\(earned) earned."
         case .failed: return "Shift \(shift) failed. \(got) of \(riders(need))."
         }
@@ -101,6 +141,8 @@ final class ShiftStrips {
         card?.leftAt = c.ms
     }
     func isUp(_ kind: StripNews.Kind) -> Bool { card?.news.kind == kind }
+    /// The stick and the pedals are hidden by them, so the game takes nothing from either.
+    var hidesControls: Bool { card.map { $0.ms < $0.leftAt + StripBeats.back } ?? false }
     /// The sim's time scale under them; 1 when they are not up, or for a miss, whose run is already over.
     func scale() -> Double { card.map { $0.news.kind == .failed ? 1 : stripScale($0.ms, $0.leftAt) } ?? 1 }
     func reset() { card = nil }

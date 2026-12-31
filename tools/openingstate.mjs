@@ -13,6 +13,7 @@
  * - `burger`, `gas`: each lot's `site`, its drive-through path as the chain's own curves.
  * - `foodPickups`, `parkBlocks`: what `createParcelSystem` is handed and what its spot filter asks.
  * - `title`: where the title's words stand in this city (game/titlespots.js), for a wide and a tall screen.
+ * - `letters`: the streets and bridges the letter hunt's letters may stand in (game/letterhunt.js), and its word's outlines.
  * - `consts`: the constants the ported modules import from geometry and camera files.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
@@ -36,6 +37,8 @@ import { PARCEL_COLOR } from '../src/game/urgency.js';
 import { PALETTE } from '../src/palette.js';
 import { planTitleWords } from '../src/game/titlespots.js';
 import { titleCity } from './titlecity.mjs';
+import { HUNT_WORD, letterBridges, letterStreets } from '../src/game/letterhunt.js';
+import { LOGO_GLYPHS } from '../src/game/logoglyphs.js';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -112,6 +115,11 @@ const title = Object.fromEntries([['wide', 874 / 402], ['tall', 402 / 874]].map(
   if (!plan) throw new Error(`no room for the title's words, ${shape}`);
   return [shape, { lanes: plan.lanes, words: plan.words.map(({ key, axis, x, z, cap, depth, length }) => ({ key, axis, x, z, cap, depth, length })) }];
 }));
+// The parked ramp truck counts here: the event is played in the street, and the title is not.
+const huntAt = titleCity(seed);
+const letters = { streets: letterStreets({ clear: huntAt.clearTrack, blocked: huntAt.blocked }), bridges: letterBridges(),
+  glyphs: Object.fromEntries([...HUNT_WORD].map((ch) => [ch, LOGO_GLYPHS[ch]])) };
+if (!letters.streets.length) throw new Error('no street for the letter hunt');
 createLayout(makeRng(seed));
 
 const v3 = (v) => [v.x, v.y, v.z];
@@ -127,6 +135,7 @@ const state = {
   },
   parkBlocks,
   title,
+  letters,
   consts: {
     KERB_H, PAVEMENT_Y, GARAGE_APRON_Y, APRON_Y, CUT_SWAY_RATE, DEPOT_SPIN,
     TAXI_TAILPIPE_BACK, TAXI_DECK_Y,

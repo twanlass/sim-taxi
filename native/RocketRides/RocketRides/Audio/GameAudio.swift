@@ -110,6 +110,8 @@ final class GameAudio {
         /// A hot-dog cart or a mailbox (L3408). Haptic `drift-kick`.
         case propSmash(cart: Bool)
         case hydrantSmash
+        /// Boards going (main.js `fences.onSmash`), haptic `drift-kick`; a cone going (`rampTrucks.onKnock`).
+        case fenceSmash(boards: Int), coneKnock(v: Double)
         /// The flatbed's load, hit by the taxi (L3519); a spilled box punted by it (L3537).
         case flatbedSmash, boxPunt
         /// A drawbridge gate arm snapped by the taxi (main.js `onSnap`).
@@ -192,6 +194,10 @@ final class GameAudio {
             haptic("drift-kick")
             // The water has no sound: there is no recording of one yet.
             sfx.play("crash", SfxPlayOptions(gain: 0.42, rate: 1.3))
+        case .fenceSmash(let boards):
+            haptic("drift-kick")
+            sfx.play("crash", SfxPlayOptions(gain: 0.2 + 0.2 * min(1, Double(boards) / 4), rate: 1.45))
+        case .coneKnock(let v): sfx.play("bump", SfxPlayOptions(gain: min(0.35, 0.12 + v * 0.008), rate: 1.25 + random() * 0.2))
         case .flatbedSmash: sfx.play("crash", SfxPlayOptions(gain: 0.3, rate: 1.6))
         case .boxPunt: sfx.play("bump", SfxPlayOptions(gain: 0.18))
         case .armSnap: sfx.play("crash", SfxPlayOptions(gain: 0.35, rate: 1.45))
@@ -387,11 +393,12 @@ final class GameAudio {
 
     /// Every frame, with `burgerRun.holdsTaxi()`. Answers "start" or "stop" on the frame it changes,
     /// for the order's captions (`orderTalk.start()` / `.stop()`), else nil.
+    /// `from`: seconds into the clip, for the lunch rush's visit (only the handing over).
     @discardableResult
-    func driveThruSpeaker(inLot: Bool) -> String? {
+    func driveThruSpeaker(inLot: Bool, from: Double = 0) -> String? {
         if inLot && !driveThruOn {
             driveThruOn = true
-            driveThruVoice = sfx.play("driveThru")
+            driveThruVoice = sfx.play("driveThru", SfxPlayOptions(from: from))
             sfx.duckMusic(true)
             return "start"
         }

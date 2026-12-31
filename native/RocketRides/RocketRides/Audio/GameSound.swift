@@ -104,6 +104,8 @@ final class GameSound {
         case .roadworkBump(let amp): sound.event(.roadworkBump(amp: amp))
         case .propSmash(let cart): sound.event(.propSmash(cart: cart))
         case .hydrantSmash: sound.event(.hydrantSmash)
+        case .fenceSmash(let boards): sound.event(.fenceSmash(boards: boards))
+        case .coneKnock(let v): sound.event(.coneKnock(v: v))
         case .flatbedSmash: sound.event(.flatbedSmash)
         case .boxPunt: sound.event(.boxPunt)
         case .armSnap: sound.event(.armSnap)
@@ -135,7 +137,10 @@ final class GameSound {
         sound.openDashIfDue(openingBusy: game.openingBusy)
         // `driveThruSpeaker` (L8204): the speaker and the radio's duck while the lot has the taxi.
         // (Its subtitles are the shell's, off the same `burgerHoldsTaxi`.)
-        sound.audio.driveThruSpeaker(inLot: game.errands?.burgerHoldsTaxi() ?? false)
+        // The lunch rush orders for you, so there is only the handing over to say, at the window.
+        let lunch = game.offDuty?.lunch?.ordering() ?? false
+        sound.audio.driveThruSpeaker(inLot: (game.errands?.burgerHoldsTaxi() ?? false) && (!lunch || game.errands?.burgerRun?.atWindow() ?? false),
+                                     from: lunch ? ORDER_HANDOVER_AT : 0)
         var f = GameAudio.Frame()
         f.taxi = SfxTaxi(v: taxi.v, crashed: taxi.crashed, air: taxi.hopFrom != nil,
                          signalHand: taxi.signalHand.flatMap { $0 == .straight ? nil : $0.rawValue }, boost: taxi.boost)

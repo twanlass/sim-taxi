@@ -60,12 +60,44 @@ struct ShiftDoneView: View {
     }
 }
 
+/// `#shop-now.is-paper`: Shop on a yellow scrap of the paper, the look of an offer's (Tyler, 2026-12-28, off the
+/// design canvas). `-shopbutton classic` (the web's `?shopbutton=classic`) is the yellow pill it was.
+struct ShopScrap<Before: View>: View {
+    var up: Bool
+    /// The Apple TV draws it bigger, with the pad's button ahead of the word.
+    var k: CGFloat = 1
+    @ViewBuilder var before: Before
+
+    var body: some View {
+        let size = ShopLook.SCRAP, b = TornPaper.BLEED * k
+        ZStack {
+            Image(uiImage: TornPaper.sheet(size.width, size.height, Press.yellow, 21, dots: true, dotsFrom: 0, k: k))
+                .frame(width: size.width * k + 2 * b, height: size.height * k + 2 * b)
+                .shadow(color: .black.opacity(0.42), radius: 3 * k, y: 3 * k)
+            HStack(spacing: 10 * k) {
+                before
+                Text("SHOP").font(Font(Press.font(.headline, 35 * k))).kerning(k).foregroundColor(Color(hex: Press.ink)).fixedSize()
+            }
+        }
+        .frame(width: size.width * k, height: size.height * k)
+        // Slapped down as the bubbles are, and gone at once.
+        .scaleEffect(up ? 1 : 1.45)
+        .rotationEffect(.degrees(up ? -2 : -11))
+        .animation(up ? .timingCurve(0.3, 1.5, 0.5, 1, duration: 0.24) : nil, value: up)
+    }
+}
+enum ShopLook {
+    static let paper = UserDefaults.standard.string(forKey: "shopbutton") != "classic"
+    /// `SCRAP` in shiftdone.js.
+    static let SCRAP = CGSize(width: 146, height: 52)
+}
+
 #if os(iOS)
-/// `#shop-now`: a yellow pill between the stick and the pedals. It only draws: off duty there is
+/// `#shop-now`, between the stick and the pedals. It only draws: off duty there is
 /// usually a thumb on the stick and another on the gas, so the press is a third finger's, and
 /// `ControlsInput` takes it with the other two.
 struct ShopButton: View {
-    static let WIDTH: CGFloat = 132, HEIGHT: CGFloat = 54
+    static let WIDTH: CGFloat = ShopLook.paper ? ShopLook.SCRAP.width : 132, HEIGHT: CGFloat = ShopLook.paper ? ShopLook.SCRAP.height : 54
     /// On its side, on the controls' own row; upright the row leaves no gap, so it stands over it.
     static func rect(_ layout: HUDLayout) -> CGRect {
         let bottom = layout.ctlBottom + (layout.size.width > layout.size.height ? 0 : HUDLayout.GAS_D + 20)
@@ -78,43 +110,62 @@ struct ShopButton: View {
     var actions: GameUIActions
 
     var body: some View {
-        let r = ShopButton.rect(layout), ink = Color(hex: 0x16120A)
-        Text("Shop")
-            .font(.game(20, 700)).foregroundColor(ink)
-            .frame(width: r.width, height: r.height)
-            .background(Capsule().fill(Color(hex: UIPalette.taxiBody)).overlay(Capsule().strokeBorder(ink, lineWidth: 2)))
+        let r = ShopButton.rect(layout)
+        face(r.size)
             .scaleEffect(state.shopHeld ? 0.95 : 1)
             .animation(.cssEase(0.1), value: state.shopHeld)
             .position(r.mid)
             .opacity(up ? 1 : 0)
-            .animation(up ? .cssEaseOut(0.3) : nil, value: up)
+            .animation(up ? (ShopLook.paper ? .cssEase(0.08) : .cssEaseOut(0.3)) : nil, value: up)
             .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Shop")
             .accessibilityHidden(!up)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { if up { actions.shop() } }
     }
+
+    @ViewBuilder private func face(_ size: CGSize) -> some View {
+        if ShopLook.paper {
+            ShopScrap(up: up) { EmptyView() }
+        } else {
+            let ink = Color(hex: 0x16120A)
+            Text("Shop")
+                .font(.game(20, 700)).foregroundColor(ink)
+                .frame(width: size.width, height: size.height)
+                .background(Capsule().fill(Color(hex: UIPalette.taxiBody)).overlay(Capsule().strokeBorder(ink, lineWidth: 2)))
+        }
+    }
 }
 #else
-/// The same pill on the Apple TV, with the button that presses it: one with no part in the driving
+/// The same button on the Apple TV, with the button that presses it: one with no part in the driving
 /// (Platform/Gamepad.swift), so it is there with the gas held.
 struct PadShopButton: View {
     var up: Bool
     var layout: HUDLayout
 
     var body: some View {
-        let ink = Color(hex: 0x16120A)
-        HStack(spacing: 14) {
-            PadBadge(face: .top, size: 46)
-            Text("Shop").font(.game(36, 700)).foregroundColor(ink)
+        face
+            .position(x: layout.size.width / 2, y: layout.size.height - layout.safe.bottom - 24 - 42)
+            .opacity(up ? 1 : 0)
+            .animation(up ? (ShopLook.paper ? .cssEase(0.08) : .cssEaseOut(0.3)) : nil, value: up)
+            .accessibilityHidden(!up)
+    }
+
+    @ViewBuilder private var face: some View {
+        if ShopLook.paper {
+            ShopScrap(up: up, k: 1.62) { PadBadge(face: .top, size: 46) }
+        } else {
+            let ink = Color(hex: 0x16120A)
+            HStack(spacing: 14) {
+                PadBadge(face: .top, size: 46)
+                Text("Shop").font(.game(36, 700)).foregroundColor(ink)
+            }
+            .padding(.leading, 20).padding(.trailing, 34)
+            .frame(height: 84)
+            .background(Capsule().fill(Color(hex: UIPalette.taxiBody)).overlay(Capsule().strokeBorder(ink, lineWidth: 3)))
+            .fixedSize()
         }
-        .padding(.leading, 20).padding(.trailing, 34)
-        .frame(height: 84)
-        .background(Capsule().fill(Color(hex: UIPalette.taxiBody)).overlay(Capsule().strokeBorder(ink, lineWidth: 3)))
-        .fixedSize()
-        .position(x: layout.size.width / 2, y: layout.size.height - layout.safe.bottom - 24 - 42)
-        .opacity(up ? 1 : 0)
-        .animation(up ? .cssEaseOut(0.3) : nil, value: up)
-        .accessibilityHidden(!up)
     }
 }
 #endif

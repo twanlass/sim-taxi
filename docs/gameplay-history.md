@@ -1749,6 +1749,32 @@ Tyler cut the bar and the ending on 2026-11-30 ("Let's kill the ride share bar. 
 adding / removing robos for challenge"), with a better round-over mechanic, maybe timed shifts, to
 come. The fleet following the player is what stayed.
 
+## The robo-taxi lock-on marks
+
+Cut on 2026-12-28 after a playtest; `?roboclaim=classic` (web only) draws them all. As they were:
+
+**The lock-on is the rider's own disc turning cyan** (`setClaimed` in game/faremarker.js, set from
+main.js off `robotaxis.claimOf`): the robot's colour replaces the clock's hue on the disc, and the
+crystal keeps the clock. One mark that changes colour rather than a second ring stacked round it
+(Tyler, 2026-11-26: the stacked ring was "duplicative"). Tried and cut the same day: the robot's
+route laid on the road as a cyan route band ("too much noise"), the robo-taxi picture over the
+rider's crystal ("looks too much like a real one"), and a heavy second cyan ring that snapped in on
+the claim and beat faster as the robot closed.
+
+**A locked rider's pie goes cyan too** (Tyler, 2026-11-27), not only the disc: the slices still
+drain, so the clock reads off the pie's shape while its colour says "a robot is coming".
+
+**A thin cyan route line** (main.js `roboLines`, ~4px, the
+taxi's band at `halfWidth` 0.25) runs from each car to the rider it has claimed and then to their
+drop-off, as the taxi's does; none while it wanders. A lane-wide claim band was cut the day before
+as noise; this is the thin retry (Tyler, 2026-11-27).
+
+**Win it and it is a combo.** Picking up a rider a robo-taxi had locked on to lands **Snatched!**, a
+half step on the [combo meter](#the-combo-meter) like an overtake (`COMBO_STEPS.snatch`, main.js on
+the pickup event; Tyler, 2026-11-26). It is the payoff for taking the race rather than a free rider,
+and it goes through the meter rather than the price because the meter is where a fare gets its
+value.
+
 ## The first-lock follow-cam
 
 From 2026-11-30 to 2026-12-04 the first robo-taxi lock of a run cut the camera out to the robo-taxi
@@ -1904,6 +1930,18 @@ vanished. Tyler: it "kinda reads like a badge". Five looks were drawn, then four
 newspaper look", and he took the front page. `?itempage=classic` has the button back, with today's pictures: the shop cards had been
 the oil plate and its nozzle, the faceted 🚨 with its rays, and the ghost rising, all too fine to read at that size.
 
+## Cops, then VIPs, then robo-taxis, each to stay (until 2026-12-30)
+
+[Now](gameplay.md#the-shift-plan): each has a shift alone first.
+
+Timed shifts used to stack: one cruiser from shift 2 and another every second shift up to three, a
+special rider from shift 3 and one more every three shifts, one robo-taxi from shift 4 and one more
+every shift up to four. By shift 4 all three were out at once, on top of the traffic the difficulty
+curve had already grown to 22 cars. Packages and food orders were out from the first drop-off on. Tyler, 2026-12-30: "When it gets congested it's less fun to drive",
+and "let the shit just be about that before we combine stuff". The plan's first cut, for some hours, mixed from
+shift 5 and left the packages in every shift. `?shiftplan=classic` keeps the old order
+and the old traffic.
+
 ## Shift screens on black
 
 Until 2026-12-28 a timed shift started and ended on a black screen, and a missed one went straight to the
@@ -1928,3 +1966,35 @@ moved by a transform, so it lands exactly wherever the HUD's is. A new player's 
 a drop-off, so its screen waits 1.1 s for the payout (`FIRST_SHIFT_WAIT`), and any shift's waits for a taxi in the air to
 land; the clock is held at full meanwhile (`waves.rewind`). `?shiftstart=classic` is the compact
 caption over live play.
+
+## The Shop pill (until 2026-12-28)
+
+Now: [Survival waves](gameplay.md#survival-waves).
+
+The off-duty Shop button was a taxi yellow pill, 132 x 54 px, with a 2 px black line and "Shop" in the HUD's bold face. The
+torn scrap replaced it once the strips either side of the break, the item button and the bubbles were all newspaper.
+`?shopbutton=classic` brings it back.
+
+## The checker shift meter (until 2026-12-28)
+
+Now: [The shift meter](gameplay.md#the-shift-meter).
+
+`?shiftpaper=classic` (game/shiftmeter.js, Tyler, 2026-12-26): the seconds left as a plain number, and beside it how many
+of the shift's fares were made, as one strip of taxi checkers with a white tick between fares. A drop-off slid the yellow
+on to the next tick; fares over the quota showed as "+1" after the strip. The checkers were fitted to whole pairs between
+ticks (`checkerWidth`), so eight fares cut the strip as cleanly as three. Short of the quota the number went red at 20 s
+and the missing fares blinked red under the clock; with it in, number and strip went green. The alarm clock was
+red with silver bells, and until 2026-12-30 came only to a shift still short.
+
+## The longer reel (2026-12-25 to 2026-12-29)
+
+The [highlight reel](gameplay.md#the-highlight-reel) showed all four of the shelf's clips whole, about 2.3s each on the wall, and the
+still for 1.5s: up to 11s a lap. That was sized for a run of one shift. Once a run could be many, four clips of whatever scored
+0.35 or more was both too long and too easy to get into. A paid and an unpaid drift were one kind, scored by angle alone; a
+buzzer beater was a fixed 1.3, so with a clock on every shift it was usually the finale; and a wreck was never in it.
+
+## The share video's first watermark (2026-12-29, a few hours)
+
+The shared reel first carried ROCKET RIDES in two lines with rocketrides.gg in yellow under it, top left, and ended on the last
+picture dimmed for 1.3s with the same three lines large across it. Tyler, the same day, after sharing one: "Don't show anything end
+roll and don't show anything in the top left."

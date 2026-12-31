@@ -102,7 +102,6 @@ final class FareMarker {
     private var shift = SIMD3<Double>(0, 0, 0)
     private var level = URGENCY_SEGMENTS
     private var vipMarked = false
-    private var claimed = false
     private var kickAt: Double? = nil
     private var kickPending = false
     private var popAt: Double? = nil
@@ -167,10 +166,8 @@ final class FareMarker {
         level = next
         if vipMarked || fixedHue != nil { return }
         let colour = fareColor(next)
-        if !claimed {
-            color = colour
-            ring.setColor(colour)
-        }
+        color = colour
+        ring.setColor(colour)
         kickPending = true
     }
     func setFill(_ fraction: Double) {
@@ -189,14 +186,6 @@ final class FareMarker {
     static var reducedMotion: () -> Bool = { false }
 
     func ringLeaving() -> Bool { ring.isLeaving() }
-    /// A robo-taxi has (or no longer has) this rider locked: the disc and the pie go cyan.
-    func setClaimed(_ on: Bool) {
-        if on == claimed || vipMarked || (fixedHue != nil && !plain) { return }
-        claimed = on
-        let colour = on ? UrgencyPalette.roboGlow : fixedHue ?? fareColor(level)
-        ring.setColor(colour)
-        color = colour
-    }
     func settleRing() { ring.settle() }
     func isVip() -> Bool { vipMarked }
     func getFill() -> Double { fill }
@@ -223,7 +212,6 @@ final class FareMarker {
     func showAt(_ nextLevel: Int, _ x: Double, _ z: Double, _ vip: Bool = false, _ backgrounded: Bool = false, _ quest: Bool = false, _ special: SpecialMark? = nil) {
         level = nextLevel
         vipMarked = vip
-        claimed = false
         fixedHue = special?.colour
         plain = special?.plain ?? false
         glyph = special?.glyph

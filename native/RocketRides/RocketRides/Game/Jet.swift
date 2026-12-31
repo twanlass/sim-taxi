@@ -45,15 +45,22 @@ final class Jet {
         bang = 0
         rig.jet = JetPose()
     }
-    /// `on`: is Loco Mode, or a drift's kick, pushing right now. Every frame, once the taxi is posed.
-    func update(_ dt: Double, _ on: Bool) {
-        if !fitted() { if rig.jet != JetPose() { out() }; return }
-        forces.update(dt)
-        let want = on && !taxi.crashed
+    private func heatUp(_ dt: Double, _ want: Bool) {
         if want && heat == 0 { bang = 1 }
         heat = want ? min(1, heat + dt / ATTACK) : max(0, heat - dt / RELEASE)
         bang *= exp(-dt * BANG_FADE)
         clock += dt
+    }
+    /// In the garage, whose animations have hold of the engine: the fire alone.
+    func test(_ dt: Double, _ on: Bool) {
+        heatUp(dt, on)
+        rig.jet = JetPose(flame: heat == 0 ? JetFlame() : jetFlame(clock, heat, bang))
+    }
+    /// `on`: is Loco Mode, or a drift's kick, pushing right now. Every frame, once the taxi is posed.
+    func update(_ dt: Double, _ on: Bool) {
+        if !fitted() { if rig.jet != JetPose() { out() }; return }
+        forces.update(dt)
+        heatUp(dt, on && !taxi.crashed)
         lean.v -= forces.jolt * 0.12
         let tilt = lean.step(forces.along * 0.0012, dt)
         // A tremble too quick to follow, up and down only: it is bolted on.

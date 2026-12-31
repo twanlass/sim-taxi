@@ -739,7 +739,7 @@ export const PALETTE = {
   partChromeWarm: '#FFD9AE', // what the street taxi's chrome leans toward, against the sky it mirrors
   partBlock: '#8B9097',
   partRed: '#D5281F',
-  // The oil slick (geometry/oilplate.js, game/oilslick.js): black with a cold cast, so it is not a shadow on the
+  // The oil slick (geometry/oilcan.js, game/oilslick.js): black with a cold cast, so it is not a shadow on the
   // road, and the rainbow a thin film of it turns round the rim.
   oilInk: '#0E0F16',
   oilFilmGold: '#E0A63C',
@@ -814,12 +814,14 @@ export const PALETTE = {
   partGold: '#E0A93A',
   partFog: '#FFE9A8',
   partTail: '#B3231C',
-  // The chameleon paint's four stops, in the order it runs through them.
+  // The chameleon paint's stops (`COATS`, geometry/taxiparts.js).
+  mysteryGreen: '#2FE04A',
   mysteryTeal: '#12C79A',
   mysteryBlue: '#2B7BFF',
   mysteryPurple: '#8A3DFF',
   mysteryPink: '#FF2F9E',
   taxiSign: '#F2F0E8',
+  plateNavy: '#1D3C8F',   // the taxi's license plate, its rim and letters
   // The painted flame on the depot's cutout taxi (city/garage.js): hot-rod sign paint, red to
   // yellow, and deliberately *not* the Loco plume's locoFlame* — that is the player's boost, and
   // the roof is a sign. The core is a lemon rather than `taxiBody` so it does not merge into the
@@ -957,6 +959,9 @@ export const PALETTE = {
   // The hand-painted route line and its disc with the Drop-off path row on Yellow. Deeper than `routeLine`, which
   // was picked to be added to the road and goes pale laid on it as paint.
   dropLine: '#FFD21F',
+  // The torn paper route and its white torn edge (`PAPER` in game/routeline.js).
+  paperRoute: '#F5C130',
+  paperRouteRim: '#F7F3E8',
 
   // The crash — see game/blast.js. Three stops of one ramp rather than three separate effects:
   // every fireball puff walks core → flame → smoke over its own life, so the cluster carries the
@@ -1396,6 +1401,29 @@ export const PALETTE = {
   billboardLamp: '#FFF2CC',
   // The lamps' beams, additive: warm, and dim, because they add to whatever is behind them.
   billboardBeam: '#4A3D24',
+  // The robo-taxi company's board (city/roboboard.js): dark, so its cyan edge reads as lit at noon,
+  // teal behind the car, and the light the tubes throw on the roof, additive.
+  boardNight: '#0B1526',
+  boardField: '#14566E',
+  boardSpill: '#154452',
+  // The action movie's board (city/movieboard.js): the same scheme in red, the blast from its smoky rim
+  // in to its core, and the hero dark against it.
+  movieNight: '#1C0610',
+  movieField: '#A3121A',
+  movieNeon: '#FF7A1E',
+  movieSpill: '#6A2A06',
+  movieTitle: '#FFF3D6',
+  movieLine: '#FFB43A',
+  movieBlastRim: '#8E1F12',
+  movieBlastRed: '#FF5A14',
+  movieBlastOrange: '#FFA51E',
+  movieBlastCore: '#FFE97A',
+  heroCoat: '#2B2531',
+  heroDark: '#17141C',
+  heroSkin: '#E3A46F',
+  heroShirt: '#F3EEE4',
+  heroHair: '#5A3218',
+  heroMouth: '#7A3B2A',
   // The graffiti (city/graffiti.js): spray-can colours a notch off full saturation, so a piece
   // reads as paint on a wall in the city's own toy palette rather than as a sticker on it. Each
   // fill has a deep partner for the lower half of its letters. No white: the light outline is a
@@ -1994,6 +2022,10 @@ export const PALETTE = {
   titlePlaySide: '#D9961A',
   titleWord: '#F7F3E6',
   titleWordSide: '#B9B4C4',
+  // The letter hunt's letters in the street (game/letterhunt.js).
+  huntLetter: '#FFFFFF',
+  // ...and the same white in the shade, for the ones drawn on the HUD (game/letterword.js).
+  huntLetterShade: '#8E93A6',
 
   // The pixel Claude beside its name in the credits (game/titlescreen.js): Anthropic's brand Clay
   // and its near-black, so the sprite is the mascot's own colours rather than a guess at them.
@@ -2149,6 +2181,6 @@ export const PEOPLE = Object.freeze({
 
 /** The alarm clock a shift's last seconds turn into (game/shiftclock.js; the first three are tools/shiftclockmodel.js's). */
 export const SHIFT_CLOCK = Object.freeze({
-  enamel: '#E3201F', chrome: '#E6EBF5', hammer: '#1C1E27',
-  ink: '#121318', face: '#FFF6DC', wedge: '#FFA092', burst: '#FFFFFF', burstAlt: '#F5C130',
+  enamel: '#1F66C2', chrome: '#1F66C2', hammer: '#1C1E27',
+  ink: '#121318', face: '#FFF6DC', wedge: '#FFA092', wedgeMade: '#9BE8AE', burst: '#FFFFFF', burstAlt: '#F5C130',
 });

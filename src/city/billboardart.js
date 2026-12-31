@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// The billboards' posters, drawn as vector art on a canvas: real type in the game's own face (Space
+// The billboards' old paper posters (`?robotaxiad=classic`, `?moviead=classic`), drawn as vector art on a canvas: real type in the game's own face (Space
 // Grotesk 700, src/fonts.css) and flat shapes, no gloss. Tyler asked for "actual vector design"
 // over the first build's pixel letters on 2026-11-04. The second ad was Loco Juice (the radio's
 // energy drink) for an afternoon, then Dub Burger, the city's own drive-through (Tyler, 2026-11-05).
@@ -19,8 +19,8 @@ export const ART_H = 400;
 
 const FONT = '"Space Grotesk", system-ui, sans-serif';
 
-/** The poster designs, by name. */
-export const ADS = ['robotaxi', 'dubburger'];
+/** The ads, one board each, in the order the roofs are handed out. */
+export const ADS = ['robotaxi', 'movie'];
 
 /** The largest size at which `text` fits in `maxW` (and under `maxSize`). */
 function fit(g, text, weight, maxW, maxSize) {
@@ -189,7 +189,8 @@ function drawDubBurger(g) {
   g.fillText('WE TAKE CASH OR BITCOIN.', left + 6, 376);
 }
 
-const DRAW = { robotaxi: drawRobotaxi, dubburger: drawDubBurger };
+/** The paper poster each ad's classic toggle brings back. */
+const DRAW = { robotaxi: drawRobotaxi, movie: drawDubBurger };
 
 /**
  * The light off the three lamps on the catwalk, painted into the poster: a warm fan up from the

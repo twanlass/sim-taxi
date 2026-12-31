@@ -14,17 +14,53 @@
  *
  * The clock is this module's own and stands still under a pause, or the app put away in the middle of one
  * would come back to a strip already gone. The look is src/newspaper.css, the paper is game/newsprint.js.
+ *
+ * **What a shift brings for the first time is on its yellow pair**, where "Ready?" otherwise is: a paper
+ * cut-out of the model, "New this shift" and its name (Tyler, 2026-12-29, on the canvas: "intro the new
+ * shift elements here ... in the space where Ready? is today"; `FRESH`, `freshFor`). A shift that brings
+ * nothing new keeps "Ready?".
  */
 import { PALETTE } from '../palette.js';
 import { createStage, el, tornSheet, riderIcon, billPile, fitHeadline } from './newsprint.js';
 
 const alarmUrl = new URL('../../assets/hud/shift-alarm.webp', import.meta.url).href;
 
+/**
+ * What a shift can bring for the first time, in the order they are looked for. `w x y` lay the cut-out
+ * on the wide strip as the boards have it (stage px: its width, and how far its box's corner is moved),
+ * `tall` is its width upright, where it stands at the strip's right end. The pictures are the workshop's
+ * models with a paper edge cut round them; /mnt/project-files/ui-canvas/src/new-shift/ has how.
+ */
+export const FRESH = Object.freeze({
+  cops: Object.freeze({ name: 'Cops', src: new URL('../../assets/hud/new-cops.webp', import.meta.url).href, w: 150, x: 0, y: -24, tall: 104 }),
+  vips: Object.freeze({ name: 'VIP riders', src: new URL('../../assets/hud/new-vips.webp', import.meta.url).href, w: 178, x: -6, y: -15, tall: 128 }),
+  robos: Object.freeze({ name: 'Robo-taxis', src: new URL('../../assets/hud/new-robos.webp', import.meta.url).href, w: 164, x: -4, y: -14, tall: 120 }),
+  parcels: Object.freeze({ name: 'Deliveries', src: new URL('../../assets/hud/new-parcels.webp', import.meta.url).href, w: 164, x: -4, y: -20, tall: 116 }),
+});
+/**
+ * The key of what shift `n` has that no shift before it had, or null: a solo shift sends the others
+ * away and they come back later (shiftplan.js), which is not news. `counts` is how many of each a
+ * shift has out, by key (main.js hands it the game's own rules: waves.js `patrolsFor`, specialriders.js
+ * `perShift`, robotaxi.js `shiftRobos`), so moving when one starts moves its announcement. Pure.
+ */
+export function freshFor(n, counts) {
+  for (const key of Object.keys(FRESH)) {
+    const count = counts[key];
+    if (!count || !(count(n) > 0)) continue;
+    let seen = false;
+    for (let k = 1; k < n && !seen; k++) seen = count(k) > 0;
+    if (!seen) return key;
+  }
+  return null;
+}
+
 export const STRIP_BEATS = Object.freeze({
   /** The sim's slide to a stop, over by the time the second strip lands. */
   down: 350,
   /** Strips off, and the sim back up under them. */
   out: 450,
+  /** The controls fade back in this fast as the strips go (`body.strips-up` in newspaper.css), and take input again then. */
+  back: 150,
   /** When a tap counts: later than the landing, or the thumb still driving at the buzzer takes them down unread. */
   arm: 1300,
   /** How long a made or a missed shift stands. The next one waits for the tap. */
@@ -42,15 +78,19 @@ export function stripCount(ms, n, { from, step, most = n }) {
   return Math.round((n * Math.max(0, Math.min(steps, Math.floor((ms - from) / step) + 1))) / steps);
 }
 
+/** Are the controls off the screen `ms` in? They take no input for as long (Tyler, 2026-12-29). */
+export const stripsHide = (ms, leftAt = Infinity) => ms < leftAt + STRIP_BEATS.back;
+
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 const riders = (n) => `${n} ${n === 1 ? 'rider' : 'riders'}`;
 
-/** The words of each: `{ kind, shift, first, need, got, seconds, earned }`. Pure, for the checks. */
+/** The words of each: `{ kind, shift, first, need, got, seconds, earned, fresh }`. Pure, for the checks. */
 export function stripWords(news) {
   const { kind, shift, need, got = 0 } = news;
   if (kind === 'next') {
-    return { title: news.first ? `SHIFT ${shift}` : `NEXT: SHIFT ${shift}`, edition: 'Morning edition', line: 'Ready?',
-      label: `${news.first ? '' : 'Next: '}Shift ${shift}. ${riders(need)} in ${mmss(news.seconds)}. Tap to continue.` };
+    const fresh = FRESH[news.fresh]?.name;
+    return { title: news.first ? `SHIFT ${shift}` : `NEXT: SHIFT ${shift}`, edition: 'Morning edition', line: fresh ?? 'Ready?',
+      label: `${news.first ? '' : 'Next: '}Shift ${shift}. ${fresh ? `New this shift: ${fresh}. ` : ''}${riders(need)} in ${mmss(news.seconds)}. Tap to continue.` };
   }
   if (kind === 'done') {
     return { title: 'SHIFT COMPLETE!', edition: 'Good news edition', line: `Shift ${shift}`,
@@ -177,8 +217,23 @@ export function createShiftStrips({ parent = document.body } = {}) {
       a.append(mast, title);
       const b = strip('strip-b', lay.y + lay.a + lay.gap, lay.b, PALETTE.pressPaper, seed + 7, false);
       const line = el('div', 'strip-row');
-      line.append(el('span', 'press-name', words.line), ...row(news));
-      b.append(line);
+      const fresh = news.kind === 'next' ? FRESH[news.fresh] : null;
+      if (fresh) {
+        const said = el('span', 'strip-fresh');
+        // Sideways the words start just past the cut-out, whose paper edge is most of that gap.
+        if (!stage.tall) said.style.marginLeft = `${fresh.w + fresh.x + 22}px`;
+        said.append(el('span', '', 'New this shift'), el('span', 'press-name', words.line));
+        line.append(said, ...row(news));
+        // The cut-out stands over the strip's edge, so it is the strip's child and not the row's.
+        const cut = el('img', 'strip-cut');
+        cut.src = fresh.src;
+        cut.alt = '';
+        cut.style.cssText = stage.tall ? `width:${fresh.tall}px` : `left:${32 + fresh.x}px;top:${fresh.y}px;width:${fresh.w}px`;
+        b.append(line, cut);
+      } else {
+        line.append(el('span', 'press-name', words.line), ...row(news));
+        b.append(line);
+      }
       // A miss goes on to the front page by itself, so there is nothing to be told to do.
       if (news.kind !== 'failed') stage.node.append(el('div', 'press-tap', 'Tap to continue'));
       fitHeadline(title, lay.w - 2 * (stage.tall ? 20 : 32));
@@ -188,6 +243,10 @@ export function createShiftStrips({ parent = document.body } = {}) {
       step(performance.now());
     },
     isUp: (kind = up?.kind) => Boolean(up) && up.kind === kind,
+    /** Still being read: up, and not yet sent off. */
+    waiting: () => Boolean(up) && up.ms < up.leftAt,
+    /** The stick and the pedals are hidden by them, so main.js takes nothing from either. */
+    hidesControls: () => Boolean(up) && stripsHide(up.ms, up.leftAt),
     /** The sim's time scale under them; 1 when they are not up, or for a miss, whose run is already over. */
     scale: () => (up && up.kind !== 'failed' ? stripScale(up.ms, up.leftAt) : 1),
     reset: clear,

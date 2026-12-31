@@ -75,6 +75,7 @@ async function world(seed, run, { robbery: withRobbery = false } = {}) {
  * One scripted run. `script` is what differs between scenarios:
  *   robbery               build the fare loop and the robbery too
  *   heat                  the getaway is the heat chase; without it, the four checkpoints
+ *   spook                 the getaway's pill as well (game/spook.js): its pools, what it throws, the taxi's nose
  *   slip                  how fast the heat falls out of sight (the chameleon paint's 2)
  *   frames                how many frames at most
  *   setup(W, ctl)         once, before the first frame
@@ -226,6 +227,16 @@ export async function play({ seed, run, every, emit }, script) {
   }
   W.robbery = robbery;
   W.fares = fares;
+  let spook = null;
+  if (script.spook) {
+    const { createSpook } = await import('../../src/game/spook.js');
+    spook = createSpook({ scene: W.scene, taxi, traffic, robbery, rng: makeRng(run + 947), fxRng: makeRng(run + 948), inShot });
+    spook.listen('take', ({ x, z }) => ev('take', { at: [num(x), num(z)] }));
+    spook.listen('catch', ({ pay }) => { ev('catch', { pay }); fares.credit(pay); });
+    spook.listen('shut', ({ x, z }) => ev('shut', { at: [num(x), num(z)] }));
+    spook.listen('pop', ({ x, z }) => ev('pop', { at: [num(x), num(z)] }));
+  }
+  W.spook = spook;
 
   const sumCars = () => num(traffic.cars.reduce((s, c) => s + c.x + c.z + c.v, 0));
   const carOf = (c) => ({
@@ -263,6 +274,24 @@ export async function play({ seed, run, every, emit }, script) {
       cops: traffic.policeCars.map(copOf),
       cars: traffic.cars.length, carsSum: sumCars(),
     };
+    if (spook) {
+      const s = spook.state;
+      const { group } = spook;
+      // An empty pool on the web is one instance of no size (`skipWhenEmpty`).
+      const poolOf = (name) => {
+        const mesh = W.scene.getObjectByName(name);
+        const n = mesh.count === 1 && mesh.instanceMatrix.array[0] === 0 && mesh.instanceMatrix.array[5] === 0 ? 0 : mesh.count;
+        return [n, { f32: [...mesh.instanceMatrix.array.slice(0, n * 16), ...(mesh.instanceColor && name !== 'spook-gulp' ? mesh.instanceColor.array.slice(0, n * 3) : [])] }];
+      };
+      out.spook = {
+        orb: s.orb ? [num(s.orb.x), num(s.orb.z)] : null, taken: s.taken, caught: s.caught,
+        grown: s.orb ? num(group.scale.x) : null, y: s.orb ? num(group.children[0].position.y) : null,
+        chomp: num(taxi.chompT ?? null), pitch: num(taxi.shownPitch ?? 0),
+        cops: traffic.policeCars.map((c) => [Boolean(c.spooked), Boolean(c.scared), Boolean(c.beaten), num(c.instanceIndex)]),
+        on: robbery.state.spook, cleared: robbery.state.cleared,
+        pools: ['spook-shells', 'spook-faces', 'spook-gulp', 'spook-waves', 'spook-motes', 'spook-souls'].map(poolOf),
+      };
+    }
     if (robbery) {
       const r = robbery.state;
       out.robbery = {
@@ -310,9 +339,10 @@ export async function play({ seed, run, every, emit }, script) {
     taxi.boost = ctl.loco && !taxi.staged && !taxi.crashed;
     taxi.braking = ctl.brake;
     traffic.update(DT);
+    spook?.update(DT);
     patrol.update(DT, { boosting: ctl.loco && !ctl.gameOver });
     if (robbery && robbery.state.active && robbery.state.alarmed && !ctl.gameOver) {
-      const cop = getawayPin.update(DT, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged));
+      const cop = getawayPin.update(DT, traffic.policeCars.filter((c) => !c.patrol && !c.arrest && !c.staged && !c.spooked && !c.beaten && !c.spunOut));
       if (cop) {
         const ram = P.ramOf(cop, taxi);
         P.holdArrest(cop);
@@ -652,6 +682,37 @@ export const scenarios = {
     frames: 60 * 200,
     setup: (W) => { W.fares.state.delivered = 2; },
     input: (W, ctl) => { ctl.loco = W.robbery.state.alarmed && (ctl.frame() % 600) < 400; },
+    done: (W) => W.robbery.state.count >= 1 && !W.robbery.state.active && W.traffic.policeCars.every((c) => c.patrol),
+  }),
+  // The pill: where it turns up, then put in front of the taxi (three times over), and the cops hunted on
+  // Loco until there are none left. One of them the glove gets to first.
+  'robbery-spook': (ctx) => play(ctx, {
+    robbery: true, heat: true, spook: true,
+    frames: 60 * 200,
+    setup: (W, ctl) => { W.fares.state.delivered = 2; ctl.pills = 0; },
+    input: (W, ctl) => {
+      const { robbery, spook, taxi, traffic } = W;
+      ctl.loco = robbery.state.alarmed;
+      ctl.target = null;
+      if (robbery.state.spook) {
+        ctl.scaredFor = (ctl.scaredFor ?? 0) + 1;
+        const near = traffic.policeCars.filter((c) => c.spooked && !c.crashed)
+          .sort((a, b) => Math.hypot(a.x - taxi.x, a.z - taxi.z) - Math.hypot(b.x - taxi.x, b.z - taxi.z))[0];
+        if (near) {
+          ctl.target = { i: near.i, j: near.j };
+          if (!ctl.gloved && ctl.scaredFor > 120) { ctl.gloved = true; near.gloved = true; ctl.ev('glove', { cop: W.carIndex(near) }); }
+        }
+        ctl.pillAt = ctl.frame() + 120;
+      } else if (robbery.state.alarmed && (spook.state.orb || spook.state.taken) && ctl.pills < 3) {
+        ctl.pillAt ??= ctl.frame() + 120;
+        if (ctl.frame() >= ctl.pillAt) {
+          ctl.pills += 1;
+          ctl.pillAt = ctl.frame() + 240;
+          spook.put({ x: taxi.x + Math.cos(taxi.yaw) * 12, z: taxi.z - Math.sin(taxi.yaw) * 12 });
+          ctl.ev('put');
+        }
+      }
+    },
     done: (W) => W.robbery.state.count >= 1 && !W.robbery.state.active && W.traffic.policeCars.every((c) => c.patrol),
   }),
   // No Loco: the heat hardly falls. Two and a half minutes of the blind fleet, sightings and roadblocks.

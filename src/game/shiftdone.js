@@ -22,8 +22,13 @@
  * `click` is kept for a keyboard or a screen reader.
  *
  * DOM only: main.js stops the sim, says when the button may show (`shopOffered`) and does the jump.
- * `#shift-done` and `#shop-now` in index.html carry the look.
+ * `#shift-done` in index.html is the black's look. The button is a yellow scrap of the paper (Tyler, 2026-12-28,
+ * off the design canvas: `#shop-now.is-paper` in newspaper.css), and `#shop-now` in index.html is its place and
+ * the yellow pill it was (`?shopbutton=classic`).
  */
+
+import { PALETTE } from '../palette.js';
+import { el as make, loadPressFonts, pressColours, tornSheet } from './newsprint.js';
 
 /** The beats, in wall-clock ms: down to black, the title landing, the count, reading it, back up. */
 export const BEATS = Object.freeze({ down: 350, title: 300, count: 650, read: 900, up: 450 });
@@ -31,6 +36,9 @@ const BLACK_AT = BEATS.down;
 const COUNT_AT = BLACK_AT + BEATS.title;
 const UP_AT = COUNT_AT + BEATS.count + BEATS.read;
 export const TOTAL_MS = UP_AT + BEATS.up;
+
+/** The Shop scrap, in CSS px, and the tear Tyler was shown on the canvas. ShopButton in the app has the same. */
+const SCRAP = Object.freeze({ w: 146, h: 52, seed: 21 });
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 /** The sim's time scale `ms` after the buzzer: 1, down to a stop by black, and up again after it. */
@@ -47,7 +55,13 @@ export function createShiftDone({ parent = document.body, onShop, strips = null 
   const button = document.createElement('button');
   button.id = 'shop-now';
   button.type = 'button';
-  button.textContent = 'Shop';
+  if (new URLSearchParams(window.location.search).get('shopbutton') === 'classic') button.textContent = 'Shop';
+  else {
+    loadPressFonts();
+    pressColours(button);
+    button.classList.add('is-paper');
+    button.append(tornSheet(SCRAP.w, SCRAP.h, PALETTE.pressYellow, SCRAP.seed, true, 0), make('span', '', 'Shop'));
+  }
   button.hidden = true;
   parent.append(button);
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MARKER_OUTLINE_PX } from './camera.js';
+import { DEPTH_PER_SCREEN_UNIT, MARKER_OUTLINE_PX } from './camera.js';
 import { sliceKnockScale } from './faremarker.js';
 import { PIE_SLICES } from '../geometry/diamond.js';
 
@@ -167,9 +167,9 @@ const RIDER_SEEN_INSET = 16;
 // and the pie is over the rider's head, and the glide between is just the clamp letting go.
 //
 // Two things ride the same offset so the hand-off has no seam:
-//   - **It comes toward the camera** by up to `EDGE_PIE_LIFT` units. Under the orthographic camera
-//     that changes nothing on screen, and it is what stops a pie parked on the edge from going behind
-//     whatever building stands at that pixel — it is depth-tested like the rest of the city.
+//   - **It comes toward the camera** (`edgePieLift`). Under the orthographic camera that changes
+//     nothing on screen, and it is what stops a pie parked on the edge from going behind whatever
+//     building stands at that pixel — it is depth-tested like the rest of the city.
 //   - **It is resized to the arrow** at the edge: `EDGE_PIE_PX` across, the arrow's own 32px, so
 //     the pie and the arrow read as one small mark rather than a big clock with a tag on it
 //     (Tyler, 2026-12-23: "the pies are too big … scaled down to match the arrow when off screen";
@@ -223,7 +223,19 @@ function cutoutSide() {
   if (angle === 90) return 'left';
   return angle === -90 || angle === 270 ? 'right' : null;
 }
-const EDGE_PIE_LIFT = 60;      // world units toward the camera at full offset
+const EDGE_PIE_LIFT = 60;      // world units toward the camera at full offset, over the ground at that pixel
+/**
+ * How far toward the camera a slid pie comes. `ramp` is 0 to 1 over the first of the slide; `down` is
+ * how far down the frame it was slid, in world units of screen height.
+ *
+ * Sliding along the screen keeps the rider's own depth, and the ground at the top of the frame is
+ * nearer the camera than the ground a far rider stands on, by DEPTH_PER_SCREEN_UNIT for every unit
+ * slid down. A flat 60 ran out about 39 units past the frame: with the taxi at the near corner of the
+ * map every rider across it was parked *under the street*, and no mark showed at all (Tyler,
+ * 2026-12-29). So the slide's own depth is paid back first, and the 60 is on top of it. Slid up or
+ * sideways there is nothing to pay: the ground there is as far away or farther.
+ */
+export const edgePieLift = (ramp, down) => EDGE_PIE_LIFT * ramp + DEPTH_PER_SCREEN_UNIT * Math.max(0, down);
 const EDGE_PIE_PX = 32;        // the pie's diameter on the edge, in px: the arrow's size (.is-edge)
 const EDGE_PIE_RAMP_PX = 36;   // offset over which the lift and the growth come in
 const EDGE_ARROW_FADE_PX = 24; // how far past RIDER_SEEN_INSET the disc goes before the arrow is solid
@@ -492,7 +504,8 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     // The band the arrow may live in: the viewport, less the hardware's corners, less the margin.
     const minX = safe.left + edgeMargin;
     const maxX = w - safe.right - edgeMargin;
-    const minY = safe.top + edgeMargin;
+    // ...and less whatever hangs under the shift bar just now (`world.top`: the letter hunt's word).
+    const minY = safe.top + Math.max(edgeMargin, world.top ?? 0);
     const maxY = h - safe.bottom - edgeMargin;
 
     // Fully on-screen with a small margin: the marker itself is visible, no arrow needed. A waiting
@@ -626,7 +639,8 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     } else {
       unprojected.set((px / w) * 2 - 1, -((py / h) * 2 - 1), placed.z).unproject(camera).sub(a);
       camera.getWorldDirection(viewDir);
-      unprojected.addScaledVector(viewDir, -EDGE_PIE_LIFT * ramp);
+      const down = ((py - sy) / h) * ((camera.top - camera.bottom) / camera.zoom);
+      unprojected.addScaledVector(viewDir, -edgePieLift(ramp, down));
       marker.setShift(unprojected.x, unprojected.y, unprojected.z, scale, fade * ramp);
       shiftedNow.add(marker);
     }
@@ -679,7 +693,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     const box = arrow.el.offsetWidth || 24;
     const half = (box * size) / 2;
     const ang = Math.atan2(dy - py, dx - px);
-    // A rider with no icon (the bank's, Santa) has nothing parked there to stand beside, so their arrow
+    // A rider with no icon (the bank's) has nothing parked there to stand beside, so their arrow
     // takes the icon's own place, which is already clear of the shift bar and the camera cutout. Out past
     // a rim nobody draws, it went under the shift bar at the top and behind the Dynamic Island at the side.
     const reach = EDGE_ARROW ? rimPx + EDGE_ARROW_GAP + half : 0;

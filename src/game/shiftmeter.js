@@ -1,4 +1,7 @@
 /**
+ * `?shiftpaper=classic` now: by default the time and the count are a scrap of the newspaper (game/shiftpaper.js),
+ * which has its moods and its clock from here.
+ *
  * The shift meter: the seconds left as a plain number, and beside it how many of the shift's fares are
  * made, as one strip of taxi checkers with a tick between fares. Top centre, in `#shift-bar`.
  *
@@ -9,9 +12,9 @@
  * riders is one fare, and three heads would say three.
  *
  * With the quota not in yet, the number goes red and beats from `WARN_SECS` out, because the alarm is too
- * late to act on: ten seconds is under one drop-off's drive. At ten it shakes loose and turns into the 3D
- * alarm clock (game/shiftclock.js) and the fares still missing blink red. With the quota in it goes green
- * and the clock never comes: an alarm that rang every shift would stop meaning anything.
+ * late to act on: ten seconds is under one drop-off's drive. With the quota in it goes green. At ten, either
+ * way, it shakes loose and turns into the 3D alarm clock (game/shiftclock.js); red, on the clock and on the
+ * fares still missing, is only for a shift that is short.
  *
  * Off duty, and before the first shift's clock starts, there is no number, so the words stand over the bar.
  *
@@ -24,7 +27,7 @@ import { ALARM_SECS, createShiftClock } from './shiftclock.js';
 /** When a shift still short of its quota warns. About one drop-off's drive at Loco. */
 export const WARN_SECS = 20;
 /** How long the number shakes before the clock bursts out of it. */
-const LOOSEN_SECS = 0.45;
+export const LOOSEN_SECS = 0.45;
 /** The strip in px (index.html's), and the checkers' size before they are fitted between the ticks. */
 const TRACK_W = 164;
 const SQUARE = 8;
@@ -43,6 +46,12 @@ export function timerMood(left, done, quota) {
   if (done >= quota) return 'made';
   return left <= ALARM_SECS ? 'alarm' : left <= WARN_SECS ? 'warn' : 'calm';
 }
+
+/** Whether the 3D clock stands in for the number: every shift's last seconds, quota in or not. */
+export const clockUp = (left) => left !== null && left <= ALARM_SECS;
+
+/** How far the number has shaken loose, 0 to 1, in the moment before the clock takes its place. */
+export const looseness = (left) => (left === null || clockUp(left) ? 0 : Math.max(0, 1 - (left - ALARM_SECS) / LOOSEN_SECS));
 
 export function createShiftMeter(el) {
   el.replaceChildren();
@@ -86,7 +95,7 @@ export function createShiftMeter(el) {
     el.style.setProperty('--square', `${checkerWidth(quota)}px`);
   }
 
-  function ring(left) {
+  function ring(left, made) {
     if (!ringing) {
       ringing = true;
       buzzedAt = 0;
@@ -95,7 +104,7 @@ export function createShiftMeter(el) {
     }
     if (left > 0) buzzedAt = 0;
     else buzzedAt ||= performance.now();
-    clock.draw(left, buzzedAt ? (performance.now() - buzzedAt) / 1000 : 0);
+    clock.draw(left, buzzedAt ? (performance.now() - buzzedAt) / 1000 : 0, made);
   }
   function hush() {
     if (!ringing) return;
@@ -111,27 +120,27 @@ export function createShiftMeter(el) {
     set({ shift, done, quota, breakSecs = 0, clock: secs = null, left = secs, event = null }) {
       const off = breakSecs > 0;
       const mood = off ? 'none' : timerMood(left, done, quota);
+      const up = !off && clockUp(left);
       const words = off && event ? event : off ? `Off duty · ${breakSecs}` : secs === null ? `Shift ${shift}` : '';
       const text = words || mmss(secs);
-      // The picture is made while the number is still calm, so it is there when it is wanted.
-      if (mood === 'warn') clock ??= createShiftClock();
+      // The picture is made well before the clock is due, so it is there when it is wanted.
+      if (!off && left !== null && left <= WARN_SECS) clock ??= createShiftClock();
       if (mood !== shownMood) {
         for (const m of ['made', 'warn', 'alarm']) el.classList.toggle(`is-${m}`, mood === m);
         el.classList.toggle('is-words', !!words);
-        // A last-second quota: the clock is gone and the number is back, green.
-        if (shownMood === 'alarm' && mood === 'made') knock(1.8, 500);
         shownMood = mood;
       }
+      el.classList.toggle('is-clock', up);
       el.classList.toggle('is-break', off);
       if (text !== shownText) {
         shownText = text;
         number.textContent = text;
         if (mood === 'warn') knock(1.16, 450);
       }
-      const loose = mood === 'warn' && !still?.matches ? Math.max(0, 1 - (left - ALARM_SECS) / LOOSEN_SECS) : 0;
+      const loose = off || still?.matches ? 0 : looseness(left);
       number.style.transform = loose
         ? `translateX(${loose * 2.5 * Math.sin(left * 90)}px) rotate(${loose * 9 * Math.sin(left * 70)}deg) scale(${1 + 0.7 * loose * loose})` : '';
-      if (mood === 'alarm') ring(left); else hush();
+      if (up) ring(left, mood === 'made'); else hush();
       extra.textContent = !off && done > quota ? `+${done - quota}` : '';
       el.setAttribute('aria-label', off
         ? `Off duty: shift ${shift} in ${breakSecs} seconds`

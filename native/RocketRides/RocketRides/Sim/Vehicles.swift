@@ -98,6 +98,11 @@ func axisAngle(_ axis: SIMD3<Double>, _ angle: Double) -> SIMD4<Double> {
 let identityQ = SIMD4<Double>(0, 0, 0, 1)
 private let one = SIMD3<Double>(1, 1, 1)
 let zeroMatrix = compose(.zero, identityQ, .zero)
+/// palette.js `copSpooked` (0x5a3bff) in linear light, as three keeps it: a getaway cop scared by the pill.
+let COP_SPOOKED: SIMD3<Double> = {
+    func linear(_ c: Double) -> Double { c < 0.04045 ? c * 0.0773993808 : pow(c * 0.9478672986 + 0.0521327014, 2.4) }
+    return SIMD3(linear(90.0 / 255), linear(59.0 / 255), linear(1))
+}()
 let LIGHT_PODS = 2
 let BAR_SETBACK = 2.4
 // geometry/lights.js, geometry/bumpers.js, geometry/damage.js
@@ -134,14 +139,23 @@ struct InstanceSet {
     var colors: [Float] = []
     /// A particle pool's per-instance alpha (the web's `aAlpha`); empty for a mesh without one.
     var alphas: [Float] = []
+    // A guest vehicle (a robo-taxi, the garbage truck, the fire engine) holds slot -1. A write there is a
+    // no-op, as the web's typed arrays have it: in Swift a negative index ends the app.
     mutating func put(_ slot: Int, _ m: M4) {
+        guard slot >= 0 else { return }
         let need = (slot + 1) * 16
         if matrices.count < need { matrices += [Float](repeating: 0, count: need - matrices.count) }
         matrices.withUnsafeMutableBufferPointer { p in
             for k in 0..<16 { p[slot * 16 + k] = Float(m[k]) }
         }
     }
+    /// `n` slots' matrices and paint from one place onto another, whichever of the two it holds.
+    mutating func copy(_ from: Int, _ to: Int, _ n: Int) {
+        for k in 0..<n * 16 where (from * 16 + k) < matrices.count && (to * 16 + k) < matrices.count { matrices[to * 16 + k] = matrices[from * 16 + k] }
+        for k in 0..<n * 3 where (from * 3 + k) < colors.count && (to * 3 + k) < colors.count { colors[to * 3 + k] = colors[from * 3 + k] }
+    }
     mutating func paint(_ slot: Int, _ c: SIMD3<Double>) {
+        guard slot >= 0 else { return }
         let need = (slot + 1) * 3
         if colors.count < need { colors += [Float](repeating: 1, count: need - colors.count) }
         colors[slot * 3] = Float(c.x); colors[slot * 3 + 1] = Float(c.y); colors[slot * 3 + 2] = Float(c.z)
@@ -156,6 +170,8 @@ enum Mesh: Int, CaseIterable {
     case truckBrakeLights, truckTurnSignalsLeft, truckTurnSignalsRight
     case carHeadlights, truckHeadlights, carSirenRed, carSirenBlue, carHeadlightCones, truckHeadlightCones
     case carSirenHousing, carPoliceCab, stopBars
+    /// The police car's own body and steered wheels (sim/traffic.js `copMesh`, `copWheelMesh`).
+    case carPolice, carPoliceWheels
     var name: String { String(describing: self) }
 }
 
@@ -169,18 +185,20 @@ extension Traffic {
     func buildBuffers() {
         buffers = Mesh.allCases.map { _ in InstanceSet() }
         let a = ambient.count, tr = trucks.count
-        for mesh in [Mesh.carConvertible, .carWestfalia, .carConvertibleInterior] {
+        for mesh in [Mesh.carConvertible, .carWestfalia, .carConvertibleInterior, .carPolice] {
             for i in 0..<MAX_AMBIENT { put(mesh, i, zeroMatrix) }
         }
+        for i in 0..<MAX_AMBIENT * frontCount { put(.carPoliceWheels, i, zeroMatrix); buffers[Mesh.carPoliceWheels.rawValue].paint(i, SIMD3(1, 1, 1)) }
         for mesh in [Mesh.carSirenRed, .carSirenBlue] {
             for i in 0..<MAX_AMBIENT * LIGHT_PODS { put(mesh, i, zeroMatrix) }
         }
-        for mesh in [Mesh.carConvertible, .carWestfalia] {
+        for mesh in [Mesh.carConvertible, .carWestfalia, .carPolice] {
             for i in 0..<MAX_AMBIENT { buffers[mesh.rawValue].paint(i, SIMD3(1, 1, 1)) }
         }
         for mesh in [Mesh.cars, .carConvertible, .carWestfalia, .carConvertibleInterior, .carSirenHousing, .carPoliceCab] { setCount(mesh, a) }
         setCount(.carWheels, a * frontCount)
         setCount(.carBumpers, a * 2)
+        countCops()
         for mesh in [Mesh.carBrakeLights, .carTurnSignalsLeft, .carTurnSignalsRight, .carHeadlights, .carHeadlightCones, .carSirenRed, .carSirenBlue] {
             setCount(mesh, a * LIGHT_PODS)
         }
@@ -212,15 +230,29 @@ extension Traffic {
 
     func bodyColor(_ car: Car) -> SIMD3<Double> {
         guard let rig else { return SIMD3(1, 1, 1) }
-        return car.police ? rig.policeBody : rig.carBody[car.colorIndex]
+        return car.police ? (car.scared ? COP_SPOOKED : rig.policeBody) : rig.carBody[car.colorIndex]
     }
     func paint(_ car: Car, _ index: Int) {
         guard rig != nil else { return }
-        let tint = modelOf(car) == "westfalia" ? SIMD3<Double>(1, 1, 1) : bodyColor(car)
+        let tint = paintOf(car)
         buffers[Mesh.cars.rawValue].paint(index, tint)
+        buffers[Mesh.carPolice.rawValue].paint(index, tint)
         buffers[Mesh.carConvertible.rawValue].paint(index, tint)
         buffers[Mesh.carWestfalia.rawValue].paint(index, tint)
         for w in 0..<frontCount { buffers[Mesh.carWheels.rawValue].paint(index * frontCount + w, tint) }
+    }
+    /// `tintOf`: the camper and the police car are baked in their own colours, so they are drawn white,
+    /// and a cop running scared is tinted as any car is.
+    func paintOf(_ car: Car) -> SIMD3<Double> {
+        let model = modelOf(car)
+        return model == "westfalia" || (model == "police" && !car.scared) ? SIMD3<Double>(1, 1, 1) : bodyColor(car)
+    }
+    func wheelMeshFor(_ car: Car) -> Mesh { car.isTruck ? .truckWheels : car.police ? .carPoliceWheels : .carWheels }
+    /// The police pair is drawn to the whole fleet while a cop is out, and to nothing while none is.
+    func countCops() {
+        let n = ambient.contains(where: { $0.police }) ? ambient.count : 0
+        setCount(.carPolice, n)
+        setCount(.carPoliceWheels, n * frontCount)
     }
     func paintTruck(_ car: Car, _ index: Int) {
         guard rig != nil else { return }
@@ -233,6 +265,7 @@ extension Traffic {
         switch modelOf(car) {
         case "convertible": return .carConvertible
         case "westfalia": return .carWestfalia
+        case "police": return .carPolice
         default: return .cars
         }
     }
@@ -273,14 +306,16 @@ extension Traffic {
         let bodyInst = bodyMeshFor(car)
         put(bodyInst, car.instanceIndex, matrix)
         if !car.isTruck {
-            for other in [Mesh.cars, .carConvertible, .carWestfalia] where other != bodyInst { put(other, car.instanceIndex, zeroMatrix) }
+            for other in [Mesh.cars, .carConvertible, .carWestfalia, .carPolice] where other != bodyInst { put(other, car.instanceIndex, zeroMatrix) }
             put(.carConvertibleInterior, car.instanceIndex, bodyInst == .carConvertible ? matrix : zeroMatrix)
         }
         if car.isTruck { put(.truckBoxes, car.instanceIndex, car.flatbed ? zeroMatrix : matrix) }
         let front = car.isTruck ? rig.truckFront : rig.front
         let wq = axisAngle(SIMD3(0, 1, 0), car.wheelAngle)
         for (w, anchor) in front.enumerated() {
-            put(car.isTruck ? .truckWheels : .carWheels, car.instanceIndex * front.count + w, multiply(matrix, compose(anchor, wq, one)))
+            put(wheelMeshFor(car), car.instanceIndex * front.count + w, multiply(matrix, compose(anchor, wq, one)))
+            // The pair it does not wear, collapsed at its slots.
+            if !car.isTruck { put(car.police ? .carWheels : .carPoliceWheels, car.instanceIndex * front.count + w, zeroMatrix) }
         }
         writeLamps(car, 1, matrix)
         let ends = car.isTruck ? rig.truckBumpers : rig.bumpers
@@ -300,6 +335,8 @@ extension Traffic {
             } else {
                 local = compose(ends[e], identityQ, one)
             }
+            // The police car's bumpers are part of its body.
+            if car.police && !car.isTruck { put(.carBumpers, car.instanceIndex * 2 + e, zeroMatrix); continue }
             put(car.isTruck ? .truckBumpers : .carBumpers, car.instanceIndex * 2 + e, multiply(matrix, local))
         }
         if !car.isTruck {
@@ -307,10 +344,22 @@ extension Traffic {
             let red = sirenOn(stats.time, car.chase > 0) ? lit : 0
             writeLight(.carSirenRed, car, red, matrix, hangs: false)
             writeLight(.carSirenBlue, car, lit - red, matrix, hangs: false)
-            let s = car.police ? 1.0 : 0.0
+            // Both off while it is running scared: the ghost's face is up there instead.
+            let s = car.police && !car.scared ? 1.0 : 0.0
             put(.carSirenHousing, car.instanceIndex, multiply(matrix, compose(rig.sirenHousing, identityQ, SIMD3(repeating: s))))
-            put(.carPoliceCab, car.instanceIndex, multiply(matrix, compose(.zero, identityQ, SIMD3(repeating: s))))
+            // The old white cab box: the police car is a body of its own now, so it is never drawn.
+            put(.carPoliceCab, car.instanceIndex, zeroMatrix)
         }
+    }
+    /// Everything drawn at one car's slot, copied onto another's (`retireCar`).
+    func copySlot(_ from: Int, _ to: Int) {
+        let per: [(Mesh, Int)] = [
+            (.cars, 1), (.carConvertible, 1), (.carWestfalia, 1), (.carConvertibleInterior, 1), (.carPolice, 1),
+            (.carWheels, frontCount), (.carPoliceWheels, frontCount), (.carBumpers, 2), (.carSirenHousing, 1), (.carPoliceCab, 1),
+            (.carBrakeLights, LIGHT_PODS), (.carTurnSignalsLeft, LIGHT_PODS), (.carTurnSignalsRight, LIGHT_PODS),
+            (.carHeadlights, LIGHT_PODS), (.carHeadlightCones, LIGHT_PODS), (.carSirenRed, LIGHT_PODS), (.carSirenBlue, LIGHT_PODS),
+        ]
+        for (mesh, n) in per { buffers[mesh.rawValue].copy(from * n, to * n, n) }
     }
     /// What wreckShell does to the wreck's own instances: collapsed where it stood.
     func collapseWreck(_ car: Car) {
@@ -322,7 +371,7 @@ extension Traffic {
         let matrix = compose(SIMD3(car.x, ROAD_Y, car.z), identityQ, .zero)
         if bodyInst == .carConvertible { put(.carConvertibleInterior, car.instanceIndex, zeroMatrix) }
         put(bodyInst, car.instanceIndex, matrix)
-        for w in 0..<fronts { put(car.isTruck ? .truckWheels : .carWheels, car.instanceIndex * fronts + w, matrix) }
+        for w in 0..<fronts { put(wheelMeshFor(car), car.instanceIndex * fronts + w, matrix) }
         let bumperInst: Mesh = car.isTruck ? .truckBumpers : .carBumpers
         put(bumperInst, car.instanceIndex * 2, matrix)
         put(bumperInst, car.instanceIndex * 2 + 1, matrix)
@@ -359,19 +408,20 @@ extension Traffic {
         let front = car.isTruck ? rig.truckFront : rig.front
         let wq = axisAngle(SIMD3(0, 1, 0), car.wheelAngle)
         for (w, anchor) in front.enumerated() {
-            put(car.isTruck ? .truckWheels : .carWheels, slot * front.count + w, multiply(matrix, compose(anchor, wq, one)))
+            put(wheelMeshFor(car), slot * front.count + w, multiply(matrix, compose(anchor, wq, one)))
         }
         let ends = car.isTruck ? rig.truckBumpers : rig.bumpers
-        for e in 0..<2 { put(car.isTruck ? .truckBumpers : .carBumpers, slot * 2 + e, multiply(matrix, compose(ends[e], identityQ, one))) }
+        for e in 0..<2 where car.isTruck || !car.police { put(car.isTruck ? .truckBumpers : .carBumpers, slot * 2 + e, multiply(matrix, compose(ends[e], identityQ, one))) }
         if !car.isTruck {
-            let s = car.police ? 1.0 : 0.0
+            // Both off while it is running scared: the ghost's face is up there instead.
+            let s = car.police && !car.scared ? 1.0 : 0.0
             put(.carSirenHousing, slot, multiply(matrix, compose(rig.sirenHousing, identityQ, SIMD3(repeating: s))))
-            put(.carPoliceCab, slot, multiply(matrix, compose(.zero, identityQ, SIMD3(repeating: s))))
+            put(.carPoliceCab, slot, zeroMatrix)
         }
-        let base = modelOf(car) == "westfalia" ? SIMD3<Double>(1, 1, 1) : bodyColor(car)
+        let base = car.isTruck ? bodyColor(car) : paintOf(car)
         let tint = base * keep + (soot - base * keep) * mix
         buffers[bodyInst.rawValue].paint(slot, tint)
-        let wheels: Mesh = car.isTruck ? .truckWheels : .carWheels
+        let wheels = wheelMeshFor(car)
         for w in 0..<front.count { buffers[wheels.rawValue].paint(slot * front.count + w, tint) }
     }
     /// The paint `buildBuffers` gave the car, after a wreck shell scorched it.
@@ -416,7 +466,7 @@ extension InstanceSet {
     /// `cast: false` keeps the slot out of the shadow pass: the renderer reads a negative alpha as
     /// that (Shaders.metal `vs_shadow`) and draws its magnitude.
     mutating func fade(_ slot: Int, _ alpha: Double, cast: Bool = true) {
-        guard slot < count else { return }
+        guard slot >= 0, slot < count else { return }
         if alphas.count < count { alphas += [Float](repeating: 1, count: count - alphas.count) }
         alphas[slot] = Float(cast ? alpha : -alpha)
     }

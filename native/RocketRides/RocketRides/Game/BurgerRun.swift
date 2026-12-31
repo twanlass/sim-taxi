@@ -20,6 +20,8 @@ final class BurgerRun {
         var clock = 0.0
         var tries = 0
         var paid = false
+        /// An event's visit (`express`): nothing is bought, so `onServed` stays out of it.
+        var treat = false
         /// What the taxi was doing before the tap, to be handed back on the way out.
         var handBack: RouteTarget? = nil
         var ticket: DriveThru.Ticket? = nil
@@ -87,6 +89,20 @@ final class BurgerRun {
             state.ticket = lot.inviteTaxi(taxi, free: true)
         }
     }
+    /// The lunch rush (LunchRush.swift): the taxi is in the lot now, at `visit`'s pace, for the event's orders
+    /// rather than one of its own. From wherever it was, unless it had already turned in.
+    func express(_ visit: DriveThru.Visit) {
+        if state.stage == "inlot" { lot.express(visit) } else {
+            reset()
+            taxi.route = []
+            taxi.pendingRoute = nil
+            state.ticket = lot.admit(taxi, visit)
+            state.stage = "inlot"
+        }
+        state.treat = true
+    }
+    /// At the window on an event's visit, or past it.
+    func atWindow() -> Bool { state.treat && (state.ticket?.served ?? false) }
     private func retry() {
         state.tries += 1
         if state.tries > MAX_TRIES {
@@ -104,7 +120,7 @@ final class BurgerRun {
         let ticket = state.ticket!
         if ticket.served && !state.paid {
             state.paid = true
-            onServed()
+            if !state.treat { onServed() }
         }
         if ticket.stage == "inlot" {
             state.stage = "inlot"

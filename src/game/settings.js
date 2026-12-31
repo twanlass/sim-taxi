@@ -2,7 +2,7 @@
  * The player's settings from the title screen, remembered across visits in `localStorage`.
  *
  * All but one live here: the two volume sliders, the tutorial tips, "Always show intro story", the
- * haptics switch, the quality, the ink, the drop-off path and the difficulty.
+ * haptics switch, the quality, the ink, the drop-off path, pass assist, Xmas mode and the difficulty.
  * **Sound on/off is not
  * one of them** — it already had a home before this screen existed (`simTaxi.muted`, owned by
  * game/sfx.js, shared with the pause screen's pill and the M key), and a second copy of it here
@@ -48,8 +48,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // 2026-12-26). Live.
   ink: 'yours',
   // One of `DROP_PATHS`: how the way to a drop-off is drawn (game/routeline.js). A row while Tyler tries them on
-  // the road (2026-12-26: "can we make this a settings option? I want to try it live"). Live.
-  dropPath: 'rider',
+  // the road (2026-12-26: "can we make this a settings option? I want to try it live"). Live. It was `dropPath`
+  // until the torn paper (2026-12-29): every phone that ever saved a setting had the old default stored under
+  // that name and would never have shown the new one, so a stored `dropPath` is dropped.
+  pathStyle: 'paper',
   // One of `MODES` in game/difficulty.js. Easy by default: it is the curve the game shipped with
   // before the row existed, so nobody's game changes until they pick another.
   difficulty: 'easy',
@@ -83,6 +85,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // choice, the first of them: every save writes the whole object, and a default written into it
   // would outlive a change of default.
   stick: null,
+  // Pass assist (`passAssist`, game/freedrive.js): a flick with a slower car ahead is a whole pass. A row since
+  // Tyler, 2026-12-30 ("Make pass assist a settings toggle"). Live.
+  passAssist: true,
+  // Xmas mode: the holiday dressing (`getHoliday`, util/shot.js) on or off whatever the month (Tyler,
+  // 2026-12-30: "so I can play non Xmas"). Null is the calendar's, December and January, and the row goes
+  // back to null when it is set to what the calendar says anyway, so turning it off and on again in
+  // December does not leave the lights up in March. Built with the city, so it waits for a reload.
+  xmas: null,
 });
 
 /**
@@ -109,8 +119,8 @@ export const INKS = Object.freeze({
   off: 'Off', tone: 'Dots', heavy: 'Traffic', yours: 'Yours', quiet: 'Quiet city', rush: 'Loco lines',
 });
 
-/** The Drop-off path row: the painted line in the rider's own colour or in one yellow, or the lane-wide band. */
-export const DROP_PATHS = Object.freeze({ rider: 'Rider color', yellow: 'Yellow', band: 'Old band' });
+/** The Drop-off path row: torn paper, the painted line in the rider's own colour or in one yellow, or the lane-wide band. */
+export const DROP_PATHS = Object.freeze({ paper: 'Torn paper', rider: 'Rider color', yellow: 'Yellow', band: 'Old band' });
 
 /** The resolution and frame rate a settings object asks for. */
 export const qualityOf = (values) => QUALITIES[values.quality] ?? QUALITIES[DEFAULT_SETTINGS.quality];
@@ -131,7 +141,7 @@ export function cleanSettings(raw) {
     // A stored `resolution`/`frameRate` from before the toggle is dropped: the toggle starts fresh.
     quality: Object.hasOwn(QUALITIES, src.quality) ? src.quality : DEFAULT_SETTINGS.quality,
     ink: Object.hasOwn(INKS, src.ink) ? src.ink : DEFAULT_SETTINGS.ink,
-    dropPath: Object.hasOwn(DROP_PATHS, src.dropPath) ? src.dropPath : DEFAULT_SETTINGS.dropPath,
+    pathStyle: Object.hasOwn(DROP_PATHS, src.pathStyle) ? src.pathStyle : DEFAULT_SETTINGS.pathStyle,
     difficulty: Object.hasOwn(MODES, src.difficulty) ? src.difficulty : DEFAULT_SETTINGS.difficulty,
     joystick: src.joystickPicked === true && typeof src.joystick === 'boolean'
       ? src.joystick : DEFAULT_SETTINGS.joystick,
@@ -141,6 +151,8 @@ export function cleanSettings(raw) {
     bigCity: typeof src.bigCity === 'boolean' ? src.bigCity : DEFAULT_SETTINGS.bigCity,
     dollarStore: typeof src.dollarStore === 'boolean' ? src.dollarStore : DEFAULT_SETTINGS.dollarStore,
     stick: STICK_MODES.includes(src.stick) ? src.stick : DEFAULT_SETTINGS.stick,
+    passAssist: typeof src.passAssist === 'boolean' ? src.passAssist : DEFAULT_SETTINGS.passAssist,
+    xmas: typeof src.xmas === 'boolean' ? src.xmas : DEFAULT_SETTINGS.xmas,
   };
 }
 

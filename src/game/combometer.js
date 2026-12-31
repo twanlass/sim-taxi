@@ -62,6 +62,9 @@ export const COMBO_STEPS = {
     label: ['Pile-Up', 'Pile-Up ×2', 'Pile-Up ×3', 'Pile-Up ×4', 'Pile-Up ×5'],
     step: [0.5, 1, 1.5, 2, 2.5],
   },
+  // A car flattened under the monster wheels (game/rollover.js), a half each (Tyler, 2026-12-28: "smashing cars
+  // while on run with a rider is what gets you a multiplier, just like the drift boost does").
+  flat: { label: 'Flattened', step: 0.5 },
   // Swiping a post box or a hot dog cart off the kerb under Loco Mode (game/streetprops.js). A
   // half, like an overtake: the swipe is automatic once the taxi is boosting down the right lane.
   mailbox: { label: 'Return to Sender', step: 0.5 },
@@ -70,11 +73,15 @@ export const COMBO_STEPS = {
   square: { label: 'Check, Please!', step: 0.5 },
   // Through a wooden fence (game/fencesmash.js), the first time for each one in a run.
   fence: { label: 'Knock Knock', step: 0.5 },
+  // Through a drawbridge gate arm (main.js, `onSnap`), whether or not the leaves are up enough to jump
+  // (Tyler, 2026-12-29). Once a lift, on the first arm to go: "Just one gate crasher combo if you smash one
+  // or both". The jump's +3 lands on top of it.
+  gate: { label: 'Gate Crasher', step: 0.5 },
   // A fire hydrant taken off at the bolts (game/hydrants.js), each one once a shift.
   hydrant: { label: 'Water Works', step: 0.5 },
-  // Picking up a rider a robo-taxi had locked on to (Arcade's rider race, game/robotaxi.js `RACE`).
-  // A half, like an overtake: it is the payoff for taking the race rather than the free rider, and
-  // the combo meter is where a fare gets its value (Tyler, 2026-11-26).
+  // Picking up a rider you bumped out of a robo-taxi (main.js, `fare.spilled`; Tyler, 2026-12-28).
+  // Until then it also paid for beating one to the rider it was after (`?roboclaim=classic`).
+  // A half, like an overtake.
   snatch: { label: 'Snatched!', step: 0.5 },
 };
 

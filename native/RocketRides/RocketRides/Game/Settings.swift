@@ -38,6 +38,10 @@ struct SettingsValues: Equatable {
     var dollarStore = false
     /// How the touch stick is held (one of `STICKS`), or nil for nobody's choice: the first of them.
     var stick: String? = nil
+    /// A flick with a slower car ahead is a whole pass (FreeDrive.swift `passAssist`). Live.
+    var passAssist = true
+    /// Xmas mode: the holiday dressing on or off whatever the month (Holiday.swift), or nil for the calendar's.
+    var xmas: Bool? = nil
 }
 
 struct Quality: Equatable {
@@ -95,7 +99,9 @@ final class GameSettings {
             fastWeather: src["fastWeather"].boolValue ?? d.fastWeather,
             bigCity: src["bigCity"].boolValue ?? d.bigCity,
             dollarStore: src["dollarStore"].boolValue ?? d.dollarStore,
-            stick: src["stick"].stringValue.flatMap { STICKS.contains($0) ? $0 : nil } ?? d.stick)
+            stick: src["stick"].stringValue.flatMap { STICKS.contains($0) ? $0 : nil } ?? d.stick,
+            passAssist: src["passAssist"].boolValue ?? d.passAssist,
+            xmas: src["xmas"].boolValue ?? d.xmas)
     }
 
     /// The saved object, in `cleanSettings`'s key order (what `JSON.stringify(values)` writes).
@@ -109,6 +115,8 @@ final class GameSettings {
             JSMember(key: "driveButton", value: .bool(v.driveButton)), JSMember(key: "fastWeather", value: .bool(v.fastWeather)),
             JSMember(key: "bigCity", value: .bool(v.bigCity)), JSMember(key: "dollarStore", value: .bool(v.dollarStore)),
             JSMember(key: "stick", value: v.stick.map { .string($0) } ?? .null),
+            JSMember(key: "passAssist", value: .bool(v.passAssist)),
+            JSMember(key: "xmas", value: v.xmas.map { .bool($0) } ?? .null),
         ])
     }
 
@@ -161,7 +169,8 @@ final class GameSettings {
     func setInkLook(_ key: String) { store()?.setItem(GameSettings.INK_KEY, key) }
 
     /// The Drop-off path row (Game/RouteLine.swift `DropPath`): a key of its own, as Ink's is.
-    static let DROP_PATH_KEY = "simTaxi.dropPath"
+    // `simTaxi.dropPath` until the torn paper: a phone that had stepped the row would never have shown the new default.
+    static let DROP_PATH_KEY = "simTaxi.pathStyle"
     func dropPath() -> String? { store()?.getItem(GameSettings.DROP_PATH_KEY) }
     func setDropPath(_ key: String) { store()?.setItem(GameSettings.DROP_PATH_KEY, key) }
 

@@ -4,6 +4,7 @@ import { propMaterial, BODY_EULER_ORDER, FINISH, countInEveryPass } from '../uti
 import { PALETTE, color } from '../palette.js';
 import { SILL_Y } from '../geometry/wheels.js';
 import { inkAs } from '../game/inkclass.js';
+import { copCarGeometry, copWheelGeometry, copCarGloss, COP_CLASSIC } from '../geometry/copcar.js';
 import { outlineVehicle, VEHICLE_RIM, WHEEL_RIM } from '../geometry/ghostoutline.js';
 import {
   sirenOn, patrolSwing, sirenPodGeometry, sirenRedAnchor, sirenBlueAnchor, sirenBaseGeometry, sirenBaseAnchor,
@@ -78,6 +79,7 @@ const WINDSCREEN_RAKE = 0.3;   // how far the top of the screen sits back from i
  * switched separately from the body on a car there is only one of.
  */
 function policeGeometry() {
+  if (!COP_CLASSIC) return copCarGeometry();
   const car = carGeometry();
   const tint = color('policeBody');
   const colors = car.attributes.color;
@@ -110,13 +112,19 @@ function policeGeometry() {
   return merged;
 }
 
+/** The body's paint: smooth for the lofted car, whose normals are soft on purpose. */
+const bodyMaterial = (geometry) => (COP_CLASSIC
+  ? propMaterial({ gloss: { geometry, floor: SILL_Y } })
+  : propMaterial({ smooth: true, gloss: copCarGloss() }));
+
 /** The steered front pair, added to `group` and handed back so the skin can turn them. */
 function steeredWheels(group) {
   // Tinted on the material because `wheelGeometry()` is shared and baked neutral — the fleet tints
   // its front wheels with the same instance colour as the body, so the cruiser does too.
-  const geometry = wheelGeometry();
-  const material = propMaterial({ gloss: { geometry } });
-  material.color.set(PALETTE.policeBody);
+  const geometry = COP_CLASSIC ? wheelGeometry() : copWheelGeometry();
+  const material = propMaterial({ smooth: !COP_CLASSIC, gloss: { geometry } });
+  // The lofted car's wheels are baked in their own colours, rear pair included.
+  if (COP_CLASSIC) material.color.set(PALETTE.policeBody);
   return wheelAnchors(CAR_LEN, CAR_W)
     .filter((anchor) => anchor.front)
     .map((anchor) => {
@@ -133,7 +141,7 @@ function lightBar(shell, carrier, lamps) {
   // One lamp per colour, red over the left lens and blue over the right — the same bar the
   // robbery's cop cars wear (see `sirenRedAnchor`). Switched by `visible`, never by a scale.
   const make = (material, at) => {
-    const mesh = new THREE.Mesh(sirenPodGeometry(), material);
+    const mesh = new THREE.Mesh(sirenPodGeometry({ round: true }), material);
     mesh.position.copy(at);
     shell.add(mesh);
     return mesh;
@@ -183,7 +191,7 @@ function lightBar(shell, carrier, lamps) {
 export function parkedCruiser({ kerbLock = 0 } = {}) {
   const group = new THREE.Group();
   const bodyGeometry = policeGeometry();
-  const body = new THREE.Mesh(bodyGeometry, propMaterial({ gloss: { geometry: bodyGeometry, floor: SILL_Y } }));
+  const body = new THREE.Mesh(bodyGeometry, bodyMaterial(bodyGeometry));
   body.castShadow = true;
   body.receiveShadow = true;
   group.add(body);
@@ -228,7 +236,7 @@ export function createPolice(scene, { lamps = true, patrolLights = false } = {})
   const shell = new THREE.Group();
   group.add(shell);
   const bodyGeometry = policeGeometry();
-  const body = new THREE.Mesh(bodyGeometry, propMaterial({ gloss: { geometry: bodyGeometry, floor: SILL_Y } }));
+  const body = new THREE.Mesh(bodyGeometry, bodyMaterial(bodyGeometry));
   body.castShadow = true;
   body.receiveShadow = true;
   shell.add(body);

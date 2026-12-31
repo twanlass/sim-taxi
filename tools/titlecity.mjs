@@ -17,8 +17,8 @@ import { createGraveyard } from '../src/city/graveyard.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation } from '../src/city/gasstation.js';
 import { roadsideKind } from '../src/city/roadside.js';
-import { viaductOpen } from '../src/city/graffiti.js';
-import { LTRAIN_DIMENSIONS, planLTrain } from '../src/game/ltrain.js';
+import { titleTrack } from '../src/game/titletrack.js';
+import { planLTrain } from '../src/game/ltrain.js';
 import { planRampTrucks } from '../src/game/ramptruck.js';
 import { setCityOccluders, sightlineClear } from '../src/game/sightline.js';
 import { kerbTraffic } from '../src/game/titlespots.js';
@@ -36,10 +36,10 @@ export function titleCity(seed, { rampTrucks = true } = {}) {
   setCityOccluders(city.mesh, city.domeMesh, props.mesh, ...(garage?.meshes ?? []), ...(burger?.meshes ?? []),
     ...(grave?.meshes ?? []), ...(roadside?.meshes ?? []));
   const plan = planLTrain();
-  const under = viaductOpen(plan, { under: LTRAIN_DIMENSIONS.DECK_UNDERSIDE - 0.3,
-    top: LTRAIN_DIMENSIONS.DECK_TOP + 3.6, half: LTRAIN_DIMENSIONS.DECK_HALF_W + 0.4 });
+  const { withTrain, bare } = titleTrack(plan);
   return {
-    clear: (x, y, z) => sightlineClear(x, y, z) && under(x, y, z),
+    clear: (x, y, z) => sightlineClear(x, y, z) && withTrain(x, y, z),
+    clearTrack: (x, y, z) => sightlineClear(x, y, z) && bare(x, y, z),
     near: garage?.site.focus,
     bikes: bikeLines(),
     blocked: [

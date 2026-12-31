@@ -274,6 +274,7 @@ func runScenario(_ path: String) throws {
         case "release": if let car = ref(e["car"]) { tally(releaseCar(car, n(e["d"])!, n(e["i"])!, n(e["j"])!, d(e["back"])!) ? "released" : "releaseRefused") }
         case "approachRoom": sums["land"]! += approachRoom(n(e["d"])!, n(e["i"])!, n(e["j"])!)
         case "carCount": traffic.setCarCount(d(e["n"])!)
+        case "fitCount": traffic.fitCarCount(d(e["n"])!)
         case "enterPolice": tally("copsEntered", traffic.enterPolice(n(e["n"])!, near: near(e), behind: b(e["behind"]) ?? false))
         case "copMode":
             for cop in traffic.policeCars {

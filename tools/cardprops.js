@@ -1,42 +1,17 @@
-// The garage's cards that are not a part as the taxi wears it: a wrench over a hammer for the repair, and the
-// sealed pack a re-roll opens. The one-use items' are tools/itemprops.js'.
+// The sealed pack a re-roll opens. The other cards that are not a part as the taxi wears it are tools/cardart/.
 // Loaded by the page tools/shopcards.mjs drives, never by the game.
 import * as THREE from 'three';
-import { bench } from '../src/geometry/garageroom.js';
 import { GARAGE_ROOM as C } from '../src/palette.js';
-import { propMaterial } from '../src/util/geo.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export { THREE };
-
-const mesh = (b) => {
-  const all = [...b.lists.matte, ...b.lists.metal].map((g) => {
-    const flat = g.index ? g.toNonIndexed() : g;
-    for (const k of Object.keys(flat.attributes)) if (!['position', 'normal', 'color'].includes(k)) flat.deleteAttribute(k);
-    return flat;
-  });
-  return new THREE.Mesh(mergeGeometries(all), propMaterial({ smooth: true }));
-};
-
-export function createCardProps() {
-  const kit = bench();
-  const w = kit.at(0, 0, 0.14, [0, 0, -0.75]);
-  w.panel(0.26, 1.5, 0.12, 0.05, C.steel, 0, 0, 0);
-  w.ring(0.27, 0.12, C.steel, 0, -0.95, 0);
-  w.ring(0.3, 0.13, C.steel, 0, 1, 0, { arc: 4.4, turn: [0, 0, 2.5] });
-  const h = kit.at(0, 0, -0.14, [0, 0, 0.75]);
-  h.cyl(0.11, 2.1, C.handle, 0, -0.15, 0);
-  h.panel(1, 0.36, 0.36, 0.07, C.cardRed, 0, 0.98, 0);
-  return [['repair', mesh(kit), [0.15, 0.25, 1]]];
-}
 
 /** The pack's size, which is a card's (CARD in src/game/garagecards.js), and how deep its crimped ends are. */
 const PACK = { w: 2.4, h: 3.5, crimp: 0.2 };
 
 /**
  * What is printed on it: a big question mark (Tyler, 2026-12-28: "It's more a mystery pack of new parts; not sure a
- * picture of a taxi is the right thing"). The bottom right is left clear, for the page to stick the price on.
+ * picture of a taxi is the right thing") under MYSTERY PACK (2026-12-30: "read “mystery pack”"; it read PARTS, then CARDS for a day). The bottom right is left clear, for the page to stick the price on.
  */
 function packCover(g, W, H, u) {
   const { packPurple, packRay, packInk, paper, packYellow, packSide } = C;
@@ -46,8 +21,8 @@ function packCover(g, W, H, u) {
   g.fillStyle = packRay;
   for (let i = 0; i < 18; i++) {
     g.beginPath();
-    g.moveTo(W / 2, H * 0.6);
-    for (const a of [i, i + 0.5]) g.lineTo(W / 2 + Math.cos((a / 9) * Math.PI) * H, H * 0.6 + Math.sin((a / 9) * Math.PI) * H);
+    g.moveTo(W / 2, H * 0.5);
+    for (const a of [i, i + 0.5]) g.lineTo(W / 2 + Math.cos((a / 9) * Math.PI) * H, H * 0.5 + Math.sin((a / 9) * Math.PI) * H);
     g.fill();
   }
   const c = W / 14;
@@ -71,9 +46,9 @@ function packCover(g, W, H, u) {
     g.fillText(text, 0, 0);
     g.restore();
   };
-  word('?', 960, W * 0.45, H * 0.862, { fill: packYellow, line: 60, turn: -0.1, deep: 56 });
-  word('MYSTERY', 176, W / 2, H * 0.262);
-  word('PARTS', 176, W / 2, H * 0.375);
+  word('?', 1180, W * 0.475, H * 0.8, { fill: packYellow, line: 60, turn: -0.1, deep: 56 });
+  word('MYSTERY', 186, W / 2, H * 0.492, { line: 66 });
+  word('PACK', 186, W / 2, H * 0.608, { line: 66 });
 }
 
 function packArt() {
@@ -113,7 +88,7 @@ export function createPack(renderer) {
     const y = p.getY(i);
     const end = h / 2 - crimp - Math.abs(y);
     if (end <= 0) { p.setZ(i, 0.012 * Math.sin((y * Math.PI * 2) / 0.05)); continue; }
-    const across = 1 - Math.abs(x / (w / 2)) ** 5;
+    const across = Math.sqrt(Math.max(0, 1 - Math.abs(x / (w / 2)) ** 2.7)); // round shoulders: the film turns away at the sides
     const up = 1 - Math.exp(-end * 4.5);
     // Gathers running in from the crimp, dying out over the cards, and a few long creases down the sides.
     const gather = Math.exp(-end * 3.2) * (Math.sin(x * 17 + Math.sign(y) * 2) * 0.6 + Math.sin(x * 31 + 1.3) * 0.4) * 0.05 * Math.min(1, end * 9);
@@ -121,11 +96,23 @@ export function createPack(renderer) {
     // Two long folds where the plastic is slack across the front.
     const fold = (a, b, c, s) => Math.exp(-(((x * a + y * b - c) / 0.045) ** 2)) * s;
     const slack = fold(0.94, 0.34, 0.62, 0.028) + fold(0.88, -0.47, -0.95, 0.024) + fold(0.97, 0.24, -0.5, -0.016);
-    p.setZ(i, 0.3 * across * up + gather + (side + slack) * up);
+    p.setZ(i, 0.46 * across * up + (gather + (side + slack) * up) * Math.min(1, across * 1.6));
+    // Puffed up, the film pulls its sides in between the two flat crimps, a little unevenly.
+    const pull = 0.075 * (1 - Math.exp(-end * 2.6)) + 0.012 * Math.sin(y * 13 + Math.sign(x)) * up + 0.01 * Math.sin(y * 29 + x) * Math.exp(-end * 1.5);
+    p.setX(i, x * (1 - pull * Math.abs(x / (w / 2))));
   }
   geo.computeVertexNormals();
+  // Shade into the turn of the film: darker where it rolls away, so the pack reads as thick.
+  const nrm = geo.attributes.normal;
+  const shade = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const nx = nrm.getX(i), ny = nrm.getY(i);
+    const k = 1 - 0.7 * Math.min(1, Math.max(0, Math.abs(nx) - 0.1) * 1.15) ** 1.4 + 0.16 * Math.max(0, ny) - 0.22 * Math.max(0, -ny);
+    shade.fill(Math.max(0, k), i * 3, i * 3 + 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(shade, 3));
   const pack = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
-    map: packArt(), transparent: true, roughness: 0.9, clearcoat: 1, clearcoatRoughness: 0.06, color: '#d9d9d9',
+    map: packArt(), vertexColors: true, transparent: true, roughness: 0.9, clearcoat: 1, clearcoatRoughness: 0.06, color: '#d9d9d9',
     envMap: new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.01).texture, envMapIntensity: 0.85,
   }));
   return { pack, size: PACK };

@@ -41,7 +41,14 @@ private let HUNT_SETTLE = 0.6
 private let HUNT_BETTER = 1.15
 /// The longest a clip may be, in sim seconds: inside the tape's ring with time left to lift it.
 let CLIP_MAX = 2.6
-private let WORTH = 0.35
+private let WORTH = 0.45
+private let TEN = 10.0
+private let MEGA = 0.7
+private let BOOST = 1.0
+private let BOOST_TIER = 0.12
+private let BOOST_CHARGE = 0.12
+private let SLIDE_TOP = 0.8
+private let KICK_LATE = 0.5
 
 private func swung(_ a: Double) -> Double { atan2(sin(a), cos(a)) }
 private func whole(_ v: Double) -> Int { Int(jsRound(v)) }
@@ -50,13 +57,13 @@ private func whole(_ v: Double) -> Int { Int(jsRound(v)) }
 /// later rewrites the shave it held.
 final class Moment {
     enum Kind: String {
-        case air, drift, near, drop, smash, cops
+        case air, drift, boost, near, drop, smash, cops, wreck
         /// Sim seconds kept either side of the move (`LEAD`, `TAIL`).
         var lead: Double {
-            switch self { case .air, .drift: return 0.35; case .near: return 0.75; case .drop: return 0.3; case .smash: return 0.8; case .cops: return 1.1 }
+            switch self { case .air, .drift: return 0.35; case .boost, .drop: return 0.3; case .near: return 0.75; case .smash: return 0.8; case .cops: return 1.1; case .wreck: return 0.7 }
         }
         var tail: Double {
-            switch self { case .air: return 0.45; case .drift: return 0.35; case .near: return 0.6; case .drop: return 1.1; case .smash: return 0.75; case .cops: return 0.9 }
+            switch self { case .air, .wreck: return 0.45; case .boost: return 0.8; case .drift: return 0.35; case .near: return 0.6; case .drop: return 1.1; case .smash: return 0.75; case .cops: return 0.9 }
         }
     }
     let kind: Kind
@@ -69,9 +76,14 @@ final class Moment {
     let covers: Double?
     /// A shave from a chase that is not won yet.
     var held: Bool
+    /// The wreck that threw the driver, at `t0`: always in the reel, and always what it ends on.
+    let final: Bool, t0: Double
+    /// A spot to keep in the picture beside the taxi.
+    let also: XZ?
     var clip: TapeClip? = nil
     init(kind: Kind, score: Double, from: Double, to: Double, peak: Double, label: String, value: String,
-         covers: Double? = nil, held: Bool = false) {
+         covers: Double? = nil, held: Bool = false, final: Bool = false, t0: Double = 0, also: XZ? = nil) {
+        self.final = final; self.t0 = t0; self.also = also
         self.kind = kind; self.score = score; self.from = from; self.to = to; self.peak = peak
         self.label = label; self.value = value; self.covers = covers; self.held = held
     }
@@ -81,18 +93,20 @@ final class Spotter {
     /// What losing the cops turned out to be worth.
     struct Claim { var score: Double, label: String, value: String }
     private final class Drift {
-        let start: Double, paid: Int
+        let start: Double
         var last: Double, peak: Double
         var sum = 0.0, top = 0.0
         var score: Double? = nil
         var dropped = false
-        init(_ t: Double, paid: Int) { start = t; last = t; peak = t; self.paid = paid }
+        var kick: (t: Double, tier: Int, charge: Int)? = nil
+        var called: Double? = nil           // the peak of the moment it has been called as
+        init(_ t: Double) { start = t; last = t; peak = t }
     }
     private final class Air {
-        let start: Double, bridge: Bool, slide: Drift?
+        let start: Double, bridge: Bool, big: Bool, slide: Drift?
         var top = 0.0, peak: Double
         var crushed = 0, crushedAt = 0.0
-        init(_ t: Double, bridge: Bool, slide: Drift?) { start = t; peak = t; self.bridge = bridge; self.slide = slide }
+        init(_ t: Double, bridge: Bool, big: Bool, slide: Drift?) { start = t; peak = t; self.bridge = bridge; self.big = big; self.slide = slide }
     }
     private final class Pass {
         var x: Double, z: Double, gap: Double, at: Double
@@ -115,6 +129,7 @@ final class Spotter {
     private var scrape: (t: Double, v: Double)? = nil
     private var slid: Drift? = nil          // the last slide that ended, for a drop-off just after it
     private var paidOut: (t: Double, pay: Double)? = nil
+    private var paid = 0                    // `taxi.drifts` as last seen
     private var hunt: Hunt? = nil           // the police chase going on, and its closest shave so far
 
     init(onMoment: @escaping (Moment) -> Void, onClaim: @escaping (Claim) -> Void = { _ in }) {
@@ -122,7 +137,7 @@ final class Spotter {
     }
 
     private func emit(_ kind: Moment.Kind, _ start: Double, _ end: Double, _ peak: Double, _ score: Double,
-                      _ label: String, _ value: String, covers: Double? = nil, held: Bool = false) {
+                      _ label: String, _ value: String, covers: Double? = nil, held: Bool = false, also: XZ? = nil) {
         if score < WORTH { return }
         var from = start - kind.lead
         var to = end + kind.tail
@@ -131,40 +146,61 @@ final class Spotter {
             from = min(max(from, peak - CLIP_MAX * 0.55), to - CLIP_MAX)
             to = from + CLIP_MAX
         }
-        onMoment(Moment(kind: kind, score: score, from: from, to: to, peak: peak, label: label, value: value, covers: covers, held: held))
+        onMoment(Moment(kind: kind, score: score, from: from, to: to, peak: peak, label: label, value: value, covers: covers, held: held, also: also))
     }
 
     private func endAir(_ t: Double) {
         guard let air else { return }
         let d = air.slide
         // Always over the drift it came from, which may have been called already: `covers` takes it back.
-        let score = d.map { max(air.top / 10 + 0.3, ($0.score ?? 0) + 0.02) } ?? air.top / 10
+        let height = air.top / TEN + (air.bridge && air.big ? MEGA : 0)
+        let score = d.map { max(height + 0.3, ($0.score ?? 0) + 0.02) } ?? height
+        let covers = d.map { $0.called ?? $0.peak }
         let start = d?.start ?? air.start
         let feet = "\(whole(air.top * FEET)) ft"
         if air.crushed > 0 {
-            emit(.air, start, t + 0.4, air.crushedAt, score + 0.35, "Crushin' It", air.crushed > 1 ? "\(air.crushed) cars" : "from \(feet)", covers: d?.peak)
-        } else if let d {
-            emit(.air, start, t, air.peak, score, "Drift to \(air.bridge ? "Mega" : "Big") Air", feet, covers: d.peak)
+            emit(.air, start, t + 0.4, air.crushedAt, score + 0.4 + 0.1 * Double(min(3, air.crushed)), "Crushin' It", air.crushed > 1 ? "\(air.crushed) cars" : "from \(feet)", covers: covers)
+        } else if d != nil {
+            emit(.air, start, t, air.peak, score, "Drift to \(air.bridge ? "Mega" : "Big") Air", feet, covers: covers)
         } else {
             emit(.air, air.start, t, air.peak, score, air.bridge ? "Mega Air" : "Big Air", feet)
         }
         self.air = nil
     }
 
-    private func endDrift(_ taxi: Car) {
+    private func endDrift() {
         guard let d = drift else { return }
         drift = nil
         slid = d
-        if d.dropped || d.last - d.start < DRIFT_TIME { return }
-        // The slide held long enough to pay the exit kick is the one worth showing.
-        let score = min(1.3, d.sum * (taxi.drifts > d.paid ? 1.6 : 0.95))
+        if d.dropped || (d.kick == nil && d.last - d.start < DRIFT_TIME) { return }
+        let score = d.kick == nil ? min(SLIDE_TOP, d.sum * 0.95) : kickScore(d)
         d.score = score
         if let p = paidOut, d.start >= p.t, d.start - p.t < DROP_SLIDE {
-            emit(.drop, p.t, d.last, d.peak, max(1.05, score + 0.02), "Drift drop-off", "$\(whole(p.pay))")
+            emit(.drop, p.t, d.last, d.peak, max(0.95, score + 0.02), "Drift drop-off", "$\(whole(p.pay))")
             paidOut = nil
             return
         }
-        emit(.drift, d.start, d.last, d.peak, score, "Drift", "\(whole(d.top * 180 / .pi))°")
+        call(d)
+    }
+    private func kickScore(_ d: Drift) -> Double {
+        BOOST + BOOST_TIER * Double(d.kick!.tier - 1) + BOOST_CHARGE * Double(d.kick!.charge) + min(0.15, d.sum * 0.1)
+    }
+    /// A slide, on its own or with the kick it paid: the kick is what the clip slows down for.
+    private func call(_ d: Drift) {
+        let deg = "\(whole(d.top * 180 / .pi))°"
+        let before = d.called
+        d.called = d.kick?.t ?? d.peak
+        if let kick = d.kick { emit(.boost, d.start, kick.t, kick.t, d.score!, "Drift boost", deg, covers: before) }
+        else { emit(.drift, d.start, d.last, d.peak, d.score!, "Drift", deg) }
+    }
+    /// The exit kick went off (`taxi.drifts` counts them): it belongs to the slide it came out of.
+    private func kicked(_ t: Double, _ taxi: Car) {
+        guard let d = drift ?? slid, d.kick == nil, t - d.last <= KICK_LATE else { return }
+        d.kick = (t, max(1, taxi.driftTier), taxi.kickCharge)
+        // Called already, as a plain slide: called again for what it turned out to be.
+        if d === drift || d.dropped || air != nil { return }
+        d.score = kickScore(d)
+        call(d)
     }
 
     /// One step of a chase: `cops` are the cars in it.
@@ -240,7 +276,7 @@ final class Spotter {
         if stickSwing(pass.at - DODGE_FROM, pass.at + 0.15) < STICK_TURN { return }
         let threaded = other.map { $0.side != pass.side && abs($0.at - pass.at) < THREAD } ?? false
         if !threaded && !pass.sliding && !dodged(pass) { return }
-        let score = (0.45 + 0.55 * (1 - pass.gap / NEAR)) * min(1.25, pass.closing / 28) * (threaded ? 1.25 : 1)
+        let score = 0.85 * (0.45 + 0.55 * (1 - pass.gap / NEAR)) * min(1.25, pass.closing / 28) * (threaded ? 1.25 : 1)
         let feet = pass.gap * FEET
         emit(.near, pass.at, pass.at, pass.at, score, threaded ? "Threaded" : "Close call",
              threaded ? "2 cars" : feet < 1 ? "\(max(1, whole(feet * 12))) in" : String(format: "%.1f ft", feet))
@@ -258,7 +294,7 @@ final class Spotter {
         if last != nil && dt <= 1e-6 { return }
         let before = last
         last = (t, taxi.x, taxi.z)
-        guard let was = before else { return }
+        guard let was = before else { paid = taxi.drifts; return }
         let vx = (taxi.x - was.x) / dt
         let vz = (taxi.z - was.z) / dt
         let speed = hypot(vx, vz)
@@ -267,7 +303,7 @@ final class Spotter {
         while trail[0].t < t - 2 { trail.removeFirst() }
         if let s = scrape, t - s.t > SCRAPE_CLEAN {
             scrape = nil
-            emit(.near, s.t, s.t, s.t, 0.6 + min(0.5, s.v / 60), "Scrape", "\(whole(s.v * MPH_PER_UNIT)) mph")
+            emit(.near, s.t, s.t, s.t, 0.45 + min(0.4, s.v / 75), "Scrape", "\(whole(s.v * MPH_PER_UNIT)) mph")
         }
 
         let height = airborneHeight(taxi)
@@ -275,7 +311,7 @@ final class Spotter {
             if air == nil {
                 let d = drift ?? slid
                 let carried = taxi.hopBig && d != nil && t - d!.last < DRIFT_AIR && d!.last - d!.start > DRIFT_TIME * 0.6
-                air = Air(t, bridge: taxi.hopKind == "bridge", slide: carried ? d : nil)
+                air = Air(t, bridge: taxi.hopKind == "bridge", big: taxi.hopBig, slide: carried ? d : nil)
                 // The slide is the flight's now, and not a drift of its own as well.
                 if carried { drift = nil; slid = nil }
             }
@@ -286,11 +322,13 @@ final class Spotter {
         let slide = speed > DRIFT_V && height < 0.05 ? abs(swung(atan2(-vz, vx) - taxi.yaw)) : 0
         let angle = min(slide, Double.pi - slide)
         if angle > SLIDE_MIN {
-            if drift == nil { drift = Drift(t, paid: taxi.drifts) }
+            if drift == nil { drift = Drift(t) }
             drift!.last = t
             drift!.sum += angle * dt * min(1.2, speed / 18)
             if angle > drift!.top { drift!.top = angle; drift!.peak = t }
-        } else if let d = drift, t - d.last > SLIDE_GAP { endDrift(taxi) }
+        } else if let d = drift, t - d.last > SLIDE_GAP { endDrift() }
+        if taxi.drifts > paid { kicked(t, taxi) }
+        paid = taxi.drifts
 
         if let cops { chased(t, taxi, cops, speed, angle) } else { hunt = nil }
 
@@ -349,10 +387,10 @@ final class Spotter {
         let sliding = d != nil && t - d!.last < DROP_SLIDE && d!.last - d!.start > DRIFT_TIME * 0.6
         let beat = clock.map { $0 <= BUZZER } ?? false
         if beat {
-            emit(.drop, sliding ? d!.start : t - 0.9, t, t, 1.3, "Buzzer beater", String(format: "%.1fs left", clock!))
+            emit(.drop, sliding ? d!.start : t - 0.9, t, t, sliding ? 1.3 : 0.85, "Buzzer beater", String(format: "%.1fs left", clock!))
         } else if sliding {
             // Always over the drift it is the end of, whether that has been called yet or not.
-            emit(.drop, d!.start, t, t, max(1.05, (d!.score ?? 0) + 0.02), "Drift drop-off", "$\(whole(pay))")
+            emit(.drop, d!.start, t, t, max(0.95, (d!.score ?? 0) + 0.02), "Drift drop-off", "$\(whole(pay))")
         }
         if sliding { d!.dropped = true }
         paidOut = sliding || beat ? nil : (t, pay)
@@ -365,19 +403,28 @@ final class Spotter {
         hunt = nil
         if h.best > 0 { onClaim(Claim(score: score + 0.15 * min(1, h.best), label: "Lost the cops", value: "\(whole(t - h.start))s chase")) }
     }
-    /// Something driven through on purpose: a roadworks barricade, a robo-taxi with a rider in it.
-    func smashed(_ t: Double, _ label: String, _ v: Double, _ score: Double) {
-        if last != nil { emit(.smash, t, t, t, score, label, "\(whole(v * MPH_PER_UNIT)) mph") }
+    /// Something driven through on purpose: a roadworks barricade, a robo-taxi with a rider in it. `also`
+    /// is a spot to keep in the picture beside the taxi: the cop spinning out behind it.
+    func smashed(_ t: Double, _ label: String, _ v: Double, _ score: Double, also: XZ? = nil) {
+        if last != nil { emit(.smash, t, t, t, score, label, "\(whole(v * MPH_PER_UNIT)) mph", also: also) }
     }
     func reset() {
         last = nil; air = nil; drift = nil; near.removeAll(); bumpedAt = -.infinity
-        trail = []; lastPass = nil; scrape = nil; slid = nil; paidOut = nil; hunt = nil
+        trail = []; lastPass = nil; scrape = nil; slid = nil; paidOut = nil; hunt = nil; paid = 0
     }
+}
+
+/// The wreck that threw the driver, as a moment. Any other wreck is not here, the crash replay having just
+/// shown it three times. `airTime` is the throw's.
+func wreckMoment(_ t0: Double, airTime: Double, closing: Double) -> Moment {
+    let lead = Moment.Kind.wreck.lead
+    return Moment(kind: .wreck, score: 2, from: t0 - lead, to: min(t0 + airTime + Moment.Kind.wreck.tail, t0 - lead + CLIP_MAX), peak: t0 + 0.14,
+                  label: "Ejected", value: "\(whole(closing * MPH_PER_UNIT)) mph", final: true, t0: t0)
 }
 
 // --- The shelf ----------------------------------------------------------------------------------
 
-/// How many clips a run keeps.
+/// How many clips a run keeps, the wreck's aside.
 let CLIPS = 4
 private let REPEAT = [1, 0.62, 0.4, 0.25]
 private let SAME = 1.2
@@ -413,6 +460,8 @@ final class Shelf {
     private var waiting: [Moment] = []          // spotted, their tail still being recorded
     private var lifting: (moment: Moment, job: TapeLift)? = nil
     private var lived = Double.infinity         // the last clock the run was still going at
+    private var ending: Moment? = nil           // the wreck's own clip: its tail is taped after the run is over
+    private var endingJob: TapeLift? = nil
     private var shave: Moment? = nil            // a chase's closest shave, not yet won
 
     init(_ tape: Tape) { self.tape = tape }
@@ -430,6 +479,7 @@ final class Shelf {
         return pickBest(kept + [moment]).contains { $0 === moment }
     }
     func add(_ moment: Moment) {
+        if moment.final { ending = moment; endingJob = nil; return }
         if moment.held {
             waiting.removeAll { $0 === shave }
             shave = moment
@@ -447,8 +497,24 @@ final class Shelf {
             if lifting?.moment === moment { lifting = nil }
         } else if moment.clip != nil { kept = pickBest(kept + [moment]) }
     }
+    private func updateEnding(_ t: Double, _ count: Int) {
+        guard let m = ending, m.clip == nil, t >= m.to, lifting == nil, waiting.isEmpty else { return }
+        let job = endingJob ?? tape.lift(m.from, m.to)
+        endingJob = job
+        if !job.step(count) { return }
+        m.clip = job.clip
+        if m.clip == nil { ending = nil }
+    }
+    /// Whether the wreck's clip is still to come.
+    func pending() -> Bool { ending != nil && ending!.clip == nil }
+    /// Stop waiting for it: whatever of it is on the tape by `t` is the clip.
+    func finish(_ t: Double) {
+        guard let m = ending, m.clip == nil else { return }
+        if endingJob == nil { m.to = min(m.to, t) }
+        updateEnding(.infinity, .max)
+    }
     func update(_ t: Double, all: Bool = false) {
-        if !all { lived = t }
+        if !all { lived = t; updateEnding(t, 8) }
         if lifting == nil, let next = waiting.first, all || t >= next.to {
             waiting.removeFirst()
             lifting = (next, tape.lift(next.from, next.to))
@@ -471,9 +537,9 @@ final class Shelf {
         for m in waiting { m.to = min(m.to, lived) }
         while lifting != nil || !waiting.isEmpty { update(t, all: true) }
     }
-    func clips() -> [Moment] { kept }
-    func bytes() -> Int { kept.reduce(0) { $0 + ($1.clip?.bytes ?? 0) } }
-    func reset() { kept = []; waiting = []; lifting = nil; shave = nil; lived = .infinity }
+    func clips() -> [Moment] { kept + (pending() ? [] : ending.map { [$0] } ?? []) }
+    func bytes() -> Int { clips().reduce(0) { $0 + ($1.clip?.bytes ?? 0) } }
+    func reset() { kept = []; waiting = []; lifting = nil; shave = nil; ending = nil; endingJob = nil; lived = .infinity }
 }
 
 // --- The edit -----------------------------------------------------------------------------------
@@ -486,10 +552,13 @@ struct Shoot {
         switch kind {
         case .air: return Shoot(zoom: (10.5, 8), slow: 0.3, ramp: 0.2, pitches: [17, 24, 33], orbit: 16)
         case .drift: return Shoot(zoom: (7.5, 5.6), slow: 0.42, ramp: 0.22, pitches: [24, 33], orbit: 20)
+        case .boost: return Shoot(zoom: (7.5, 6), slow: 0.35, ramp: 0.2, pitches: [18, 26, 33], orbit: 22)
         case .near: return Shoot(zoom: (7, 5), slow: 0.22, ramp: 0.13, pitches: [22, 33], orbit: 9)
         case .drop: return Shoot(zoom: (7.5, 5.4), slow: 0.45, ramp: 0.3, pitches: [24, 33], orbit: 16)
         case .smash: return Shoot(zoom: (8.5, 6), slow: 0.25, ramp: 0.18, pitches: [20, 33], orbit: 12)
         case .cops: return Shoot(zoom: (10, 7.5), slow: 0.35, ramp: 0.25, pitches: [24, 33], orbit: 16)
+        // Follows the driver out through the windscreen and down the road (`thrown`).
+        case .wreck: return Shoot(zoom: (8, 5), slow: 0.28, ramp: 0.24, pitches: [18, 26, 33], orbit: 14)
         }
     }
 }
@@ -497,8 +566,16 @@ private let YAW_STEP = 15
 private let MIN_OFF_GRID = 20.0
 private let CRUISE = 1.1
 private let MIN_CUTS = 3
-/// The wreck closes every lap: this long on the still of the ending, in wall seconds.
-let END_HOLD = 1.5
+// A lap is 5 to 10 seconds however long the run was, slow motion and all, in wall seconds.
+private let CUT_MAX = 1.5
+private let LAST_MAX = 2.2
+private let WRECK_MAX = 2.8
+let REEL_MAX = 7.5
+private let BAR = 0.6
+/// Then the still of the ending, for this long.
+let END_HOLD = 1.0
+/// Further than this from the taxi, what a move is also of is not in its picture.
+private let ALSO_REACH = 20.0
 private let MIN_ASPECT = 0.8
 
 /// The unit direction to a camera swung `yaw` off the fixed diagonal, `pitch` radians up.
@@ -517,23 +594,64 @@ func reelRate(_ u: Double, _ shoot: Shoot) -> Double {
 struct ReelView: Equatable { var yaw: Double, pitch: Double }
 final class Cut {
     let moment: Moment
-    let from: Double, to: Double, tight: Bool
+    let from: Double, to: Double, tight: Bool, seconds: Double
     var view: ReelView? = nil
     var turn = 1.0
-    init(_ moment: Moment, from: Double, to: Double, tight: Bool) { self.moment = moment; self.from = from; self.to = to; self.tight = tight }
+    init(_ moment: Moment, from: Double, to: Double, tight: Bool, seconds: Double) {
+        self.moment = moment; self.from = from; self.to = to; self.tight = tight; self.seconds = seconds
+    }
 }
 
-/// The cuts, in order: worst first, so it builds, and the best one last.
+/// Wall seconds the stretch from `from` to `to` takes to play.
+func cutSeconds(_ m: Moment, _ from: Double, _ to: Double) -> Double {
+    let shoot = Shoot.of(m.kind)
+    let step = 0.01
+    var wall = 0.0
+    var t = from
+    while t < to { wall += min(step, to - t) / reelRate(t + step / 2 - m.peak, shoot); t += step }
+    return wall
+}
+/// A cut of `m` no longer than `seconds` on the wall, drawn in round its peak from both ends.
+private func trim(_ m: Moment, _ from: Double, _ to: Double, _ seconds: Double, tight: Bool = false) -> Cut {
+    let at = { (f: Double) in (m.peak - (m.peak - from) * f, m.peak + (to - m.peak) * f) }
+    var lo = 0.0, hi = 1.0
+    if cutSeconds(m, from, to) > seconds {
+        for _ in 0..<12 {
+            let f = (lo + hi) / 2
+            let (a, b) = at(f)
+            if cutSeconds(m, a, b) > seconds { hi = f } else { lo = f }
+        }
+    } else { lo = 1 }
+    let (a, b) = at(lo)
+    return Cut(m, from: a, to: b, tight: tight, seconds: cutSeconds(m, a, b))
+}
+
+/// The cuts, in order: worst first, so it builds, and the best one last, or the wreck if it threw the driver.
 func planCuts(_ moments: [Moment]) -> [Cut] {
-    let ranked = byScore(moments, best: false)
-    if ranked.isEmpty { return [] }
-    var cuts = ranked.map { Cut($0, from: $0.from, to: $0.to, tight: false) }
-    var k = ranked.count - 1
+    let wreck = moments.first { $0.final }
+    let picked = pickBest(moments.filter { !$0.final })
+    guard let closing = wreck ?? picked.first else { return [] }
+    let last = trim(closing, closing.from, closing.to, wreck != nil ? WRECK_MAX : LAST_MAX)
+    var left = REEL_MAX - last.seconds
+    let best = picked.first?.score ?? 0
+    // A second of a kind has to clear it at what a second is worth, so five big jumps make two cuts and not five.
+    var seen: [Moment.Kind: Int] = [:]
+    var others: [Cut] = []
+    for m in picked {
+        let n = seen[m.kind] ?? 0
+        seen[m.kind] = n + 1
+        if m.score * (n < REPEAT.count ? REPEAT[n] : 0) < best * BAR || m === closing { continue }
+        let cut = trim(m, m.from, m.to, CUT_MAX)
+        if cut.seconds <= left { left -= cut.seconds; others.append(cut) }
+    }
+    var cuts = others.enumerated().sorted { $0.element.moment.score == $1.element.moment.score ? $0.offset < $1.offset : $0.element.moment.score < $1.element.moment.score }.map(\.element) + [last]
+    // Too few to be a montage: the best ones again, closer in and from another side, opening just short of the peak.
+    let again = cuts.reversed().map(\.moment)
+    var k = 0
     while cuts.count < MIN_CUTS {
-        let m = ranked[k]
-        // The second angle opens just short of the peak.
-        cuts.append(Cut(m, from: max(m.from, m.peak - 0.4), to: min(m.to, m.peak + 0.5), tight: true))
-        k = k > 0 ? k - 1 : ranked.count - 1
+        let m = again[k % again.count]
+        cuts.append(trim(m, max(m.from, m.peak - 0.4), min(m.to, m.peak + 0.5), CUT_MAX, tight: true))
+        k += 1
     }
     return cuts
 }
@@ -560,6 +678,8 @@ final class HighlightReel {
         /// Is something that is not a building in the way: the L's deck.
         var blocked: (Double, Double, Double, CV3) -> Bool = { _, _, _, _ in false }
         var heightAt: (Double, Double) -> Double = { _, _ in 0 }
+        /// Where the thrown driver was last posed (Game/Ejection.swift), or nil.
+        var thrown: () -> CV3? = { nil }
     }
     private final class Run {
         let cuts: [Cut]
@@ -583,6 +703,25 @@ final class HighlightReel {
         sight = ReplayYaws(heightAt: hooks.heightAt, random: { 0 })
     }
 
+    /// What a cut is of at `t`, and how far that reaches past the taxi: the driver too, once they are out of it.
+    private func subject(_ m: Moment, _ t: Double) -> (at: CV3, spread: Double)? {
+        guard let taxi = m.clip?.positionAt(taxiGroup, t) else { return nil }
+        var other: CV3? = nil
+        var share = 0.5
+        if m.kind == .wreck && t > m.t0 {
+            for s in scrub { s.seek(t - m.t0) }
+            other = hooks.thrown()
+            // Goes with the driver, and leaves the fire to run out of the back of the shot.
+            let x = CM.clamp((t - m.t0) / 0.35, 0, 1)
+            share = 0.75 * x * x * (3 - 2 * x)
+        } else if let also = m.also, hypot(also.x - taxi.x, also.z - taxi.z) <= ALSO_REACH {
+            other = CV3(also.x, taxi.y, also.z)
+        }
+        guard let other else { return (taxi, 0) }
+        let gap = hypot(other.x - taxi.x, other.z - taxi.z)
+        return (taxi + (other - taxi) * share, gap * max(share, 1 - share) * (m.also != nil ? 1 : 0.15))
+    }
+
     /// Where a cut is shot from: the view that sees the most of the move, all the way through it.
     private func pickView(_ cut: Cut, avoid: Double?) -> ReelView {
         let m = cut.moment
@@ -591,7 +730,7 @@ final class HighlightReel {
         // The whole of the cut, and the stretch in slow motion again: that is where the time is spent.
         for t in [0, 0.25, 0.5, 0.75, 1].map({ cut.from + (cut.to - cut.from) * $0 })
             + [-0.15, 0, 0.15].map({ CM.clamp(m.peak + $0, cut.from, cut.to) }) {
-            if let p = m.clip?.positionAt(taxiGroup, t) { points.append((p, t)) }
+            if let p = subject(m, t)?.at { points.append((p, t)) }
         }
         points = points.enumerated().sorted { $0.element.t == $1.element.t ? $0.offset < $1.offset : $0.element.t < $1.element.t }.map(\.element)
         guard let first = points.first, let end = points.last else { return ReelView(yaw: 0, pitch: asin(VIEW_DIR.y)) }
@@ -654,15 +793,19 @@ final class HighlightReel {
         let shoot = Shoot.of(cut.moment.kind)
         clip.apply(t)
         // The end of the run undone: the paint unburnt, the struck car's shell and the thrown driver away.
-        wreckage.seek(-1)
-        for s in scrub { s.seek(-1) }
+        // Its own clip is that end, scrubbed as the replay scrubs it.
+        let m = cut.moment
+        let since = m.kind == .wreck ? t - m.t0 : -1
+        wreckage.seek(since)
         for h in run.hidden { h.o.tapeVisible = false }
 
         let k = (t - cut.from) / max(1e-6, cut.to - cut.from)
         let ease = k * k * (3 - 2 * k)
         // Framed a little up the road, so the taxi drives into the shot rather than sitting on a pin.
-        guard let now = clip.positionAt(taxiGroup, t), let ahead = clip.positionAt(taxiGroup, min(cut.to, t + 0.12)) else { return }
-        let at = now + (ahead - now) * 0.5
+        guard let ahead = subject(m, min(cut.to, t + 0.12))?.at, let now = subject(m, t) else { return }
+        let at = now.at + (ahead - now.at) * 0.5
+        // Last, `subject` having moved them to look.
+        for s in scrub { s.seek(since) }
         let yaw = view.yaw + cut.turn * CM.degToRad(shoot.orbit) * (ease - 0.5)
         // The camera only ever aims at the ground, so a car in the air is framed by aiming at the point
         // on the ground behind it along the view.
@@ -670,7 +813,7 @@ final class HighlightReel {
         hooks.onFrame(t, dir)
         let y = at.y + 0.7
         let ratio = hooks.aspect()
-        let zoom = (shoot.zoom.0 + (shoot.zoom.1 - shoot.zoom.0) * ease) * (cut.tight ? 0.72 : 1) * max(1, MIN_ASPECT / ratio)
+        let zoom = max((shoot.zoom.0 + (shoot.zoom.1 - shoot.zoom.0) * ease) * (cut.tight ? 0.72 : 1), now.spread + 3) * max(1, MIN_ASPECT / ratio)
         // What the controller scales on top of `zoom` is about play, not about this.
         let scaled = controller.viewZoom() / controller.replayZoom
         controller.cutTo(at.x - dir.x * (y / dir.y), at.z - dir.z * (y / dir.y), zoom / scaled, yaw, ratio, pitch: view.pitch)
@@ -727,6 +870,8 @@ final class HighlightReel {
     func rewind() { if run != nil { begin(0) } }
     /// Draw the cut again where it stands: the frame has changed shape under it.
     func redraw() { if run?.cut != nil { frame() } }
+    /// Wall seconds of cuts in a lap.
+    func seconds() -> Double { run?.cuts.reduce(0) { $0 + $1.seconds } ?? 0 }
     func progress() -> (cut: Int, of: Int, t: Double, laps: Int, view: ReelView?)? {
         run.map { ($0.index, $0.cuts.count, $0.t, $0.laps, $0.cut?.view) }
     }

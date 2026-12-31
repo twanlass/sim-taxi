@@ -87,9 +87,9 @@ export function createShiftStart({ parent = document.body, slot, makeBar = creat
   }
 
   return {
-    /** Shift `shift` is on: `quota` fares in `seconds`. `first` is a run's first. */
-    show({ shift, quota, seconds, first = false }) {
-      if (strips) { strips.show({ kind: 'next', shift, first, need: quota, seconds }); return; }
+    /** Shift `shift` is on: `quota` fares in `seconds`. `first` is a run's first, `fresh` what it brings (the strips say it). */
+    show({ shift, quota, seconds, first = false, fresh = null }) {
+      if (strips) { strips.show({ kind: 'next', shift, first, need: quota, seconds, fresh }); return; }
       clear();
       since = performance.now();
       card = el('div', '');
@@ -166,6 +166,8 @@ export function createShiftStart({ parent = document.body, slot, makeBar = creat
       };
       step();
     },
+    /** Still being read: up, and not yet on its way off. */
+    waiting: () => (strips?.isUp('next') ? strips.waiting() : Boolean(card) && age() < FLY_AT),
     /** The sim's time scale under it; 1 when it is not up. */
     scale: () => (strips?.isUp('next') ? strips.scale() : card ? shiftStartScale(age()) : 1),
     reset() {

@@ -32,7 +32,7 @@ import * as THREE from 'three';
 import { HALF_SPAN_X, HALF_SPAN_Z, PITCH, RIVER_EXTRA } from '../src/city/grid.js';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
-import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt, placeCar } from '../src/sim/traffic.js';
+import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt, setParkedRigs, placeCar } from '../src/sim/traffic.js';
 import { createFreeDrive, headingToStick } from '../src/game/freedrive.js';
 import { createBoost, BOOST_DURATION } from '../src/game/boost.js';
 import { gearFor } from '../src/game/upgrades.js';
@@ -408,6 +408,16 @@ const scriptsSource = {
       { at: [X(2), Z(3)], within: 6, aim: null, pedal: null },
     ]),
   },
+  // A flick round the car ahead (`PASS_STILL`): one lane over, by it and back, and again round the next.
+  passcar: {
+    seconds: 14,
+    start: { x: X(0) + 4.75, z: Z(4) + 2.25, yaw: 0, v: 16 },
+    cars: [{ k: 0, d: 0, i: 2, j: 4, back: 8 }, { k: 1, d: 0, i: 4, j: 4, back: 9 }],
+    steps: [
+      { t: 0, aim: E, pedal: 'gas' }, { t: 0.5, aim: 25 }, { t: 0.7, aim: E },
+      { t: 3.4, aim: 25 }, { t: 3.6, aim: E }, { t: 6, aim: null }, { t: 6.4, aim: -30 }, { t: 6.6, aim: null },
+    ],
+  },
   // The bridges' railings (`RAIL_WALL`): onto the west arch off the bank road, a push late and wide
   // into its corner, across with the nose into the railing, off the far end into the bank road's
   // turn; then up the east arch the same way, from the other bank.
@@ -469,6 +479,34 @@ const scriptsSource = {
     { arch: 1, v: 24 }, { arch: 1, v: 31, north: true }, { arch: 4, v: 37 }, { arch: 4, v: 28, north: true }, { arch: 1, v: 20, kick: 0 },
     { deg: 43, rate: 15.4, v: 8.7, from: 21.4, north: true }, { deg: 43, rate: 15.4, v: 8.7, from: 1.1 },   // too slow: the arms stop it
   ]),
+  // The parked ramp trucks: up the bed and off it down its lane, faster, slanting in, with a kick in hand; too
+  // slow for it (the truck is a wall), past it by the centreline, and into its flank. The toes are game.json's.
+  ramptrucks: ramps([
+    { back: 16, v: 18 }, { rig: 1, back: 20, v: 30, off: 1.6 }, { back: 12, v: 24, yaw: 168, off: -1.4 }, { rig: 1, back: 10, v: 26, kick: [1.5, 31] },
+    { back: 6, v: 3, pedal: null }, { back: 16, v: 22, off: -3.4 }, { rig: 1, back: -5, off: -5, v: 14, yaw: -90 }, { back: 14, v: 26, yaw: 150, off: -4 },
+  ]),
+  // The river walk's corners cut over the grass (`CUT_FROM`): early pushes for three bridges, off both banks.
+  bankcuts: {
+    seconds: 24,
+    start: { x: X(4) + 20.5, z: 30, yaw: Math.PI, v: 16 },
+    steps: [[4, 1, 6], [2, 1, 4], [1, 1, 9], [1, -1, 6], [2, -1, 3], [4, -1, 9]].flatMap(([i, bank, early], k) => {
+      const x = X(i) + bank * (4.5 + early + 10);
+      return [
+        { t: k * 4, place: { x, z: bank > 0 ? 30 : -6.7, yaw: bank > 0 ? Math.PI : 0, v: 16 }, aim: bank > 0 ? W : E, pedal: 'gas' },
+        { t: k * 4 + 0.62, aim: bank > 0 ? N : S },
+      ];
+    }),
+  },
+  // Turned onto the parked ramp truck off the ring road (`RAMP_ASK`), pushes from late to very early.
+  rampturns: {
+    seconds: 24,
+    start: { x: 56, z: -28, yaw: -Math.PI / 2, v: 16 },
+    steps: [3, 5, 8, 11, 1, 7].flatMap((early, k) => [
+      { t: k * 4, place: { x: 56, z: -28, yaw: -Math.PI / 2, v: 16 }, aim: S, pedal: k === 5 ? 'loco' : 'gas' },
+      // On the gas it is doing 24 by there; the Loco press is the last one, from a cold button.
+      { t: k * 4 + (26 + (6.8 - early) / 0.4) / 60, aim: W },
+    ]),
+  },
   // The wheel taken away and handed back: a scripted route's hold (`live` false, the traffic model
   // drives the taxi down its lane), then a cut scene's (`staged`), each picked up again on the stick.
   handoff: {
@@ -506,6 +544,17 @@ function jumps(list) {
     bridge.push({ t: t + 4, phase: 'open', barred: false });
   });
   return { seconds: list.length * 5, start: steps[0].place, steps, bridge };
+}
+
+/** One run at a parked ramp every five seconds: put down `back` short of the toe and `off` its middle, at `v`. */
+function ramps(list) {
+  const plan = JSON.parse(readFileSync(GAME, 'utf8')).rampTrucks;
+  const steps = list.flatMap(({ rig = 0, back, off = 0, v, yaw = W, pedal = 'gas', kick = null }, k) => {
+    const p = plan[rig % plan.length];
+    return [{ t: k * 5, place: { x: p.x - p.dx * back - p.dz * off, z: p.z - p.dz * back + p.dx * off, yaw: (yaw * Math.PI) / 180, v }, aim: yaw, pedal,
+      ...(kick && { kick }) }, { t: k * 5 + 4, pedal: null, aim: null }];
+  });
+  return { seconds: list.length * 5, start: steps[0].place, steps };
 }
 
 function compile(name, src) {
@@ -670,6 +719,9 @@ function run(script, { summary = false, pilot = null } = {}) {
   const boost = createBoost();
   const bridge = game.drawbridge ? scriptedBridge(game.drawbridge, script.bridge) : null;
   setBridgeStunt(bridge?.stunt ?? null);
+  // The parked ramp trucks: traffic goes round them, and the taxi up them.
+  const ramps = game.rampTrucks.map((p, k) => ({ ...p, capsule: game.capsules.find((c) => c.rig === k) }));
+  setParkedRigs(game.rampTrucks.map(({ lane, s0, s1 }) => ({ lane, s0, s1 })));
 
   let stick = null;      // { dx, dy, len } as game/joystick.js `vector()`
   let pedal = null;
@@ -684,6 +736,7 @@ function run(script, { summary = false, pilot = null } = {}) {
     boxes: game.boxes,
     posts: game.posts,
     capsules: game.capsules,
+    ramps,
     locoHeld: () => boost.isActive() && !taxi.staged,
     gasHeld: () => boost.state.held && !taxi.staged,
     breakables: graveWall,

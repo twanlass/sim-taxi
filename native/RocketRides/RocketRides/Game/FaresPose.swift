@@ -108,7 +108,7 @@ final class FigureNodes {
         }
         person.position = f3(st.position + offset)
         person.setEuler(st.rotation.x, st.rotation.y, st.rotation.z)
-        person.scale = SIMD3(Float(st.scale), Float(st.scale), Float(st.depth))
+        person.scale = SIMD3(Float(st.scale), Float(st.height), Float(st.depth))
         person.visible = st.visible
         chest?.setEuler(st.chest.x, st.chest.y, st.chest.z)
         legL?.setEuler(st.legL.x, st.legL.y, st.legL.z)
@@ -132,7 +132,7 @@ final class FigureNodes {
         for (kind, n) in luggage {
             n.visible = kind == st.carrying
             // `material.color.set(color)` on a bag baked white: the tint is the colour itself.
-            if kind == st.carrying { n.tint = hexLinear(st.luggageColor) }
+            if kind == st.carrying { n.tint = hexLinear(st.luggageColor); n.setScale(st.bagScale) }
         }
         // The robber's sleeves go dark (SLEEVE_TINT 0.28 on the vertex colours). Santa's sleeves,
         // trousers and boots are person.js's `tintTo`: the ratio of his colour to the one the

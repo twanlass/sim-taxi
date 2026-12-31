@@ -57,7 +57,7 @@ struct FarePointersView: View {
                                             held: model.heldPointer == pointer.id, edgeArrow: true, edgeSize: e.size)
                                 .opacity(e.alpha)
                         }
-                    } else if let aim = FarePointers.aim(sx: pointer.screen.x, sy: pointer.screen.y, w: layout.size.width, h: layout.size.height, safe: layout.safe, dropoff: pointer.dropoff) {
+                    } else if let aim = FarePointers.aim(sx: pointer.screen.x, sy: pointer.screen.y, w: layout.size.width, h: layout.size.height, safe: layout.safe, dropoff: pointer.dropoff, top: pointer.top) {
                         FarePointerView(pointer: pointer, aim: aim, index: index, held: model.heldPointer == pointer.id)
                     }
                 }

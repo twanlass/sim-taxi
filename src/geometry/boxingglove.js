@@ -124,10 +124,11 @@ export function gloveFistGeometry() {
   parts.push(paint(cuff, 'taxiSign', FINISH.MATTE));
   const band = new THREE.CylinderGeometry(0.31, 0.31, 0.06, 18).rotateZ(-Math.PI / 2).translate(0.27, 0, 0);
   parts.push(paint(band, 'partRed', FINISH.PAINT));
-  // The fist: a squashed ball, wider than it is tall, and a thumb lying across its top on one side.
+  // The fist: a squashed ball, wider than it is tall, and a thumb lying level along its right side,
+  // the punch thrown palm down (Tyler, 2026-12-28: "rotate the glove so the thumb is parallel w/ the floor"; it lay on top).
   const fist = new THREE.SphereGeometry(0.42, 20, 14).scale(0.86, 0.9, 1).translate(0.6, 0.02, 0);
   parts.push(paint(fist, 'partRed', FINISH.PAINT));
-  const thumb = new THREE.SphereGeometry(0.17, 14, 10).scale(1.5, 0.8, 0.9).translate(0.56, 0.3, 0.2);
+  const thumb = new THREE.SphereGeometry(0.17, 14, 10).scale(1.5, 0.9, 0.8).translate(0.56, 0.04, 0.34);
   parts.push(paint(thumb, 'partRed', FINISH.PAINT));
   const g = mergeGeometries(parts, false);
   g.scale(BIG, BIG, BIG);

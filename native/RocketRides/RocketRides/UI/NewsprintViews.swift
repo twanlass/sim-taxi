@@ -61,6 +61,53 @@ struct PressStage: Equatable {
     }
 }
 
+extension View {
+    /// `.paper`: a page of the Daily Fare and the rest of it folded under, `ms` into `paper-spin`: two turns in from
+    /// nothing, a little past its size, and down.
+    func paperPage(_ ms: Double, _ k: CGFloat) -> some View {
+        let t = UIAccessibility.isReduceMotionEnabled ? 1 : min(1, max(0, ms / 910))
+        let p = CubicBezier(x1: 0.2, y1: 0.6, x2: 0.3, y2: 1)(min(1, t / 0.84))
+        let scale = t < 0.84 ? 0.02 + 1.03 * p : 1.05 - 0.05 * CubicBezier.ease((t - 0.84) / 0.16)
+        return foregroundColor(Color(hex: Press.ink))
+            .background(Color(hex: Press.paper).contentShape(Rectangle()))
+            .background(Color(hex: Press.fold).padding(4 * k).offset(y: 14 * k))
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.5), radius: 25 * k, y: 24 * k)
+            .scaleEffect(scale)
+            .rotationEffect(.degrees(-723 + 721 * p))
+    }
+}
+
+/// `.press-tap`: "Tap to continue" at the foot of a stage, `ms` since it was due. It fades up, then swells and
+/// fades. The garage's pack draws the same line in its own layers (GarageMenuView.swift), off the same numbers.
+struct TapLine: View {
+    static let SIZE: CGFloat = 14, LINE: CGFloat = 20, FOOT: CGFloat = 18
+    var stage: PressStage
+    var ms: Double
+    var foot = TapLine.FOOT
+
+    /// `press-pulse`: how far into the dim half of its 1.8s it is, 0 to 1.
+    static func pulse(_ ms: Double) -> Double {
+        ms <= 0 || UIAccessibility.isReduceMotionEnabled ? 0 : (1 - cos(ms / 1800 * 2 * .pi)) / 2
+    }
+    static func alpha(_ pulse: Double) -> Double { 0.9 - 0.4 * pulse }
+
+    var body: some View {
+        let k = stage.k, p = TapLine.pulse(ms - 280)
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            PadCopy.text(PadCopy.CONTINUE)
+                .font(.game(TapLine.SIZE * k, 600)).foregroundColor(.white)
+                .shadow(color: .black.opacity(0.9), radius: 1.5 * k, y: 1 * k)
+                .shadow(color: .white.opacity(0.6 * p), radius: 7 * k * p)
+                .frame(width: stage.w * k, height: TapLine.LINE * k)
+                .opacity(TapLine.alpha(p) * (UIAccessibility.isReduceMotionEnabled ? 1 : CubicBezier.ease(ms / 280)))
+                .offset(x: stage.origin.x, y: stage.origin.y + (stage.h - foot - TapLine.LINE) * k)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 /// mulberry32, as `tearRng`: the two apps tear alike.
 private struct TearRng {
     var a: UInt32

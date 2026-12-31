@@ -74,6 +74,8 @@ final class HUDModel: ObservableObject {
     @Published var strikesShown = false
     /// Nil unless `wavesOn() && runBegun` (`body.waves-on`).
     @Published var shiftBar: ShiftBarState? = nil
+    /// The letter hunt's word, under the shift bar (UI/LetterWordView.swift).
+    @Published var letterRow: LetterWordRow? = nil
     /// The robbery getaway's heat (heatmeter.js), in the shift bar's place from the alarm until the
     /// police are lost. Nil otherwise.
     struct HeatState: Equatable {
@@ -81,6 +83,8 @@ final class HUDModel: ObservableObject {
         var fill = 1.0
         /// A cop can see the taxi, so it is not falling.
         var seen = true
+        /// They are running from it (Game/Spook.swift).
+        var scared = false
     }
     @Published var heat: HeatState? = nil
     /// The one-use item in hand (itemslot.js), over the gas.
@@ -153,17 +157,35 @@ final class HUDModel: ObservableObject {
         /// while their disc is in frame.
         var edgePie = false
         var edge: FarePointers.EdgeArrow? = nil
+        /// How far down the frame it has to stay, for what hangs under the shift bar (the letter hunt's word).
+        var top = 0.0
     }
     @Published var farePointers: [FarePointer] = []
     /// `.fare-pointer.is-held`: the pointer a finger is pressing (by `id`), dipped until it lifts or
     /// slides past TAP_SLOP. Published on the press and the release only.
     @Published var heldPointer: Int? = nil
 
-    /// ridechip.js: who is aboard, as the glyph they wore on the kerb and its color. Nil with the seat empty.
-    struct Ride: Equatable { var glyph: String; var color: UInt32 }
+    /// ridechip.js: who is aboard: the color their drop-off wears, how many, and the glyph they wore on the kerb. Nil with
+    /// the seat empty.
+    struct Ride: Equatable { var glyph: String; var color: UInt32; var count = 1
+        /// The portrait's: when they got in, and out.
+        var boarded = 0.0, leftAt: Double? = nil }
     @Published var ride: Ride? = nil
+    /// Who is aboard this frame. The portrait's stay on for their outro, and a load beside them moves over after it.
+    func seat(_ aboard: Ride?) {
+        var next = aboard
+        if RidePortrait.on {
+            if next != nil { next!.boarded = portrait.since } else if !portrait.gone { next = ride; next?.leftAt = portrait.leftAt }
+        }
+        put(\.ride, next)
+    }
     /// `#cargo-dock` as it stands: the load is beside the rider, or in their place with nobody aboard.
-    func cargoDock(_ layout: HUDLayout) -> CGRect { layout.carrying(ride == nil ? 0 : 1) }
+    func cargoDock(_ layout: HUDLayout) -> CGRect {
+        guard let ride else { return layout.carrying(0) }
+        return RidePortrait.on ? layout.carrying(0).offsetBy(dx: layout.riders(ride.count).width + 8, dy: 0) : layout.carrying(1)
+    }
+    /// The portrait's own ear on the ride (UI/RidePortrait.swift).
+    let portrait = RidePortraitLive()
     /// cargochip.js: a load aboard. The chip itself is a small 3D render on the web; here the slot
     /// shows a baked still of the load (`cargo-chip`, `cargo-chip-food`, `cargo-chip-donut`).
     /// `kind` is `cargo.setKind`'s argument.
@@ -469,6 +491,8 @@ final class HUDModel: ObservableObject {
     @Published var wipe: WipeCut? = nil
     /// The deck of cards while the taxi is in the garage: it has the screen to itself.
     @Published var garage: GarageDeck? = nil
+    /// The drift boost page is up over it (UI/DriftPageView.swift).
+    @Published var driftPage = false
     /// wipe.js `covering()`.
     @Published var wipeCovering = false
 
@@ -587,8 +611,8 @@ final class HUDModel: ObservableObject {
         dayCard = DayCard(id: nextId(), word: word, sub: sub, compact: compact)
     }
 
-    /// wipe.js `cut(atBlack, holdMs)`: fade to black in 160 ms, call `atBlack`, hold, fade back in 300.
-    /// Answers false while a cut is already covering.
+    /// wipe.js `cut(atBlack, holdMs)`: fade to black in 160 ms, call `atBlack`, hold until what is
+    /// behind it has been drawn, fade back in 300. Answers false while a cut is already covering: until it starts to lift.
     @discardableResult
     func cut(holdMs: Double = Wipe.HOLD_MS, _ atBlack: @escaping () -> Void) -> Bool {
         if wipeCovering { return false }

@@ -20,6 +20,8 @@ let COMBO_STEPS: [String: ComboStep] = [
     "crush": ComboStep(label: ["Crushin' It"], step: [1]),
     // The rest of the cars the crush took with it, by how many: a half each.
     "pileup": ComboStep(label: ["Pile-Up", "Pile-Up ×2", "Pile-Up ×3", "Pile-Up ×4", "Pile-Up ×5"], step: [0.5, 1, 1.5, 2, 2.5]),
+    // A car flattened under the monster wheels (Rollover.swift), a half each.
+    "flat": ComboStep(label: ["Flattened"], step: [0.5]),
     // Swiping a post box or a hot dog cart off the kerb under Loco Mode.
     "mailbox": ComboStep(label: ["Return to Sender"], step: [0.5]),
     "hotdog": ComboStep(label: ["Hot Diggity"], step: [0.5]),
@@ -27,7 +29,11 @@ let COMBO_STEPS: [String: ComboStep] = [
     "hydrant": ComboStep(label: ["Water Works"], step: [0.5]),
     // Through the café tables on the square by the V, however many of them (SmashPay holds it to one).
     "square": ComboStep(label: ["Check, Please!"], step: [0.5]),
-    // Picking up a rider a robo-taxi had locked on to (Arcade's rider race).
+    // Through a wooden fence (FenceSmash.swift), the first time for each one in a run.
+    "fence": ComboStep(label: ["Knock Knock"], step: [0.5]),
+    // Through a drawbridge gate arm, once a lift.
+    "gate": ComboStep(label: ["Gate Crasher"], step: [0.5]),
+    // Picking up a rider bumped out of a robo-taxi (`Fare.spilled`).
     "snatch": ComboStep(label: ["Snatched!"], step: [0.5]),
 ]
 func comboValue(_ key: String, _ tier: Int = 1) -> (label: String, step: Double)? {

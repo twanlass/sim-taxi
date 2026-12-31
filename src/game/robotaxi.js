@@ -1,3 +1,4 @@
+import { firstShift, planned } from './shiftplan.js';
 import * as THREE from 'three';
 import { inkAs } from './inkclass.js';
 import { cityNetwork } from '../city/roadnet.js';
@@ -56,22 +57,22 @@ export const ROBO_COUNT = 2;
 export const RACE = Object.freeze({ count: 3, ramp: Object.freeze([1, 4, 8]), pace: 0.78 / 0.55, dwell: STOP_DWELL });
 
 /**
- * Arcade's timed shifts (game/waves.js): the robo-taxis roll out at shift `from` and every shift
- * after brings one more and makes them all keener (Tyler, 2026-12-24: "ramp them + make them more
+ * Arcade's timed shifts (game/waves.js): how many are out is the shift plan's (shiftplan.js), from shift
+ * `from`, and every shift after makes them all keener (Tyler, 2026-12-24: "ramp them + make them more
  * agro as time goes on"). Keener is quicker — `paceStep` more of ROBO_SPEED per shift, up to
  * `paceMax`, which is an ordinary car's cruise (1 / 0.55), so they never tailgate traffic — and a
  * shorter halt at the all-way stops, down to `dwellMin` of a car's. It is still a rule of the shift
  * and never of the taxi: nothing here reads where the player is. First guesses, for tuning.
  */
-export const SHIFT_ROBOS = Object.freeze({ from: 4, max: 4, paceStep: 0.12, paceMax: 1.8, dwellStep: 0.15, dwellMin: 0.4 });
+export const SHIFT_ROBOS = Object.freeze({ from: firstShift('robos'), max: 4, paceStep: 0.12, paceMax: 1.8, dwellStep: 0.15, dwellMin: 0.4 });
 
 /** How many robo-taxis shift `n` has out, and how they drive. */
 export function shiftRobos(n) {
-  const { from, max, paceStep, paceMax, dwellStep, dwellMin } = SHIFT_ROBOS;
+  const { from, paceStep, paceMax, dwellStep, dwellMin } = SHIFT_ROBOS;
   const past = n - from;
   if (past < 0) return { count: 0, pace: RACE.pace, dwell: RACE.dwell };
   return {
-    count: Math.min(max, 1 + past),
+    count: planned('robos', n),
     pace: Math.min(paceMax, RACE.pace + paceStep * past),
     dwell: RACE.dwell * Math.max(dwellMin, 1 - dwellStep * past),
   };
@@ -180,7 +181,7 @@ const PIE_Y = MARKER_BASE + DIAMOND_HALF_H;
  */
 export function createRoboTaxis({
   rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT, race = () => false,
-  occupiedPie = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
+  occupiedPie = true, claimRing = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
   spawnNear = () => false, shiftFleet = null, spill = false, offDuty = () => false, looks = FLEET_LOOKS,
 }) {
   // Built for the biggest fleet; the race (or the shift) decides how many of them come on.
@@ -780,11 +781,12 @@ export function createRoboTaxis({
         robo.rig.glow.material.color.set(PALETTE.roboGlow).multiplyScalar(hunting ? breathe : 0.85);
       }
 
-      // The ring under the claimed rider, breathing on the same beat.
+      // The ring under the claimed rider, breathing on the same beat. Off unless main.js asks for it
+      // (`claimRing`: `?roboclaim=classic`, `?riders=classic`).
       const fare = robo.phase === 'hunt' ? robo.target : null;
       // In the race the claim is the rider's own disc turning cyan (main.js, `setClaimed` on the
       // marker), not a second ring round it.
-      robo.ring.visible = Boolean(fare) && !fares.state.gameOver && !race();
+      robo.ring.visible = claimRing && Boolean(fare) && !fares.state.gameOver && !race();
       if (fare) {
         const kerb = kerbFor(fare);
         robo.ring.position.set(kerb.x, CLAIM_Y, kerb.z);

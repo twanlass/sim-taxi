@@ -321,6 +321,75 @@ struct PaperCard: View {
     }
 }
 
+/// `tornMark` in newsprint.js: the event marker's scrap, one outline with the tail part of it, and the white
+/// fibres that same outline grown, so the rim follows the purple all the way round (the board's "light tear",
+/// Tyler's pick, 2026-12-29). The numbers are newsprint.js's `MARK`.
+struct EventMark: View {
+    var colour: UInt32
+    var root: CGPoint
+    var angle: Double
+
+    private static let W = 26.0, H = 31.0
+    /// Each side clockwise from the top left: its points, and the ones the tail takes the place of.
+    private static let SIDES: [(pts: [(Double, Double)], cut: ClosedRange<Int>)] = [
+        ([(0.3, 0.6), (8.6, -0.5), (17.2, 0.5)], 1...2),
+        ([(25.8, -0.3), (25.2, 7.4), (26.3, 15.2), (25.4, 23.2)], 2...2),
+        ([(26, 30.6), (17.6, 31), (8.6, 30.4)], 1...2),
+        ([(0.1, 31.1), (0.8, 23), (-0.4, 15.4), (0.6, 7.8)], 2...2),
+    ]
+    private static let BASE = (4.6, 4.4, 0.6)
+    private static let TIP = (-2.0, 10.0)
+    private static let GROW = [2.8, 2.5, 3, 2.6, 3.1]
+
+    /// `markOutline`.
+    static func outline(_ x: Double, _ y: Double, _ angle: Double) -> [(Double, Double)] {
+        let side = y >= H ? 2 : y <= 0 ? 0 : x >= W ? 1 : 3
+        let t: (Double, Double) = [(1, 0), (0, 1), (-1, 0), (0, -1)][side]
+        let c = cos(angle - .pi / 2), s = sin(angle - .pi / 2)
+        let tail: [(Double, Double)] = [
+            (x - t.0 * BASE.0, y - t.1 * BASE.0),
+            (x + TIP.0 * c - TIP.1 * s, y + TIP.0 * s + TIP.1 * c),
+            (x + t.0 * BASE.1 - t.1 * BASE.2, y + t.1 * BASE.1 + t.0 * BASE.2),
+        ]
+        var out: [(Double, Double)] = []
+        for (i, sd) in SIDES.enumerated() {
+            if i != side { out += sd.pts; continue }
+            out += sd.pts[..<sd.cut.lowerBound]
+            out += tail
+            out += sd.pts[(sd.cut.upperBound + 1)...]
+        }
+        return out
+    }
+
+    /// `growOutline`.
+    static func grow(_ p: [(Double, Double)], _ ds: [Double]) -> [(Double, Double)] {
+        let n = p.count
+        func nrm(_ ux: Double, _ uy: Double) -> (Double, Double) { let l = hypot(ux, uy); return (uy / l, -ux / l) }
+        return (0..<n).map { i in
+            let a = p[(i + n - 1) % n], q = p[i], b = p[(i + 1) % n]
+            let n1 = nrm(q.0 - a.0, q.1 - a.1), n2 = nrm(b.0 - q.0, b.1 - q.1)
+            let d = ds[i % ds.count]
+            let m = min(d / (1 + n1.0 * n2.0 + n1.1 * n2.1), d * 1.25)
+            return (q.0 + (n1.0 + n2.0) * m, q.1 + (n1.1 + n2.1) * m)
+        }
+    }
+
+    private static func path(_ p: [(Double, Double)]) -> Path {
+        Path { $0.addLines(p.map { CGPoint(x: $0.0, y: $0.1) }); $0.closeSubpath() }
+    }
+
+    var body: some View {
+        let face = EventMark.outline(Double(root.x), Double(root.y), angle)
+        ZStack(alignment: .topLeading) {
+            EventMark.path(EventMark.grow(face, EventMark.GROW)).fill(Color(hex: Press.torn))
+            EventMark.path(face).fill(Color(hex: colour))
+        }
+        .frame(width: EventMark.W, height: EventMark.H, alignment: .topLeading)
+        .compositingGroup()
+        .shadow(color: .black.opacity(0.42), radius: 3, y: 3)
+    }
+}
+
 /// `.tag-quest` on paper: a white "!" on a small purple scrap, over whoever has an offer.
 struct PaperTag: View {
     var channel: HUDModel.SpeechChannel
@@ -335,7 +404,7 @@ struct PaperTag: View {
         let place = Paper.placeScrap(anchors.points[channel] ?? fallback, layout)
         let root = CGPoint(x: place.px, y: place.py)
         ZStack {
-            TornBubble(size: size, colour: 0xA64DFF, seed: 21, tail: Paper.SCRAP_TAIL, root: root, angle: place.angle)
+            EventMark(colour: 0xA64DFF, root: root, angle: place.angle)
             Text(quest ? "!" : "...").font(Font(Press.font(.headline, 23))).foregroundColor(Color(hex: Press.torn)).fixedSize()
         }
         .frame(width: size.width, height: size.height)

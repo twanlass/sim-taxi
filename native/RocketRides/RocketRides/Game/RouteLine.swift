@@ -27,10 +27,10 @@ private let GRAB_FALL = 0.18
 /// other fare's.
 let CANDY_BAND = UserDefaults.standard.string(forKey: "candycane") != "classic"
 /// How a ride's path is drawn, the Settings page's Drop-off path row (settings.js `DROP_PATHS`, routeline.js
-/// `pathLook`): the painted line in the rider's own colour or in one yellow, or the lane-wide band.
-/// `-pathline rider|yellow|band` holds one over the row, and `classic` is the band.
+/// `pathLook`): the torn paper, the painted line in the rider's own colour or in one yellow, or the lane-wide band.
+/// `-pathline paper|rider|yellow|band` holds one over the row, and `classic` is the band.
 enum DropPath {
-    static let LOOKS: [(key: String, label: String)] = [("rider", "Rider color"), ("yellow", "Yellow"), ("band", "Old band")]
+    static let LOOKS: [(key: String, label: String)] = [("paper", "Torn paper"), ("rider", "Rider color"), ("yellow", "Yellow"), ("band", "Old band")]
     static let FORCED: String? = {
         guard let asked = UserDefaults.standard.string(forKey: "pathline") else { return nil }
         return asked == "classic" ? "band" : LOOKS.first { $0.key == asked }?.key
@@ -40,13 +40,20 @@ enum DropPath {
     static func picked() -> String {
         if let FORCED { return FORCED }
         let saved = GameSettings.shared.dropPath()
-        return LOOKS.contains { $0.key == saved } ? saved! : "rider"
+        return LOOKS.contains { $0.key == saved } ? saved! : "paper"
     }
     static func pick(_ key: String) {
         GameSettings.shared.setDropPath(key)
         look = FORCED ?? key
     }
+    /// routeline.js `pathPaint`: what `RouteLine.setPaint` takes for the look.
+    static var paint: RouteLine.Paint { look == "band" ? .band : look == "paper" ? .paper : .line }
 }
+
+/// The torn paper's ribbon, half its width (routeline.js `PAPER.half`). The scraps are all in Shaders.metal.
+let PAPER_HALF = 0.95
+/// PALETTE.paperRoute.
+let PAPER_ROUTE = "#F5C130"
 
 // The painted line (routeline.js `LINE`): four centre dashes wide, and how far it wanders off the lane's middle.
 let LINE_WIDTH = 0.18 * 4
@@ -260,7 +267,7 @@ final class RouteLine {
         var opacity = ROUTE_OPACITY
         var length = 1.0, headGap = ROUTE_HEAD_GAP, fadeHead = FADE_HEAD, fadeTail = FADE_TAIL
         var time = 0.0, reveal = 0.0, grab = 0.0, grabDist = 0.0, stop = 1e9, chevron = 0.0, candy = 0.0
-        /// Half the painted line's width, or 0 for the band.
+        /// Half the painted line's width, 0 for the band, or under 0 for the torn paper: minus half its ribbon.
         var paint = 0.0
     }
     private(set) var u = Uniforms()
@@ -273,7 +280,8 @@ final class RouteLine {
     private var revealSpeed = 0.0
     private var grabWant = 0.0
     private var grabAt = 0.0
-    private var painted = false
+    enum Paint { case band, line, paper }
+    private var painted = Paint.band
 
     init(halfWidth: Double = HALF_WIDTH) { self.halfWidth = halfWidth }
 
@@ -282,8 +290,8 @@ final class RouteLine {
     /// Red and white candy cane stripes for Santa's trip; paint the band white with it. The renderer
     /// also lays it down `normal` rather than added (`Renderer.additive`).
     func setCandy(_ on: Bool) { u.candy = on ? 1 : 0 }
-    /// The painted line on or off, for the taxi's own path. Off under the candy cane, whatever is asked.
-    func setPaint(_ on: Bool) { painted = on }
+    /// The painted line or the torn paper, for the taxi's own path. The band under the candy cane, whatever is asked.
+    func setPaint(_ kind: Paint) { painted = kind }
     func setOpacity(_ v: Double) { u.opacity = v }
     func setGrab(_ held: Bool, _ at: Double? = nil) { grabWant = held ? 1 : 0; if let at { grabAt = at } }
     func replaySweep() { revealElapsed = 0; revealSpeed = 0 }
@@ -309,11 +317,13 @@ final class RouteLine {
         revealElapsed += dt
         var path = path
         if path.pts.count < 2 { visible = false; return }
-        let line = painted && u.candy == 0
-        u.paint = line ? LINE_WIDTH / 2 : 0
+        let line = painted != .band && u.candy == 0
+        let paper = line && painted == .paper
+        let lineHalf = paper ? PAPER_HALF : LINE_WIDTH / 2
+        u.paint = paper ? -PAPER_HALF : line ? LINE_WIDTH / 2 : 0
         if line {
             if let to { path = bendTo(path, to.at, to.r) }
-            path = densifyOverWater(wigglePath(path))
+            path = densifyOverWater(paper ? path : wigglePath(path))
             if path.pts.count < 2 { visible = false; return }
         }
         let pts = path.pts
@@ -330,7 +340,7 @@ final class RouteLine {
         let cap = total + FADE_TAIL * squeeze
         if revealSpeed == 0 { revealSpeed = max(ROLLOUT_SPEED, cap / ROLLOUT_MAX) }
         u.reveal = min(cap, revealSpeed * revealElapsed)
-        let tris = bandTriangles(pts, (line ? LINE_WIDTH / 2 : halfWidth) * (1 + GRAB_WIDEN * u.grab))
+        let tris = bandTriangles(pts, (line ? lineHalf : halfWidth) * (1 + GRAB_WIDEN * u.grab))
         var g = DynamicGeometry()
         g.positions.reserveCapacity(tris.count * 9)
         g.colors.reserveCapacity(tris.count * 9)
