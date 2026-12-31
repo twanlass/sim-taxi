@@ -116,6 +116,7 @@ globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' });
 const THREE = await import('three');
 const { makeRng } = await import('../src/util/rng.js');
 const { createLayout } = await import('../src/city/layout.js');
+const { planTrades } = await import('../src/city/blockswaps.js');
 const { createGarage } = await import('../src/city/garage.js');
 const { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE } = await import('../src/sim/traffic.js');
 const { createCityCamera, PLAY_ZOOM, RIGHT } = await import('../src/game/camera.js');
@@ -130,7 +131,7 @@ const out = arg('out', 'title-web.jsonl');
 const lines = [];
 const emit = (o) => lines.push(JSON.stringify(o));
 
-const layout = createLayout(makeRng(seed));
+const layout = planTrades(createLayout(makeRng(seed)), seed);
 const scene = new THREE.Scene();
 const garage = createGarage(layout.garageBlock, makeRng(seed + 99), {
   sign: 'cutout', trim: true, flames: true, driveway: 'paved', exitLamp: true,

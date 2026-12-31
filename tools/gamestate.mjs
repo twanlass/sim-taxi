@@ -35,6 +35,7 @@ import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
+import { planTrades } from '../src/city/blockswaps.js';
 import { createBuildings } from '../src/city/buildings.js';
 import { cityNetwork } from '../src/city/roadnet.js';
 import { createCollider, pieces, EDGE_REACH } from '../src/game/freedrive.js';
@@ -69,7 +70,7 @@ function copCapsule(r) {
     : { ax: cx, az: cz - half, bx: cx, bz: cz + half, r: COP_CAPSULE_R };
 }
 
-const layout = createLayout(makeRng(seed));
+const layout = planTrades(createLayout(makeRng(seed)), seed);
 const city = createBuildings(makeRng(seed + 22), layout);
 createLayout(makeRng(seed));   // not pure: put this city's network back (CLAUDE.md)
 const net = cityNetwork();

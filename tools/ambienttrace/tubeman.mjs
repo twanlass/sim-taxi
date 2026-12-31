@@ -5,13 +5,14 @@
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
 import { createLayout } from '../../src/city/layout.js';
+import { planTrades } from '../../src/city/blockswaps.js';
 import { roadsideCorner } from '../../src/city/roadside.js';
 import { createTubeMan } from '../../src/game/tubeman.js';
 
 const q = (o) => [o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w];
 
 export default function run(t) {
-  const layout = createLayout(makeRng(t.SEED));
+  const layout = planTrades(createLayout(makeRng(t.SEED)), t.SEED);
   const man = createTubeMan(new THREE.Scene(), makeRng(t.RUN + 331), roadsideCorner(layout.roadsideBlock));
   const bones = man.joints.map((j) => j.children.find((c) => c.isBone));
   const sample = (frame) => t.emit(frame, {

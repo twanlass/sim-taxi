@@ -20,6 +20,7 @@ import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
+import { planTrades } from '../src/city/blockswaps.js';
 import { GRID_I, GRID_J, isParkBlock } from '../src/city/grid.js';
 import { KERB_H } from '../src/city/ground.js';
 import { createGarage, PAVEMENT_Y, APRON_Y as GARAGE_APRON_Y, CUT_SWAY_RATE, DEPOT_SPIN } from '../src/city/garage.js';
@@ -47,7 +48,7 @@ const arg = (name, fallback) => {
 const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', 'native/RocketRides/Data/opening.json');
 
-const layout = createLayout(makeRng(seed));
+const layout = planTrades(createLayout(makeRng(seed)), seed);
 
 const curve = (c) => {
   switch (c.kind) {

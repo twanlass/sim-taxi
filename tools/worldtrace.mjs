@@ -81,6 +81,7 @@ if (process.argv.includes('--diff')) {
 const THREE = await import('three');
 const { makeRng } = await import('../src/util/rng.js');
 const { createLayout } = await import('../src/city/layout.js');
+const { planTrades } = await import('../src/city/blockswaps.js');
 const grid = await import('../src/city/grid.js');
 const river = await import('../src/city/river.js');
 const { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE, setBridgeStunt } = await import('../src/sim/traffic.js');
@@ -101,7 +102,7 @@ const out = arg('out', 'world-web.jsonl');
 /** The wake's 256 instances are a lot of numbers: all of them every `wakeEvery` samples, a sum on the rest. */
 const wakeEvery = Number(arg('wake-every', '15'));
 
-const layout = createLayout(makeRng(seed));
+const layout = planTrades(createLayout(makeRng(seed)), seed);
 const scene = new THREE.Scene();
 const traffic = createTraffic(makeRng(run + 44), scene, 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
 const events = [];

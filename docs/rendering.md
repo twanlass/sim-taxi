@@ -4096,6 +4096,10 @@ of the time. `?shot=13` stages one; see [testing.md](testing.md#screenshots).
 
 ### Clouds — `game/clouds.js`, `geometry/cloud.js`
 
+**Off by default since 2026-12-30** (Tyler: "I think we can remove the geo 3d clouds from the map"): the sky past the
+island is the fog of war's. `?clouds=classic` flies them, the ⚙️ panel's Clouds section comes with them, and the native
+app still has them. The rest of this section is what they are with it on.
+
 Low-poly cumulus drifting past the city on one wind. Scenery on the same terms as the flyover and
 the flocks — nothing routes around them, nothing collides with them, nothing can be tapped — with
 one rule of their own: **a cloud must never come over the map you drive on.** The camera is fixed

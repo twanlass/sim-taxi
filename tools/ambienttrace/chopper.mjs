@@ -5,12 +5,13 @@
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
 import { createLayout } from '../../src/city/layout.js';
+import { planTrades } from '../../src/city/blockswaps.js';
 import { createBuildings } from '../../src/city/buildings.js';
 import { createChopper, CRUISE_ALT, ROTOR_FLIGHT, WEST_MARGIN } from '../../src/game/chopper.js';
 import { HELI_SKID_DROP } from '../../src/geometry/helicopter.js';
 
 export default function run(t) {
-  const layout = createLayout(makeRng(t.SEED));
+  const layout = planTrades(createLayout(makeRng(t.SEED)), t.SEED);
   const city = createBuildings(makeRng(t.SEED + 22), layout);
   const scene = new THREE.Scene();
   let washes = [];

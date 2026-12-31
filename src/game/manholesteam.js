@@ -33,6 +33,9 @@ import {
 // back up over a second and a half. Only the taxi: the cars are background, and every car through
 // every junction would keep all three permanently broken.
 //
+// **The burger joint's kitchen vent wears the same plume** (`createVentSmoke`): the same shader on a smaller
+// quad stood on the shaft's mouth, in a colour of its own. A spot's `y`, `out`, `w` and `h` are what differ.
+//
 // Lit (Lambert) so it dims at dusk with everything else; transparent, so the AO prepass leaves it out
 // (`markOccluder` refuses a transparent mesh) and so it casts no shadow. Unmarked for bloom. No
 // backticks in the shader literals — see CLAUDE.md.
@@ -78,10 +81,10 @@ export function steamGeometry(spots, wind = 1) {
   const corner = new THREE.Vector3();
   spots.forEach((s, n) => {
     const at = (u, v) => {
-      corner.set(s.x, COVER_Y + 0.01, s.z)
-        .addScaledVector(TOWARD_CAMERA, COVER_R)
-        .addScaledVector(RIGHT, wind * (u - BASE_U) * PLUME_W)
-        .addScaledVector(up, v * PLUME_H);
+      corner.set(s.x, s.y ?? COVER_Y + 0.01, s.z)
+        .addScaledVector(TOWARD_CAMERA, s.out ?? COVER_R)
+        .addScaledVector(RIGHT, wind * (u - BASE_U) * PLUME_W * (s.w ?? 1))
+        .addScaledVector(up, v * PLUME_H * (s.h ?? 1));
       pos.push(corner.x, corner.y, corner.z);
       uv.push(u, v);
       seed.push(n * 1.618 + s.x * 0.013 + s.z * 0.007);
@@ -271,6 +274,37 @@ totalEmissiveRadiance *= steamShade;`);
   return material;
 }
 
+/** The plume's material, in `tint`. One program for all of them: the key is the same and so is the source. */
+function plumeMaterial(tint, uniforms) {
+  return patchSteam(new THREE.MeshLambertMaterial({
+    color: tint.clone().multiplyScalar(LIT), emissive: tint.clone().multiplyScalar(GLOW),
+    transparent: true, depthWrite: false,
+  }), uniforms);
+}
+
+/**
+ * Smoke out of a chimney or a kitchen vent whose mouth is at `at`, on the wind the manholes' steam leans on.
+ * The mesh stands at the mouth, so the city's entrance can grow it there (`objects`, game/cityentry.js).
+ */
+export function createVentSmoke(scene, at, { wind = 1, tint = color('burgerSmoke'), clock = 0 } = {}) {
+  const uniforms = { uSteamTime: { value: clock } };
+  const material = plumeMaterial(tint, uniforms);
+  // Narrower and stretched taller than a manhole's: this one is meant to read as a chimney.
+  const mesh = new THREE.Mesh(steamGeometry([{ x: 0, y: 0, z: 0, out: 0, w: 0.8, h: 1.35 }], wind), material);
+  mesh.name = 'burger-smoke';
+  mesh.position.set(at.x, at.y, at.z);
+  mesh.renderOrder = 5;
+  scene.add(mesh);
+  return {
+    mesh,
+    /** `dark` is 0 in daylight and 1 at full night. */
+    update(dt, dark = 0) {
+      uniforms.uSteamTime.value += dt;
+      material.emissive.copy(tint).multiplyScalar(GLOW + (GLOW_NIGHT - GLOW) * dark);
+    },
+  };
+}
+
 /**
  * @param scene  where the plumes go
  * @param spots  the cover plan (`manholes.userData.spots`); only those with `steam` vent
@@ -278,15 +312,12 @@ totalEmissiveRadiance *= steamShade;`);
  */
 export function createManholeSteam(scene, spots, rng) {
   const vents = (spots ?? []).filter((s) => s.steam);
-  if (vents.length === 0) return { mesh: null, vents, update: () => {} };
   const wind = rng.chance(0.5) ? 1 : -1;
+  if (vents.length === 0) return { mesh: null, vents, wind, update: () => {} };
   const uniforms = { uSteamTime: { value: rng.next() * 100 } };
   const geo = steamGeometry(vents, wind);
   const steamColor = color('steam');
-  const material = patchSteam(new THREE.MeshLambertMaterial({
-    color: color('steam').multiplyScalar(LIT), emissive: color('steam').multiplyScalar(GLOW),
-    transparent: true, depthWrite: false,
-  }), uniforms);
+  const material = plumeMaterial(steamColor, uniforms);
   const mesh = new THREE.Mesh(geo, material);
   mesh.name = 'manhole-steam';
   // For the native port's trace (tools/ambienttrace/manholesteam.mjs): the clock and the wind.
@@ -302,6 +333,7 @@ export function createManholeSteam(scene, spots, rng) {
   return {
     mesh,
     vents,
+    wind,
     kick,
     /** Advance the billows, and let the taxi through. `dark` is 0 in daylight and 1 at full night. */
     update(dt, taxi, dark = 0) {

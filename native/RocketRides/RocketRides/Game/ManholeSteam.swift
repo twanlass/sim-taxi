@@ -35,6 +35,35 @@ let PLUME_H = 8.5
 let PLUME_W = 7.0
 private let GLOW = 0.8
 private let GLOW_NIGHT = 0.5
+
+/// `createVentSmoke` (game/manholesteam.js): the same plume on a smaller quad stood on the burger joint's kitchen
+/// vent, in `burgerSmoke`. One vent, never kicked, and its `aSeed` is 0 (the mesh is built about its own mouth).
+/// The mesh, its colour and where it stands are the kit's `burger-smoke`.
+final class VentSmoke {
+    /// `uniforms.uSteamTime.value`, from `burger.entrySite.rand * 100` (ambient.json `signs.burger.smokeClock`).
+    var time: Double
+    /// The manholes' wind.
+    let wind: Double
+    /// `material.emissive` over the day's.
+    private(set) var glow = 1.0
+    init?(_ site: AmbientSection, wind: Double) {
+        guard site.exists else { return nil }
+        time = site["smokeClock"].num
+        self.wind = wind
+    }
+    func update(_ dt: Double, _ dark: Double) {
+        time += dt
+        glow = (GLOW + (GLOW_NIGHT - GLOW) * dark) / GLOW
+    }
+    func pose(kit: Kit) {
+        guard let n = kit.node("burger-smoke") else { return }
+        n.shade = ShaderFX.EFFECT
+        n.params[0] = SIMD4(ShaderFX.Kind.steam.rawValue, Float(time), Float(wind), 1)
+        n.params[1] = .zero
+        n.glow = Float(glow)
+    }
+}
+
 /// How close the taxi has to pass, how fast, and how long the plume takes to close again.
 private let KICK_REACH = 2.6
 private let KICK_SPEED = 2.0

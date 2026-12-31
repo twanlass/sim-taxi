@@ -14,7 +14,7 @@ import { planLTrain, LTRAIN_DIMENSIONS } from '../game/ltrain.js';
 // **The building is one `createBuildings` already built.** Rather than clear a lot for a fenced pit
 // (which would mean `createLayout` taking a block, and every draw after it moving), the site is a
 // flat roof picked afterwards by rule and hash, exactly as the vet clinic and the billboards are:
-// the roof grows one bare concrete storey (columns and a slab) and the stubs of the next, and the
+// the roof grows two bare concrete storeys (columns and a slab each) and the stubs of the next, and the
 // crane's mast rises up through the slab. That is how a city crane really stands — an internal
 // climbing crane goes up the building's own core — and it spends no draw, so the city is the same
 // city with or without it. `?crane=classic` leaves the roof a roof.
@@ -22,9 +22,11 @@ import { planLTrain, LTRAIN_DIMENSIONS } from '../game/ltrain.js';
 // **Low, on purpose.** Under this camera every unit of height is 1.09 units of ground hidden
 // up-screen, and a jib up in the air is drawn over whatever is that far behind it. So the jib sits
 // `CLEAR` over the tallest roof it can swing across and no higher, and the site is chosen where
-// that comes out modest (`MAX_LIFT`). Not tappable, and not in the sightline field: the mast and jib
-// are under a unit across against a 3.5-unit kerb mark, so a girder can cover a slice of a mark but
-// never the whole of one.
+// that comes out modest (`MAX_LIFT`). Not tappable. The mast and jib are not in the sightline field: they are
+// under a unit across against a 3.5-unit kerb mark, so a girder can cover a slice of a mark but never the
+// whole of one. The concrete is (`solid`): its slabs are the whole roof across, and the second storey hid a
+// kerb corner outright on one city in 41 (seed 31, junction 1, 1). With the mast in as well the field took it
+// for a solid post, and seed 296 lost corner (4, 1), which the concrete covers 5% of.
 //
 // **Cheap.** The concrete and the mast are static, stamped into the entrance wave with the
 // tower's own anchor so they rise with their building. What moves is four small meshes under two
@@ -62,7 +64,9 @@ const HEAD_H = 1.6;           // the tower head's apex over the jib's top, the t
 const LAMP = 0.34;            // the aircraft-warning lamps' size: 0.16 at first, a speck
 const BLINK = 1.5;      // seconds per aircraft-lamp cycle
 const BLINK_ON = 0.6;   // of which lit
-const STOREY = 2.4;           // the new storey, deck to the top of its slab
+const STOREY = 2.4;           // a new storey, floor to the top of its slab
+// One at first; Tyler, 2026-12-30: "Add another under construction story (exposed concrete pillars, etc)".
+const STOREYS = 2;
 const SLAB = 0.26;
 const COLUMN = 0.3;
 const STUB = 1.1;             // the next storey's column stubs over the slab
@@ -147,7 +151,12 @@ export function chooseCraneSite(towers, { taken = [], bank = null, pad = null, b
         + hash01(c.mast.x * 0.37 + i, c.mast.z * 0.61) * 1.5,
     };
   }).sort((a, b) => a.key - b.key);
-  const { tower, deck, mast, slabTop, jibY, roof } = order[0].c;
+  const { tower, deck, mast } = order[0].c;
+  // Chosen as if it were adding one storey, so the extra ones move no crane to another roof. The jib goes
+  // up only where the building itself is now the tallest thing under it.
+  const slabTop = tower.top + STOREY * STOREYS;
+  const roof = Math.max(order[0].c.roof, slabTop + STUB);
+  const jibY = roof + CLEAR;
   // Which way is away from the L. The jib up in the air over the train cleared it in height and
   // still read as the two clipping (Tyler, 2026-11-23: "it looks like it might clip our ... L-train
   // car"), because under this camera height is just more screen. So a crane in reach of the line
@@ -238,7 +247,7 @@ function jibParts(len, col) {
 // --- Building it ------------------------------------------------------------------------------
 
 /**
- * The crane and its storey. `rng` is the run's: where the beam swings to is the situation's, where
+ * The crane and its storeys. `rng` is the run's: where the beam swings to is the situation's, where
  * the crane stands is the city's.
  */
 export function createCrane(site, rng) {
@@ -250,7 +259,7 @@ export function createCrane(site, rng) {
   // Edit mode); one seed for the lot, so it reads as one pour.
   const cast = (geo) => stampMat(geo, { top: MAT.CAST, side: MAT.CAST, x: deck.cx, z: deck.cz });
 
-  // --- The static part: the new storey and the mast, in world space ---------------------------
+  // --- The static part: the new storeys and the mast, in world space ---------------------------
   const parts = [];
   // Columns round the deck's edge, inside the parapet, at no more than 2.4 apart.
   const ix = deck.cw / 2 - 0.45;
@@ -261,13 +270,20 @@ export function createCrane(site, rng) {
   for (let i = 0; i <= nx; i++) for (const s of [-1, 1]) posts.push([-ix + (2 * ix * i) / nx, s * iz]);
   for (let k = 1; k < nz; k++) for (const s of [-1, 1]) posts.push([s * ix, -iz + (2 * iz * k) / nz]);
   const floorY = deck.y;
-  for (const [px, pz] of posts) {
-    parts.push(cast(box(COLUMN, slabTop - SLAB - floorY + 0.02, COLUMN, deck.cx + px, (floorY + slabTop - SLAB) / 2, deck.cz + pz, concrete)));
+  // Each storey stands on the slab of the one under it, its columns let 0.01 into the concrete at both ends.
+  for (let n = 0; n < STOREYS; n++) {
+    const ceiling = slabTop - STOREY * (STOREYS - 1 - n) - SLAB;
+    const floor = n === 0 ? floorY : ceiling + SLAB - STOREY;
+    for (const [px, pz] of posts) {
+      parts.push(cast(box(COLUMN, ceiling - floor + 0.02, COLUMN, deck.cx + px, (floor + ceiling) / 2, deck.cz + pz, concrete)));
+    }
   }
-  // The slab, the building's own footprint less a hair (its edge would otherwise sit flush over the
+  // The slabs, the building's own footprint less a hair (its edge would otherwise sit flush over the
   // walls below — no shared plane, since the slab starts 2.1 above the wall's top, but there is no
   // reason to make the scan think about it).
-  parts.push(cast(box(deck.cw - 0.1, SLAB, deck.cd - 0.1, deck.cx, slabTop - SLAB / 2, deck.cz, concrete)));
+  for (let n = 0; n < STOREYS; n++) {
+    parts.push(cast(box(deck.cw - 0.1, SLAB, deck.cd - 0.1, deck.cx, slabTop - STOREY * n - SLAB / 2, deck.cz, concrete)));
+  }
   // The next storey begun: stubs on alternate columns, rebar out of their tops, and the timber
   // formwork for one more standing beside them.
   const rebar = color('siteRebar');
@@ -286,6 +302,8 @@ export function createCrane(site, rng) {
     parts.push(box(2.0, 0.14, 0.18, sx - deck.cw * 0.18, slabTop + 0.07 + k * 0.14, deck.cz + deck.cd * 0.22 + (k % 2) * 0.05, color('craneLoad')));
   }
   parts.push(box(0.8, 0.5, 0.8, deck.cx + deck.cw * 0.28, slabTop + 0.25, deck.cz - deck.cd * 0.28, color('siteFormwork')));
+  // What stands in front of a kerb mark: the concrete, never the lattice. Not in the scene.
+  const solid = new THREE.Mesh(mergeGeometries(fillMat(parts), false));
   // The mast, from the deck up through the slab to the slewing ring.
   parts.push(...mastParts(mast.x, mast.z, floorY, jibY - 0.3, yellow));
   parts.forEach(stamp);
@@ -470,6 +488,8 @@ export function createCrane(site, rng) {
     site, group, slew,
     /** Stamped for the entrance wave's shader: the static storey and mast. */
     meshes: [storey],
+    /** The concrete alone, for the sightline field (game/sightline.js). */
+    solid,
     /** Moving, so grown on the CPU (see `objects` in game/cityentry.js). */
     entryObject: { object: slew, x: anchor.x, z: anchor.z, rand: anchor.rand },
     lamps,

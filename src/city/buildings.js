@@ -1,4 +1,4 @@
-import { edgeLotParts, swapParts } from './blockswaps.js';
+import { edgeLotParts, swapParts, tradedLot } from './blockswaps.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FINISH, bakeColor, bakeColors, hash01, propMaterial, setFinish, stampEntry } from '../util/geo.js';
@@ -1984,7 +1984,10 @@ export function createBuildings(rng, blocks) {
     // Nor does a thrown-away building report its windows: Rain Mode's lit panes (`paneSink`) were
     // left hanging over the roadside lot at night where its towers would have stood.
     const sink = paneSink;
-    if (entry.ghost || moved) paneSink = null;
+    const traded = Boolean(entry.block.trade);
+    if (traded && (entry === yardAt || entry === bankAt)) throw new Error('block trade: the courtyard and the bank stay where they are');
+    const site = traded ? tradedLot(entry.lot, entry.block) : entry;
+    if (entry.ghost || moved || traded) paneSink = null;
     if (entry === yard) {
       const built = buildCourtyard(entry.lot, entry.block, rng, out);
       if (!entry.ghost) court = built;
@@ -1992,6 +1995,15 @@ export function createBuildings(rng, blocks) {
     else if (entry === bankLot) {
       const built = buildBank(buildableOf(entry.lot), entry.lot, (entry.block.lotBounds ?? entry.block.bounds), out);
       if (!entry.ghost) bank = built;
+    }
+    else if (traded && !moved) {
+      // On the block it trades with instead (`BLOCK_TRADES`, city/blockswaps.js): built here into the scratch
+      // array to spend the draws it always spent, and there off a copy of the same stream.
+      const twin = rng.fork();
+      buildTower(entry.lot, entry.block, rng, scratch, { decks: [], pitched: 0 });
+      paneSink = sink;
+      const tower = buildTower(site.lot, site.block, twin, parts, stats);
+      if (tower) towers.push(tower);
     }
     else {
       const tower = buildTower(entry.lot, entry.block, rng, moved ? scratch : out, stats);
@@ -2010,7 +2022,7 @@ export function createBuildings(rng, blocks) {
     }
     if (moved && entry === bankAt) bank = buildBank(buildableOf(entry.lot), entry.lot, (entry.block.lotBounds ?? entry.block.bounds), parts);
     if (parts.length === from) continue;      // a lot too narrow to build stamps nothing
-    const b = buildableOf(entry.lot);
+    const b = buildableOf(site.lot);
     const rand = hash01(b.cx, b.cz);
     for (let i = from; i < parts.length; i++) stampEntry(parts[i], b.cx, b.cz, rand);
     // The bank's dome is its own glossy mesh (below), so it is not in `parts` to be stamped with the

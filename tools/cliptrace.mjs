@@ -81,6 +81,7 @@ globalThis.window = { location: { search: '' }, addEventListener() {}, removeEve
 const THREE = await import('three');
 const { makeRng } = await import('../src/util/rng.js');
 const { createLayout } = await import('../src/city/layout.js');
+const { planTrades } = await import('../src/city/blockswaps.js');
 const { cityNetwork } = await import('../src/city/roadnet.js');
 const { STREETS_KEY } = await import('../src/city/grid.js');
 const { setHeightField, sightlineClear } = await import('../src/game/sightline.js');
@@ -114,7 +115,7 @@ const CARD = { w: 284, h: 159.75 };           // UI/NewMoveView.swift's print: `
 const FRAME_MARGIN = 1.15;                    // game/moveclip.js
 const SEAM = 0.25;
 
-const layout = createLayout(makeRng(SEED));
+const layout = planTrades(createLayout(makeRng(SEED)), SEED);
 {
   const fares0 = JSON.parse(readFileSync('native/RocketRides/Data/fares.json', 'utf8'));
   const raw = Buffer.from(fares0.field.heights, 'base64');

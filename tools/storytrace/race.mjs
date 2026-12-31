@@ -30,6 +30,7 @@ async function world(seed, run) {
   stubDom();
   const { makeRng } = await import('../../src/util/rng.js');
   const { createLayout } = await import('../../src/city/layout.js');
+  const { planTrades } = await import('../../src/city/blockswaps.js');
   const { createBuildings } = await import('../../src/city/buildings.js');
   const { cityNetwork } = await import('../../src/city/roadnet.js');
   const { GRID_I, GRID_J } = await import('../../src/city/grid.js');
@@ -37,7 +38,7 @@ async function world(seed, run) {
   const { findRoute, planOrigin } = await import('../../src/game/route.js');
   const { setCityOccluders } = await import('../../src/game/sightline.js');
   const R = await import('../../src/game/race.js');
-  const layout = createLayout(makeRng(seed));
+  const layout = planTrades(createLayout(makeRng(seed)), seed);
   const city = createBuildings(makeRng(seed + 22), layout);
   createLayout(makeRng(seed));   // the builders are no purer than createLayout: this city's network back
   setCityOccluders(city.mesh, ...(city.domeMesh ? [city.domeMesh] : []));

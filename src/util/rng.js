@@ -4,12 +4,15 @@
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
-  return function () {
+  const next = function () {
     a = (a + 0x6d2b79f5) >>> 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  /** Where the stream has got to: `mulberry32(next.state())` carries on from here. */
+  next.state = () => a;
+  return next;
 }
 
 /** Small helper wrapper with the sampling shapes we reach for constantly. */
@@ -17,6 +20,8 @@ export function makeRng(seed) {
   const next = mulberry32(seed);
   return {
     next,
+    /** A second stream that will draw what this one is about to, and spends nothing from it. */
+    fork: () => makeRng(next.state()),
     /** Uniform in [min, max). */
     range: (min, max) => min + next() * (max - min),
     /** Integer in [min, max]. */
