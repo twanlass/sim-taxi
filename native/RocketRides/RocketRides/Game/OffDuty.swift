@@ -93,6 +93,7 @@ final class OffDuty {
     }
     /// What an event under way puts on the shift bar in place of the break's countdown.
     func label() -> String? { lunch?.label() ?? santa?.label() ?? letters?.label() }
+    func seconds() -> Int? { lunch?.seconds() ?? santa?.seconds() ?? letters?.seconds() }
 
     /// main.js `offDutyPointer`: where the edge arrow points while an event has marks out, and its colour.
     func pointer() -> (at: XZ, color: UInt32)? {
@@ -200,16 +201,19 @@ final class OffDuty {
         switch e {
         case .offered: break
         case .reached: startLunch()
-        case .loaded: haptic("parcel-in")
+        case .loaded(let count):
+            haptic("parcel-in")
+            game.onErrandCue?(.cargo(kind: "food", from: nil, count: count))
         case .started(let bags):
             events.take()
             card("Lunch rush!", lunch?.classic ?? false ? "\(bags) orders before they go cold" : "Drop off \(bags) orders")
             haptic("parcel-in")
             game.taxiFlash.flash()
-            game.onErrandCue?(.cargo(kind: "food", from: nil))
-        case .delivered(let value, _):
+            game.onErrandCue?(.cargo(kind: "food", from: nil, count: bags))
+        case .delivered(let value, let left):
             pay(value, fares)
             haptic("parcel-out")
+            if left > 0 { game.onErrandCue?(.cargo(kind: "food", from: nil, count: left)) }
         case .finished(let cleared, let bonus, let delivered, let cold):
             if bonus > 0 { pay(bonus, fares) }
             card(cleared ? "All delivered!" : "Lunch went cold", cleared ? "Bonus $\(Int(bonus))" : "\(delivered) of \(delivered + cold) delivered")

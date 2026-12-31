@@ -266,23 +266,41 @@ const EDGE_SIZE = typeof window === 'undefined'
 const CONTROL_CLEAR = 35;      // half the drop-off's 62px arrow, and air
 const ARC_OVER_GAS = 23;       // px the boost arc stands over the gas (`itemSlot` in the native HUDLayout)
 const CUT_RUN = 116;           // px out past the brake or the stick along the bottom, which keeps the slope off both
+const ROW_RUN = 90;           // px the line past the end of what is aboard takes to come down
 /** The cut corners of a band: `gas`, `brake` and `stick` are resting rects ({ left, right, top }), or null. */
-export function controlCuts({ minX, maxX, maxY, cy }, { gas, brake, stick }) {
+export function controlCuts({ minX, maxX, maxY, cy }, { gas, brake, stick, aboard = null }) {
   const cuts = [];
   // Never as high as the middle, where the ray starts: a phone 320 high has no room for the whole gap.
   const over = (top) => Math.max(cy + 8, top - CONTROL_CLEAR);
   if (gas && brake) cuts.push({ ax: maxX, ay: over(gas.top - ARC_OVER_GAS), bx: brake.left - CUT_RUN, by: maxY });
   if (stick) cuts.push({ ax: minX, ay: over(stick.top), bx: stick.right + CUT_RUN, by: maxY });
-  return cuts.filter((c) => c.ay < c.by);
+  const kept = cuts.filter((c) => c.ay < c.by);
+  // Whoever and whatever is aboard, right of the stick: over the row, then down past the end of it.
+  if (aboard) {
+    const y = over(aboard.top);
+    const x = aboard.right + CONTROL_CLEAR;
+    if (y < maxY) kept.push({ ax: minX, ay: y, bx: x, by: y, and: { ax: x, ay: y, bx: x + ROW_RUN, by: maxY } });
+  }
+  return kept;
 }
 /** How much of the ray from (cx, cy) by (rx, ry) is left before it meets a cut, 0 to 1. */
 export function clipToCuts(cx, cy, rx, ry, cuts) {
+  // The stretch of the ray that is below a line: [where it goes under, where it comes out].
+  const below = ({ ax, ay, bx, by }) => {
+    const down = Math.sign(bx - ax);
+    const past = (x, y) => ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) * down;
+    const from = past(cx, cy);
+    const to = past(cx + rx, cy + ry);
+    const meets = from / (from - to);
+    if (from >= 0) return to >= 0 ? [0, 1] : [0, meets];
+    return to > 0 ? [meets, 1] : [1, 1];
+  };
   let t = 1;
-  for (const { ax, ay, bx, by } of cuts) {
-    const side = (x, y) => (bx - ax) * (y - ay) - (by - ay) * (x - ax);
-    const from = side(cx, cy);
-    const to = side(cx + rx, cy + ry);
-    if (from * to < 0) t = Math.min(t, from / (from - to));
+  for (const cut of cuts) {
+    const [into, out] = below(cut);
+    // A cut of two lines (`and`) is what is below both.
+    const [into2, out2] = cut.and ? below(cut.and) : [0, 1];
+    if (Math.max(into, into2) < Math.min(out, out2)) t = Math.min(t, Math.max(into, into2));
   }
   return t;
 }
@@ -436,7 +454,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
   // the seat filled) goes back over its rider instead of staying parked on the edge.
   let shifted = new Set();
   // Where the pedals and the stick stand, read twice a second: they come and go with the controls' settings.
-  let controls = { gas: null, brake: null, stick: null };
+  let controls = { gas: null, brake: null, stick: null, aboard: null };
   let controlsAge = 0;
   let shiftedNow = new Set();
 
@@ -523,7 +541,15 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       const el = on ? document.getElementById(id) : null;
       return el?.offsetWidth ? { left: el.offsetLeft, right: el.offsetLeft + el.offsetWidth, top: el.offsetTop } : null;
     };
-    controls = { gas: box('boost'), brake: box('brake'), stick: box('stick') };
+    // The riders' disc and the loads' (game/ridechip.js, game/loaddiscs.js), heads and all.
+    const row = () => {
+      const up = document.querySelectorAll('#ride-chip.is-on, #cargo-chip.is-on');
+      const dock = document.getElementById('cargo-dock');
+      if (!up.length || !dock?.offsetWidth) return null;
+      const ends = [...up].map((el) => [dock.offsetLeft + el.offsetLeft + el.offsetWidth, dock.offsetTop + el.offsetTop - 12]);
+      return { right: Math.max(...ends.map((e) => e[0])), top: Math.min(...ends.map((e) => e[1])) };
+    };
+    controls = { gas: box('boost'), brake: box('brake'), stick: box('stick'), aboard: on ? row() : null };
   }
 
   /**

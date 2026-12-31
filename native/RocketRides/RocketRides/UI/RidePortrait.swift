@@ -355,30 +355,30 @@ struct RidePortraitView: View {
             Capsule().fill(color).frame(width: w, height: RidePortrait.DISC).padding(.bottom, b)
             RidePortraitCanvas(live: live)
                 .frame(width: w + RidePortrait.SIDE * 2, height: RidePortrait.TALL)
-                .clipShape(Crop(lift: CGFloat(lift)))
+                .clipShape(DiscCrop(lift: CGFloat(lift)))
                 .padding(.bottom, b)
         }
         .frame(width: w + b * 2, height: RidePortrait.DISC + b * 2, alignment: .bottom)
     }
+}
 
-    /// Open above the disc's middle, its own edge below. `lift` higher while they hop, or their elbows clear the edge with them.
-    private struct Crop: Shape {
-        var lift: CGFloat
-        func path(in r: CGRect) -> Path {
-            let R = RidePortrait.DISC / 2, x0 = r.minX + RidePortrait.SIDE, x1 = r.maxX - RidePortrait.SIDE, y = r.maxY - R
-            var p = Path()
-            p.move(to: CGPoint(x: r.minX, y: r.minY))
-            p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
-            p.addLine(to: CGPoint(x: r.maxX, y: y - lift))
-            p.addLine(to: CGPoint(x: x1, y: y - lift))
-            p.addLine(to: CGPoint(x: x1, y: y))
-            p.addArc(center: CGPoint(x: x1 - R, y: y), radius: R, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
-            p.addLine(to: CGPoint(x: x0 + R, y: r.maxY))
-            p.addArc(center: CGPoint(x: x0 + R, y: y), radius: R, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
-            p.addLine(to: CGPoint(x: x0, y: y - lift))
-            p.addLine(to: CGPoint(x: r.minX, y: y - lift))
-            p.closeSubpath()
-            return p
-        }
+/// Open above the disc's middle, its own edge below. `lift` higher while they hop, or their elbows clear the edge with them.
+struct DiscCrop: Shape {
+    var lift: CGFloat
+    func path(in r: CGRect) -> Path {
+        let R = RidePortrait.DISC / 2, x0 = r.minX + RidePortrait.SIDE, x1 = r.maxX - RidePortrait.SIDE, y = r.maxY - R
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: y - lift))
+        p.addLine(to: CGPoint(x: x1, y: y - lift))
+        p.addLine(to: CGPoint(x: x1, y: y))
+        p.addArc(center: CGPoint(x: x1 - R, y: y), radius: R, startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        p.addLine(to: CGPoint(x: x0 + R, y: r.maxY))
+        p.addArc(center: CGPoint(x: x0 + R, y: y), radius: R, startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        p.addLine(to: CGPoint(x: x0, y: y - lift))
+        p.addLine(to: CGPoint(x: r.minX, y: y - lift))
+        p.closeSubpath()
+        return p
     }
 }

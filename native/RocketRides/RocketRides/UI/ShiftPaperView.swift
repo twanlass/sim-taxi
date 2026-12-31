@@ -29,10 +29,10 @@ struct ShiftPaperView: View {
         let ink = Color(hex: Press.ink)
         HStack(spacing: 0) {
             if mood == .none {
-                // Words alone before the first clock and through an event, which has its own in them.
+                // Words alone before the first clock. An event's own clock stands in the break's box.
                 line(off ? bar.event ?? "Next shift in" : "Shift \(bar.shift)", 22)
-                if off && bar.event == nil {
-                    line(ShiftPaperView.mmss(bar.breakSecs), 22).frame(width: ShiftPaperView.LEFT, height: 27)
+                if off, let secs = bar.event == nil ? bar.breakSecs : bar.eventClock {
+                    line(ShiftPaperView.mmss(secs), 22).frame(width: ShiftPaperView.LEFT, height: 27)
                         .background(Color(hex: Press.yellow)).padding(.leading, 6)
                 }
             } else {

@@ -75,7 +75,7 @@ struct GameOverlay: View {
                     #endif
                     HUDView(model: model, layout: layout, actions: actions).away(model.stripsUp)
                     RideChipView(model: model, layout: layout).away(model.stripsUp)
-                    CargoDock(model: model, layout: layout).away(model.stripsUp)
+                    if LoadDiscs.on { LoadDiscsView(model: model, layout: layout).away(model.stripsUp) } else { CargoDock(model: model, layout: layout).away(model.stripsUp) }
                     ItemSlotView(model: model, controls: controls, layout: layout).away(model.stripsUp)
                     #if os(iOS)
                     ControlsTouchLayer(layout: layout, live: controlsLive, shop: model.shopUp ? ShopButton.rect(layout) : nil,

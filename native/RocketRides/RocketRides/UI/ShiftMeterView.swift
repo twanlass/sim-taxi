@@ -43,7 +43,7 @@ struct ShiftMeterView: View {
             if mood == .none {
                 // No number off duty, or before the first shift's clock starts: words over the strip.
                 VStack(spacing: 5 * k) {
-                    Text((off ? bar.event ?? "Off duty · \(bar.breakSecs)" : "Shift \(bar.shift)").uppercased())
+                    Text((off ? bar.event.map { ShiftBar.eventWords($0, bar.eventClock) } ?? "Off duty · \(bar.breakSecs)" : "Shift \(bar.shift)").uppercased())
                         .font(.game(13 * k, 700, tabular: true)).tracking(1.04 * k)
                         .foregroundColor(off ? Color(hex: UIPalette.earn) : .white)
                         .hudShadow().fixedSize().frame(height: 14 * k)

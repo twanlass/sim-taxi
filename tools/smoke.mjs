@@ -1268,7 +1268,9 @@ try {
     if (!chip) return JSON.stringify({ missing: true });
     ${expr};
     const el = document.getElementById('cargo-chip');
-    const src = el.querySelector('canvas');
+    // The newest disc: one on its way out is before it in the row.
+    const src = el.querySelector('.load-disc:last-child canvas') ?? document.createElement('canvas');
+    if (src.width === 300) return JSON.stringify({ on: el.classList.contains('is-on'), hidden: el.getAttribute('aria-hidden'), drawn: 0, edge: 0 });
     const c = document.createElement('canvas');
     c.width = src.width; c.height = src.height;
     const ctx = c.getContext('2d');
@@ -1297,13 +1299,16 @@ try {
   check('the cargo chip starts down', chipDown.on === false && chipDown.hidden === 'true',
     chipDown.missing ? 'no courier layer on this page' : `aria-hidden ${chipDown.hidden}`);
 
-  const chipUp = JSON.parse(await chipState('chip.setCarrying(true); chip.render()'));
-  // A 1.16-unit box in a frustum half-height of 1.15 measures 52% of the canvas, so 0.3 is a floor
-  // with room under it rather than a reading to keep in step. What it rules out is the two ways
+  // They hop up into the disc as a rider does (0.45 s), so each is read once it is in.
+  await evaluate('window.__taxi.cargoChip?.setCarrying(true)');
+  await sleep(900);
+  const chipUp = JSON.parse(await chipState('chip.render()'));
+  // The canvas is the disc's own with room over and beside it (70 by 102), and a box is about a third of
+  // that, so 0.2 is a floor with room under it rather than a reading to keep in step. What it rules out is the two ways
   // this can be wrong and still look fine from the DOM: nothing drawn at all, and a box framed
   // outside the canvas.
   check('a package aboard raises the cargo chip',
-    chipUp.on === true && chipUp.hidden === 'false' && chipUp.drawn > 0.3,
+    chipUp.on === true && chipUp.hidden === 'false' && chipUp.drawn > 0.2,
     `${(chipUp.drawn * 100).toFixed(0)}% of the canvas drawn`);
 
   // **The other load, in the same frame.** A courier job carries a box or a food order
@@ -1313,14 +1318,16 @@ try {
   // fits, so this counts opaque pixels on the **outermost ring** of the canvas. A load that overflows
   // the frustum is a load with its straw or its bun cut off square by an edge, which is a correct
   // element drawing a wrong picture and passes every DOM check there is.
-  const chipFood = JSON.parse(await chipState(
-    "chip.setCarrying(false); chip.setCarrying(true, 'food'); chip.render()",
-  ));
+  await evaluate("window.__taxi.cargoChip?.setCarrying(true, 'food', 5)");
+  await sleep(900);
+  const chipFood = JSON.parse(await chipState('chip.render()'));
+  const five = await evaluate("document.querySelectorAll('#cargo-chip .load-disc').length");
+  check('five orders stand in five discs, and the box is gone', five === 5, `${five} discs`);
   //
   // The floor is lower than the box's for a reason that is not a fault: coverage is opaque *pixels*,
   // and a burger with a cup standing behind it is a sparse silhouette with sky through the middle of
   // it where the box is a solid square. Measured, the two frame to almost the same height — 0.97
-  // against 1.02 of the frustum's 1.15 — and land at 21% and 52% of the canvas. What this number is
+  // against 1.02. What this number is
   // for is the two failures that look fine from the DOM: nothing drawn at all, and a load framed off
   // the side of the canvas.
   check('and a food order is framed by the same chip, whole',
@@ -1330,6 +1337,7 @@ try {
   // Back to the box, so the checks below read the load every other run of this suite read.
   await evaluate("window.__taxi.cargoChip?.setCarrying(false)");
   await evaluate("window.__taxi.cargoChip?.setCarrying(true, 'parcel')");
+  await sleep(900);
 
   // ...and it is riding along rather than sitting there as a picture. The chip turns a full circle
   // every 20s and bobs half a pixel, both driven from `render` off wall time — so the way this fails
@@ -1345,7 +1353,7 @@ try {
   const chipGrab = (stash) => evaluate(`(() => {
     const chip = window.__taxi.cargoChip;
     if (!chip) return JSON.stringify({ missing: true });
-    const src = document.querySelector('#cargo-chip canvas');
+    const src = document.querySelector('#cargo-chip .load-disc:last-child canvas');
     chip.render();
     const c = document.createElement('canvas');
     c.width = src.width; c.height = src.height;
@@ -1366,11 +1374,9 @@ try {
   await chipGrab(true);
   await sleep(1000);
   const chipMoved = JSON.parse(await chipGrab(false));
-  // Measured: **18.4** of 255 for a second of the real thing, **2.3** with the turn stopped and only
-  // the bob left running, 0 for a frozen box — there is nothing else in this canvas to move. So the
-  // floor is 8: comfortably under a real turn, and above the reading for a chip that only wobbles,
-  // which is the near miss this check would otherwise pass.
-  check('and it turns while it rides', chipMoved.diff > 8,
+  // Measured on the bare box: 18.4 of 255 for a second of the real thing, 2.3 with the turn stopped and
+  // only the bob left running. The disc's canvas is two thirds empty, so the floor is 4.
+  check('and it turns while it rides', chipMoved.diff > 4,
     chipMoved.missing ? 'no courier layer on this page'
       : `${chipMoved.diff.toFixed(1)} of 255 mean pixel change over 1s`);
 
@@ -1490,11 +1496,12 @@ try {
     if (!chip) return JSON.stringify({ missing: true });
     chip.setCarrying(false);
     chip.flyIn({ x: 120, y: 380, yaw: 0.8 });
-    const el = document.getElementById('cargo-chip');
+    const row = document.getElementById('cargo-chip');
+    const el = row.querySelector('.load-disc:last-child');
     const s = getComputedStyle(el);
     const m = new DOMMatrix(s.transform);
     return JSON.stringify({
-      on: el.classList.contains('is-on'),
+      on: row.classList.contains('is-on'),
       flying: el.classList.contains('is-flying'),
       // How far the chip is from its resting place, how big it is, and how visible, on frame one.
       offset: Math.hypot(m.e, m.f),
@@ -1523,15 +1530,15 @@ try {
   // animation would be flaky in the one direction that matters, reporting a landing that never came.
   await sleep(1200);
   const flightEnd = JSON.parse(await evaluate(`(() => {
-    const el = document.getElementById('cargo-chip');
+    const el = document.querySelector('#cargo-chip .load-disc:last-child');
     const s = getComputedStyle(el);
     const m = new DOMMatrix(s.transform);
     return JSON.stringify({
-      flying: el.classList.contains('is-flying'),
+      flying: el.getAnimations().length > 0,
       offset: Math.hypot(m.e, m.f),
       scale: m.a,
       opacity: Number(s.opacity),
-      hidden: el.getAttribute('aria-hidden'),
+      hidden: el.parentElement.getAttribute('aria-hidden'),
     });
   })()`));
   check('and settles it square in its slot',

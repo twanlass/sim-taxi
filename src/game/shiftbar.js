@@ -48,6 +48,8 @@ function miniTaxi() {
 }
 
 // Whole seconds as m:ss, rounded up so 0:00 is the buzzer.
+/** An off-duty event's words with its clock after them, for the bars that are one label. */
+export const eventWords = (event, clock) => (clock === null ? event : `${event} · ${mmss(clock)}`);
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 /**
@@ -100,13 +102,13 @@ export function createShiftBar(el) {
      * show as "+N" beside it, since a timed shift runs on to its buzzer. `event` is an off-duty
      * event's label, shown in place of the break's countdown while it runs.
      */
-    set({ shift, done, quota, breakSecs = 0, clock = null, event = null }) {
+    set({ shift, done, quota, breakSecs = 0, clock = null, event = null, eventClock = null }) {
       const over = done > quota ? ` +${done - quota}` : '';
       const late = breakSecs === 0 && clock !== null && clock <= LATE_SECS && done < quota;
       // The break is "off duty" to the player (Tyler, 2026-12-24); the code keeps calling it a break.
-      // An off-duty event under way (`event`, e.g. "Lunch rush · 2 bags · 31") holds the break's
+      // An off-duty event under way (`event` and `eventClock`, e.g. "Lunch rush · 0:31") holds the break's
       // countdown, so its own words and clock stand in for it.
-      const text = breakSecs > 0 && event ? event
+      const text = breakSecs > 0 && event ? eventWords(event, eventClock)
         : breakSecs > 0 ? `Off duty · ${breakSecs}`
         : late ? `${mmss(clock)} · ${quota - done} more!`
         : clock !== null ? `Shift ${shift} · ${mmss(clock)}${over}` : `Shift ${shift}`;

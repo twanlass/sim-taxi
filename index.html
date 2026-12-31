@@ -888,7 +888,13 @@
       @media (orientation: landscape) { body.steer-stick #ride-chip.is-portrait { margin: -7px 0; } }
       #ride-chip .ride-disc { position: relative; box-sizing: content-box; height: 52px; border: 2px solid #000; border-radius: 28px; }
       #ride-chip .ride-disc canvas { position: absolute; bottom: 0; display: block; }
-      @media (prefers-reduced-motion: reduce) { #ride-chip.is-on { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { #ride-chip.is-on, #cargo-chip .load-disc { animation: none; } }
+      /* A load in the rider's kind of disc, one for each thing to drop off (game/loaddiscs.js). */
+      #cargo-dock #cargo-chip.is-discs { display: flex; width: auto; height: auto; min-width: 42px; min-height: 42px; opacity: 1; transform: none; transition: none; pointer-events: none; }
+      #cargo-chip .load-disc { position: relative; flex: none; box-sizing: content-box; width: 52px; height: 52px; border: 2px solid #000; border-radius: 28px; animation: item-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); transition: margin-left 0.3s ease-out; }
+      #cargo-chip .load-disc.is-flying { animation: none; }
+      #cargo-chip .load-disc canvas { position: absolute; bottom: 0; display: block; }
+      @media (orientation: landscape) { body.steer-stick #cargo-chip.is-discs { margin: -7px 0; } }
       /* **The box and nothing else.** No disc behind it, no rim around it. A rider chip needs its
          disc because the ring around it is a clock and a clock needs a dial to be read against; the
          courier layer's defining property is that a package *has* no clock, so there was nothing for
@@ -918,7 +924,7 @@
       }
       #cargo-chip.is-on { opacity: 1; transform: scale(1); }
       #cargo-chip.is-flying { transition: none; }
-      #cargo-chip canvas { display: block; width: 42px; height: 42px; }
+      #cargo-chip > canvas { display: block; width: 42px; height: 42px; }
       /* The chip still arrives and still leaves; it just stops springing — or flying — to do it.
          `flyIn` checks the same query and hands over to the plain pop. */
       @media (prefers-reduced-motion: reduce) {

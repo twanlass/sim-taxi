@@ -5110,6 +5110,22 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       if (last) jump = Math.max(jump, Math.hypot(p[0] - last[0], p[1] - last[1]));
       last = p;
     }
+    // Five orders right of the stick (232 to 544, tops at 268): over them, and no jump past the end.
+    {
+      const row = controlCuts(band, { gas: null, brake: null, stick: null, aboard: { right: 544, top: 268 } });
+      let low = Infinity; let hop = 0; let was = null;
+      for (let a = 0; a <= 3600; a++) {
+        const dx = Math.cos(a * Math.PI / 1800); const dy = Math.sin(a * Math.PI / 1800);
+        const s = Math.min(288 / Math.abs(dx), (dy > 0 ? 102 : 123) / Math.abs(dy));
+        const t = clipToCuts(422, 195, dx * s, dy * s, row);
+        const p = [422 + dx * s * t, 195 + dy * s * t];
+        const over = Math.max(0, p[0] - 544);
+        low = Math.min(low, p[1] > 268 ? over : Math.hypot(over, 268 - p[1]));
+        if (was) hop = Math.max(hop, Math.hypot(p[0] - was[0], p[1] - was[1]));
+        was = p;
+      }
+      check('...and of a row of five orders', low >= 31 && hop < 4, `${low.toFixed(1)}px clear, ${hop.toFixed(2)}px a step`);
+    }
     check('the drop-off\'s arrow keeps clear of the pedals and the stick, and slides rather than jumps',
       nearest >= 31 && jump < 4 && clipToCuts(422, 195, 0, 102, cuts) === 1 && clipToCuts(422, 195, 288, 0, cuts) === 1,
       `${nearest.toFixed(1)}px clear, ${jump.toFixed(2)}px a tenth of a degree`);

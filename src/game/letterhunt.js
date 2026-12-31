@@ -319,7 +319,8 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
       return best && { x: best.x, z: best.z };
     },
     /** The shift bar's words while it runs. */
-    label: () => (state.phase === 'run' ? `Grab the letters · ${Math.ceil(state.clock)}` : null),
+    label: () => (state.phase === 'run' ? 'Grab the letters' : null),
+    seconds: () => (state.phase === 'run' ? Math.ceil(state.clock) : null),
     reset() {
       update(0, null, { over: true });
       for (const l of letters) { l.phase = 'gone'; l.mesh.visible = false; }

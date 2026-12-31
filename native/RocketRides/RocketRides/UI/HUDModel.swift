@@ -67,6 +67,8 @@ final class HUDModel: ObservableObject {
         var clock: Int? = nil
         /// An off-duty event's label, in place of the break's countdown while it runs.
         var event: String? = nil
+        /// That event's own clock beside it, in whole seconds, or nil.
+        var eventClock: Int? = nil
         /// The shift meter (UI/ShiftMeterView.swift) draws it, and not the notched bar.
         var meter = ShiftMeter.on
     }
@@ -181,8 +183,28 @@ final class HUDModel: ObservableObject {
     }
     /// `#cargo-dock` as it stands: the load is beside the rider, or in their place with nobody aboard.
     func cargoDock(_ layout: HUDLayout) -> CGRect {
+        if LoadDiscs.on { return loadRow(1, layout)[0] }
         guard let ride else { return layout.carrying(0) }
         return RidePortrait.on ? layout.carrying(0).offsetBy(dx: layout.riders(ride.count).width + 8, dy: 0) : layout.carrying(1)
+    }
+    private func loadRow(_ count: Int, _ layout: HUDLayout) -> [CGRect] {
+        let x = layout.carrying(0).minX + (ride.map { layout.riders($0.count).width + LoadDiscs.GAP } ?? 0)
+        return LoadDiscs.slots(count, from: x, midY: layout.stick.midY, until: layout.controls?.brake.minX ?? layout.size.width)
+    }
+    /// loaddiscs.js: what is in the back, one to drop off each, left to right. One getting out stays for its outro.
+    @Published var loads: [LoadDiscs.Load] = []
+    func loadSlots(_ layout: HUDLayout) -> [CGRect] { loadRow(loads.count, layout) }
+    func tendLoads() {
+        let now = CACurrentMediaTime()
+        if loads.contains(where: { LoadDiscs.gone($0, now: now) }) { loads.removeAll { LoadDiscs.gone($0, now: now) } }
+    }
+    /// farepointers.js `row`: everybody and everything aboard, heads and all, for the drop-off's arrow to keep off.
+    func aboardBox(_ layout: HUDLayout) -> CGRect? {
+        var boxes = LoadDiscs.on ? loadSlots(layout) : cargoKind == nil ? [] : [cargoDock(layout)]
+        if let ride { boxes.append(layout.riders(ride.count)) }
+        guard let first = boxes.first else { return nil }
+        let all = boxes.dropFirst().reduce(first) { $0.union($1) }
+        return CGRect(x: all.minX, y: all.minY - RidePortrait.RISE, width: all.width, height: all.height + RidePortrait.RISE)
     }
     /// The portrait's own ear on the ride (UI/RidePortrait.swift).
     let portrait = RidePortraitLive()

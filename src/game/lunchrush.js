@@ -448,13 +448,13 @@ export function createLunchRush({ scene, rng, pickup, window: hatch = null, look
       }
       return best;
     },
-    /** The shift bar's words while it runs. */
+    /** The shift bar's words while it runs. How many are left is the discs by the stick (game/loaddiscs.js). */
     label() {
       if (state.phase === 'order' && !state.drops.length) return 'Lunch rush · Order up!';
-      if (state.phase !== 'run' && state.phase !== 'order') return null;
-      const n = state.drops.length;
-      return `Lunch rush · ${n} ${n === 1 ? 'bag' : 'bags'} · ${Math.ceil(state.clock)}`;
+      return state.phase === 'run' || state.phase === 'order' ? 'Lunch rush' : null;
     },
+    /** Its clock beside them, in whole seconds, or null. */
+    seconds: () => (state.phase === 'run' || (state.phase === 'order' && state.drops.length) ? Math.ceil(state.clock) : null),
     settleMarkers() {
       offer.ring?.settle?.();
       for (const pin of pads) pin.ring?.settle?.();

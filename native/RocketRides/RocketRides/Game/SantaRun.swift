@@ -323,8 +323,9 @@ final class SantaRun {
         return best
     }
     func label() -> String? {
-        state.phase == "run" ? "Presents · \(state.held) aboard · \(Int(state.clock.rounded(.up)))" : nil
+        state.phase == "run" ? "Presents · \(state.held) aboard" : nil
     }
+    func seconds() -> Int? { state.phase == "run" ? Int(state.clock.rounded(.up)) : nil }
     func reset() {
         _ = update(0, nil, over: true)
         for p in presents { p.phase = "free" }

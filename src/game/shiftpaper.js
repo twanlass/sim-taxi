@@ -72,13 +72,14 @@ export function createShiftPaper(el) {
 
   return {
     /** As `createShiftMeter`'s. */
-    set({ shift, done, quota, breakSecs = 0, clock: secs = null, left = secs, event = null }) {
+    set({ shift, done, quota, breakSecs = 0, clock: secs = null, left = secs, event = null, eventClock = null }) {
       const off = breakSecs > 0;
       const mood = off ? 'none' : timerMood(left, done, quota);
       const up = !off && clockUp(left);
-      // Words alone before the first clock and through an event, which has its own in them.
+      // Words alone before the first clock. An event has a clock of its own, in the break's yellow box (Tyler,
+      // 2026-12-30, of its bare seconds: "Is this the reward? $?").
       const say = off ? event ?? 'Next shift in' : secs === null ? `Shift ${shift}` : '';
-      const text = off ? (event ? '' : mmss(breakSecs)) : secs === null ? '' : mmss(secs);
+      const text = off ? (!event ? mmss(breakSecs) : eventClock === null ? '' : mmss(eventClock)) : secs === null ? '' : mmss(secs);
       // The picture is made well before the clock is due, so it is there when it is wanted.
       if (!off && left !== null && left <= WARN_SECS) clock ??= createShiftClock();
       if (mood !== shownMood) {

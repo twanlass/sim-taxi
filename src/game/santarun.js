@@ -466,8 +466,9 @@ export function createSantaRun({ scene, rng }) {
     },
     label() {
       if (state.phase !== 'run') return null;
-      return `Presents · ${state.held} aboard · ${Math.ceil(state.clock)}`;
+      return `Presents · ${state.held} aboard`;
     },
+    seconds: () => (state.phase === 'run' ? Math.ceil(state.clock) : null),
     settleMarkers() { offer.ring?.settle?.(); },
     reset() {
       update(0, null, { over: true });

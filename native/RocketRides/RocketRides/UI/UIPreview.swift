@@ -4,7 +4,7 @@
 // title → backstory → day card → playing → pause, and a run end with its initials and board.
 // `-uibg black` puts the web reference's black canvas behind it.
 //
-// States: splash title settings credits backstory daycard playing held arcade cargo cargofly pops radio coach heat heatcool item itemused
+// States: splash title settings credits backstory daycard playing held arcade cargo cargofly lunch pops radio coach heat heatcool item itemused
 //         ride ridetv ridegroup ridetrio
 //         paused pausesettings iris runend runend-entry runend-board newmove selftest
 //         sirenglow robberyglow replayflash (the screen's washes, the HUD away; `-flashat <p>` holds
@@ -88,12 +88,26 @@ final class UIPreview: GameUIActions {
         case "cargo":
             run(.story)
             model.cargoKind = "parcel"
+            LoadDiscs.want(&model.loads, "parcel", 1, now: CACurrentMediaTime())
             model.farePointers.append(.init(id: 9, screen: CGPoint(x: size.width + 300, y: 260), dropoff: true, color: 0xE9B44C))
         case "cargofly":
             // A food order flying in from up-left (`-cargoflyat <p>` holds the flight at that progress).
             run(.story)
             model.cargoFlight = .init(id: 1, ox: -110, oy: -48)
             model.cargoKind = "food"
+            LoadDiscs.want(&model.loads, "food", 1, now: CACurrentMediaTime(), from: CGSize(width: -110, height: -48))
+        case "lunch":
+            // The lunch rush under way: five orders, one of them handed over every four seconds, and round again.
+            run(.arcade)
+            model.shiftBar = .init(shift: 3, done: 4, quota: 4, breakSecs: 12, event: "Lunch rush", eventClock: 69)
+            model.farePointers = [.init(id: 9, screen: CGPoint(x: size.width * 0.45, y: size.height + 300), dropoff: true, color: 0x22C3D6)]
+            let began = CACurrentMediaTime()
+            portraitTicker = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak model] _ in
+                guard let model else { return }
+                let now = CACurrentMediaTime()
+                LoadDiscs.want(&model.loads, "food", 5 - Int((now - began).truncatingRemainder(dividingBy: 24) / 4), now: now)
+                model.tendLoads()
+            }
         case "pops":
             run(.story)
             model.money = 62

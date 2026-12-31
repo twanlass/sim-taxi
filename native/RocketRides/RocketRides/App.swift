@@ -386,7 +386,7 @@ final class GameView: UIView {
     private func pointerAt(_ p: CGPoint) -> HUDModel.FarePointer? {
         let m = GameUI.shared.model
         guard m.inRun, !m.replaying, !m.hudAway, !m.gameOver, let layout = m.layout else { return nil }
-        return FarePointers.hit(p, m.farePointers, w: layout.size.width, h: layout.size.height, safe: layout.safe, controls: layout.controls)
+        return FarePointers.hit(p, m.farePointers, w: layout.size.width, h: layout.size.height, safe: layout.safe, controls: layout.controls, aboard: m.aboardBox(layout))
     }
 
     /// A talker's tag under the finger, placed as SpeechView draws it, with its `::before { inset:

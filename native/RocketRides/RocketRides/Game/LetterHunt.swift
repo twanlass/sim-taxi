@@ -230,7 +230,8 @@ final class LetterHunt {
         }
         return best
     }
-    func label() -> String? { state.phase == "run" ? "Grab the letters · \(Int(state.clock.rounded(.up)))" : nil }
+    func label() -> String? { state.phase == "run" ? "Grab the letters" : nil }
+    func seconds() -> Int? { state.phase == "run" ? Int(state.clock.rounded(.up)) : nil }
     func reset() {
         _ = update(0, nil, over: true)
         for l in letters { l.phase = "gone"; l.shown = false }

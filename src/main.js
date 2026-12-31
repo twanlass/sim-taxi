@@ -4792,17 +4792,21 @@ function updateLunchRush(dt) {
   const lot = burgerRun ? { holds: burgerRun.holdsTaxi(), window: burgerRun.atWindow() } : null;
   for (const e of lunchRush.update(dt, traffic.taxi, { open, taken, over: fares.state.gameOver, lot })) {
     if (e.type === 'reached') startLunch();
-    else if (e.type === 'loaded') haptic('parcel-in');
+    else if (e.type === 'loaded') {
+      haptic('parcel-in');
+      cargoChip?.setCarrying(true, 'food', e.count);
+    }
     else if (e.type === 'started') {
       breakEvents.take();
       shiftCard('Lunch rush!', lunchRush.classic ? `${e.bags} orders before they go cold` : `Drop off ${e.bags} orders`);
       haptic('parcel-in');
       flashTaxi();
-      cargoChip?.setCarrying(true, 'food');
+      cargoChip?.setCarrying(true, 'food', e.bags);
     } else if (e.type === 'delivered') {
       fares.credit(e.value);
       popEarning(e.value);
       haptic('parcel-out');
+      if (e.left) cargoChip?.setCarrying(true, 'food', e.left);
     } else if (e.type === 'finished') {
       if (e.bonus > 0) {
         fares.credit(e.bonus);
@@ -7936,6 +7940,7 @@ const heatMeter = heatEl ? createHeatMeter(heatEl) : null;
 const heatOn = () => Boolean(robbery?.state.alarmed && robbery.state.heat > 0) && !fares.state.gameOver;
 /** What an off-duty event under way puts on the shift bar in place of the break's countdown. */
 const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? letterHunt?.label() ?? null;
+const offDutyClock = () => lunchRush?.seconds() ?? santaRun?.seconds() ?? letterHunt?.seconds() ?? null;
 const PRESENT_COLOR = new THREE.Color(PALETTE.presentWraps[0]);
 /** How far down the frame the edge arrow has to stay to clear the hunt's word, and half of itself. */
 const LETTER_WORD_FOOT = 126;
@@ -7996,7 +8001,7 @@ function showWaveHud() {
     const prev = Math.max(1, wave - 1);
     const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
-      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel() }
+      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel(), eventClock: offDutyClock() }
       : { shift: wave, done: cleared, quota: quotaOf(wave), clock, left: clock === null ? null : shiftLeft });
   }
   if (breakLeft > 0) {

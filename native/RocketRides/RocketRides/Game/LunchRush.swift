@@ -364,10 +364,10 @@ final class LunchRush {
     /// The shift bar's words while it runs.
     func label() -> String? {
         if state.phase == "order" && state.drops.isEmpty { return "Lunch rush · Order up!" }
-        if state.phase != "run" && state.phase != "order" { return nil }
-        let n = state.drops.count
-        return "Lunch rush · \(n) \(n == 1 ? "bag" : "bags") · \(Int(state.clock.rounded(.up)))"
+        return state.phase == "run" || state.phase == "order" ? "Lunch rush" : nil
     }
+    /// Its clock beside them, in whole seconds.
+    func seconds() -> Int? { state.phase == "run" || (state.phase == "order" && !state.drops.isEmpty) ? Int(state.clock.rounded(.up)) : nil }
     func reset() {
         _ = update(0, nil, over: true)
         state.elapsed = 0
