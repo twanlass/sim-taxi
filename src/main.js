@@ -3472,6 +3472,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('onepush') === 
 if (freeDrive && new URLSearchParams(window.location.search).get('flick') === 'classic') {
   freeDrive.tune.flick = 0;
 }
+// A thumb rolled round the rim keeps the taxi turning the way it leads (`ROLL_RIM` in game/freedrive.js);
+// `?thumbroll=classic` always takes the short way round.
+if (freeDrive && new URLSearchParams(window.location.search).get('thumbroll') === 'classic') {
+  freeDrive.tune.thumbRoll = 0;
+}
 // The pilot cuts across open ground to the street (`CUT_FROM` in game/freedrive.js);
 // `?bankcut=classic` waits for the corner to open.
 if (freeDrive && new URLSearchParams(window.location.search).get('bankcut') === 'classic') {
