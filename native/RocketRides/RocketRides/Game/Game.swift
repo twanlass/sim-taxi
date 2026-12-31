@@ -2014,6 +2014,9 @@ final class Game {
             guard slot.marker.groupVisible, let kind = slot.marker.glyph else { continue }
             for rim in [false, true] { out[RiderGlyph.key(kind, rim: rim)] = RiderGlyph.geometry(kind, rim: rim) }
         }
+        for kind in robotaxis?.robos.compactMap(\.glyph) ?? [] {
+            for rim in [false, true] { out[RiderGlyph.key(kind, rim: rim)] = RiderGlyph.geometry(kind, rim: rim) }
+        }
         clipGeometries(&out)
         return out
     }

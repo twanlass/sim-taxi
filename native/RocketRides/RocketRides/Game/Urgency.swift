@@ -15,6 +15,8 @@ enum UrgencyPalette {
     static var vip = "#A64DFF"
     static var parcel = "#22C3D6"
     static var roboGlow = "#3FE9FF"
+    /// PALETTE.roboRider: the heads over an occupied robo-taxi.
+    static let roboRider = "#12B5BF"
     static var routeLine = "#FFE873"
     /// The painted line and its disc with the Drop-off path row on Yellow.
     static let dropLine = "#FFD21F"
