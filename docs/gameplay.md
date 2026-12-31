@@ -5352,6 +5352,8 @@ disc and the load, the same light whatever the hour, a top that clears the disc'
   way was noise (Tyler, 2026-12-30: "have them all animate slowly in the same direction", which he picked over standing
   still). In step they are one picture, so one small WebGL drawing (`createLoadDrawer`, from the real mesh) 30 times a second
   does for the row, and a hop only moves it. Under `prefers-reduced-motion` they are still.
+- **The burger breaks the circle**: 59 px wide with its middle 11 px over the disc's, and smooth (36 sides here, the
+  drive-through sign keeps its 12). Tyler, 2026-12-30: "burger isn't breaking the silhouette of the circle frame enough".
 - **The burger or the donut alone.** The order on the corner has a drink beside it; at 52px the two were one busy shape.
 - **It slides in the way the box left** (`flyIn`); a load with nothing to come from pops up as a rider does. Taps go through
   it to the city.

@@ -27,11 +27,13 @@ import {
 
 /** One load's picture, CSS px: the disc and the room either side of it, as a rider's. */
 const WIDE = DISC + SIDE * 2;
-/** How each is posed as the turn opens: turned by `yaw` and tipped back by `lean`, `px` wide with the line, its middle `lift` over the disc's
- *  so that its top breaks the edge as a head does. */
+/** How each is posed as the turn opens: turned by `yaw` and tipped back by `lean`, `px` wide with the line, its middle
+ *  `lift` over the disc's so that its top breaks the edge as a head does. The burger is wide and low, so it is the biggest
+ *  and the highest: inside the ring it was a sticker (Tyler: "burger isn't breaking the silhouette of the circle frame
+ *  enough"). Its cheese reaches 5 px further as it turns, and that just clears the next one. */
 const POSE = {
   parcel: { yaw: 0.3, lean: 0, px: 48, lift: 4 },
-  food: { yaw: 0.4, lean: 0, px: 54, lift: 5 },
+  food: { yaw: 0.4, lean: 0, px: 59, lift: 11 },
   donut: { yaw: -Math.PI / 4 + 0.3, lean: 0.35, px: 50, lift: 5 },
 };
 /** The room between two discs, and between the last and the brake. Narrower than the row and they overlap instead. */
@@ -51,11 +53,11 @@ export function createLoadDrawer(ratio) {
   const ink = forWebGL(() => unlitMaterial({ color: 0x000000, depthWrite: false, depthTest: false }));
   // Three's own, less the fog chunk the city's color grade rides on (game/colorgrade.js): graded, the bun came out nearly
   // white, and unlike the app's bake of the same picture.
-  const paint = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, fog: false });
+  const paint = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
   paint.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', ''); };
   const meshes = forWebGL(() => ({
     parcel: createParcel({ pickable: null }).group,
-    food: new THREE.Mesh(burgerGeometry(), paint),
+    food: new THREE.Mesh(burgerGeometry(36), paint),
     donut: new THREE.Mesh(donutGeometry(), paint),
   }));
   // The city's own three-quarter view, from the side the fixed light is on.

@@ -683,11 +683,12 @@ function bakeSmooth(geometry, col) {
   return geo;
 }
 
-export function burgerGeometry() {
+/** `sides` round: more than the sign's twelve for a close-up (game/loaddiscs.js). */
+export function burgerGeometry(sides = 12) {
   const parts = [];
   const R = BURGER_R;
   const disc = (rTop, rBottom, h, y, col) => {
-    const geo = new THREE.CylinderGeometry(rTop, rBottom, h, 12);
+    const geo = new THREE.CylinderGeometry(rTop, rBottom, h, sides);
     geo.translate(0, y + h / 2, 0);
     return bakeSmooth(geo, col);
   };
@@ -735,7 +736,7 @@ export function burgerGeometry() {
   // still 0.57 as tall as it is wide, and the arc is a shape rather than a slight curvature. Going
   // further is available and was rejected: 0.95 puts the silhouette at 0.62 and the dome starts
   // winning the outline off the fillings, which are the pieces that say burger from up here.
-  const dome = new THREE.SphereGeometry(R * 0.90, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+  const dome = new THREE.SphereGeometry(R * 0.90, sides, Math.round(sides * 5 / 12), 0, Math.PI * 2, 0, Math.PI / 2);
   dome.scale(1, DOME_SQUASH, 1);
   dome.translate(0, y, 0);
   dome.computeVertexNormals();   // the squash bent the sphere's own normals off its new surface
