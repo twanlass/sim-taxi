@@ -2549,6 +2549,53 @@ taxi.stickNudge = 0;
       `${now.map((d) => d.toFixed(0)).join('/')}° round to the left, ${before.map((d) => d.toFixed(0)).join('/')}° with ?flick=classic`);
   }
 
+  // Tyler's screen recording, 2026-12-30, read the same way: right round the end of a block, then left for the
+  // street by the garage, the thumb sliding on round the rim half way through the left (`ROLL_RIM`).
+  {
+    const clip = [
+      [0, -142, 46], [0.07, -94, 46], [0.15, -74, 47], [0.23, -90, 48], [0.33, -102, 48], [0.47,
+      -94, 48], [0.55, -74, 47], [0.67, -68, 48], [0.75, -68, 44], [0.78, -63, 35], [0.82, -59, 18],
+      [0.83, -74, 5], [0.85, 153, 8], [0.88, 141, 22], [0.93, 137, 31], [0.98, 136, 48], [1.1, 134,
+      48], [1.27, 136, 48], [1.4, 129, 48], [1.42, 126, 41], [1.43, 118, 20], [1.45, 111, 6], [1.47,
+      -53, 7], [1.48, -55, 22], [1.5, -52, 35], [1.52, -49, 47], [1.63, -46, 48], [1.68, -35, 48],
+      [1.72, -19, 48], [1.75, -3, 48], [1.78, 10, 48], [1.83, 29, 48], [1.85, 48, 48], [1.92, 50,
+      30],
+    ];
+    const at = (s) => {
+      let k = 0;
+      while (k < clip.length - 2 && clip[k + 1][0] <= s) k += 1;
+      const f = Math.min(1, (s - clip[k][0]) / (clip[k + 1][0] - clip[k][0]));
+      const xy = ([, deg, len]) => [Math.cos((deg * Math.PI) / 180) * len, -Math.sin((deg * Math.PI) / 180) * len];
+      const [a, b] = [xy(clip[k]), xy(clip[k + 1])];
+      return stickPush(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, STICK_FEEL);
+    };
+    // How far the taxi swings back out of the left turn it is making.
+    const replay = ([x0, z0, v0], tune) => {
+      const c = { x: 0, z: 0, yaw: 0, v: SPEED, travelled: 0 };
+      let vec = null;
+      const drive = createFreeDrive({ taxi: c, toScreen, net: vnet, live: () => true, stick: () => (vec && vec.len >= 8 ? vec : null),
+        gasHeld: () => true, locoHeld: () => true, tune: { ...FREE_TUNING, bigAir: 0, ...tune } });
+      drive.update(STEP);
+      drive.place(x0, z0, Math.PI / 2);
+      c.v = v0;
+      let left = 0;
+      let most = 0;
+      for (let s = 0; s < 1.92; s += STEP) {
+        vec = at(s);
+        const was = c.yaw;
+        drive.update(STEP);
+        if (s > 1.52) left += Math.atan2(Math.sin(c.yaw - was), Math.cos(c.yaw - was)) * 180 / Math.PI;
+        most = Math.max(most, left);
+      }
+      return { left, back: most - left };
+    };
+    const starts = [[lineX(0) + 1, lineZ(4) + 13, 20], [lineX(0) - 1, lineZ(4) + 11, 16], [lineX(0) + 2, lineZ(5) + 13, 24]];
+    const now = starts.map((k) => replay(k));
+    const before = starts.map((k) => replay(k, { thumbRoll: 0 }));
+    check('push: a thumb rolled on round the rim does not swing the taxi back', now.every((r) => r.back < 1 && r.left > 50) && before.every((r) => r.back > 5),
+      `${now.map((r) => `${r.left.toFixed(0)}° left, ${r.back.toFixed(0)}° back`).join('; ')}; with ?thumbroll=classic ${before.map((r) => r.back.toFixed(0)).join('/')}° back`);
+  }
+
   // A push takes the car back: picked up on the V's arm, then the stick swings the other way.
   const taxi = { x: 0, z: 0, yaw: 0, v: 0, travelled: 0 };
   let push = null;

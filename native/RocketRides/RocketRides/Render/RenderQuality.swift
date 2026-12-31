@@ -7,7 +7,8 @@ import Foundation
 //
 // | Row            | Cap (pixels per point)              | Frame rate | Sharpen | Governor's floor |
 // |----------------|-------------------------------------|------------|---------|------------------|
-// | Ultra          | 3, never above the screen's own     | 60         | off     | 2                |
+// | Ultra, iPhone  | 2 (`PHONE_ULTRA`)                   | 60         | off     | 1.75             |
+// | Ultra, `-scale3x 1` | 3, never above the screen's own | 60        | off     | 2                |
 // | Regular        | 1.7 (`RENDER_SCALE`, util/shot.js)  | 30         | 0.5     | 1.7 × 0.75       |
 // | Antialiasing   | 4x MSAA in the main pass, next launch; no occlusion target (so no AO, bloom, CRT) |
 //
@@ -58,6 +59,16 @@ enum RenderQuality {
     /// The frame rate that governor holds. It cannot reach 60, and judged against 60 it would sit on
     /// its floor for good; 32 rather than 30 so a 50 ms frame counts as late.
     static let TV_TARGET_LITE = 32.0
+
+    /// Ultra on an iPhone starts at 2 pixels a point rather than the screen's 3, and never climbs above
+    /// it (Tyler, 2026-12-30). The governor had every run at 2 within a couple of minutes anyway, and at
+    /// 3 the phone's GPU was busy all of every frame: 22 ms to draw one where 2 takes 12 (iPhone 16 Pro).
+    /// `-scale3x 1` is the old 3.
+    static let PHONE_ULTRA = 2.0
+    /// How far under that the governor may step, as a share: 1.75 pixels a point, 23% fewer pixels and
+    /// still sharper than Regular's 1.7. One step: the next would be 1.5, softer than Regular.
+    static let PHONE_ULTRA_FLOOR = 0.875
+    static let scale3x = UserDefaults.standard.integer(forKey: "scale3x") != 0
 
     static func resolution(_ v: SettingsValues) -> Double {
         let q = GameSettings.qualityOf(v)

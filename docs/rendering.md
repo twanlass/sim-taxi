@@ -213,7 +213,8 @@ They still cast and receive the sun's shadow.
 
 **Shopfronts are framed too, and the ground storey's blank sides get windows.** A shopfront is
 split into bays by mullions roughly every 1.4 units and framed like a window; on the door's side the glass parts round the door rather than running behind it
-(`partRound`). The sides off the street, which used to be bare wall, get a row of punched windows
+(`partRound`). The glass runs 1.1 to 2.5 off the kerb (`SHOP_SILL`, `SHOP_H`): a sill at a walker's
+waist and a head just under the door's, with the blank sides' windows on the same two lines. The sides off the street, which used to be bare wall, get a row of punched windows
 on the ground storey (`GROUND_ROW`, tiers of 2.5 or more). Most of the city is a single storey
 under its roof, too short for `floorLines` to fit an upper row, so before this 135 of 166
 buildings (four seeds) were a shopfront on one face and three blank walls; now 51 are, and those
@@ -2462,7 +2463,7 @@ every 2.2 units. Half of the strung roofs wind the string through fir garland (s
 icosahedron tufts in two greens, just under the bulbs), and 40% hang a wreath with a red bow in the
 middle of each face 0.75 under the parapet (faces 3 or longer); both are lit props kept out of the
 snow cover, one instanced draw each. More than half of those also run a string down each corner, stopping on whatever
-roof or pavement is under it, and some ring the shopfront line at 2.9; about half the trees carry
+roof or pavement is under it, and some ring the string course over the shops at 3.8 (`STOREY_Y`, clear of the shop windows' frames); about half the trees carry
 bulbs over the outer face of their crowns. Another string spirals the fir six times, with a gold star turning on top. Two
 instanced meshes deal the bulbs alternately, so the city's lights are two draws and the twinkle is
 one colour per mesh per frame; all of it is in the bloom. A tree's bulbs go with the tree when the

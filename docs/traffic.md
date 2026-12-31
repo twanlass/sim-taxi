@@ -3890,7 +3890,7 @@ police block, moving that cop to the end, so the block stays contiguous.
 ### Making room for a shift
 
 Arcade's shifts set the *ordinary* traffic with `fitCarCount(n)` (police and guests left out of the count),
-where `n` is the difficulty curve's count less what the shift brings ([the shift
+where `n` is 12 less the cops and robo-taxis the shift brings, 6 at the least ([the shift
 plan](gameplay.md#the-shift-plan)). It moves one car a call: up as `setCarCount` does, down by `retireCar`,
 which takes the car furthest from the taxi and never one nearer than `SPAWN_CLEARANCE`, the distance cars
 arrive at. Only a car plainly driving down a lane goes (not staged, wrecked, routed, skinned or mid-pass),
@@ -3907,5 +3907,5 @@ The room a robo-taxi takes was measured headlessly: 10 cities, a taxi on Loco dr
 | 18 | 4 | 1.28 | 17.2% |
 | 16 | 4 | 1.16 | 16.2% |
 
-One for one gets the crowding back to where it was with more of it stopped, so each counts for 1.5
-(`ROBO_ROOM`).
+A robo-taxi halts for riders and at the all-way stops, so while the road ran 22 vehicles each took 1.5 cars
+off. At 12 in all they swap one for one.

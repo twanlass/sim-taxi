@@ -9,8 +9,7 @@ import Foundation
 // the game does. The patrol half (`patrol.setCooldownRange`) is GameStory's `applyPressure`.
 // `?cars=N`, which pins the count and skips this, is not ported.
 
-/// `room` is what a timed shift takes off for its cops and robo-taxis (`ShiftPlan.room`), nil outside one.
-func applyCarRamp(_ traffic: Traffic, delivered: Int, room: Int? = nil) {
-    let n = Double(Difficulty.carCount(Double(delivered)))
-    if let room { traffic.fitCarCount(n - Double(room)) } else { traffic.setCarCount(n) }
+/// `shiftCars` is a timed shift's own count (`ShiftPlan.cars`), which deliveries do not move; nil outside one.
+func applyCarRamp(_ traffic: Traffic, delivered: Int, shiftCars: Int? = nil) {
+    if let shiftCars { traffic.fitCarCount(Double(shiftCars)) } else { traffic.setCarCount(Double(Difficulty.carCount(Double(delivered)))) }
 }

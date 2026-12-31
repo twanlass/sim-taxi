@@ -408,6 +408,15 @@ const scriptsSource = {
       { at: [X(2), Z(3)], within: 6, aim: null, pedal: null },
     ]),
   },
+  // A right turn, a push back left, and the thumb slid on round the rim half way through it (`ROLL_RIM`).
+  rollturn: {
+    seconds: 4,
+    start: { x: X(0) + 1, z: Z(4) + 13, yaw: 90, v: 20 },
+    steps: [
+      { t: 0, aim: -45, pedal: 'gas' }, { t: 0.8, aim: 179 }, { t: 1.45, aim: -3 }, { t: 1.7, aim: 25 }, { t: 1.75, aim: 45 },
+      { t: 1.8, aim: 65 }, { t: 1.85, aim: 92 }, { t: 2.4, aim: null },
+    ],
+  },
   // A flick round the car ahead (`PASS_STILL`): one lane over, by it and back, and again round the next.
   passcar: {
     seconds: 14,

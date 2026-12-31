@@ -130,28 +130,17 @@ final class FareMarker {
         if !mysteryVisible && glyph == nil { return }
         mysteryPosition = meshPosition
         mysteryScale = meshScale
-        func times(_ a: SIMD4<Double>, _ b: SIMD4<Double>) -> SIMD4<Double> {
-            SIMD4(a.x * b.w + a.w * b.x + a.y * b.z - a.z * b.y,
-                  a.y * b.w + a.w * b.y + a.z * b.x - a.x * b.z,
-                  a.z * b.w + a.w * b.z + a.x * b.y - a.y * b.x,
-                  a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z)
-        }
         if glyph != nil {
             // The step-back stills it, as it does the bob.
-            let still = 1 - bg
-            let at = (elapsed + phase) * RiderGlyph.TURN_RATE
-            let trail = sin(at - RiderGlyph.TURN_TRAIL) * still
-            let yaw = sin(at) * RiderGlyph.TURN_ANGLE * still / 2, roll = -trail * RiderGlyph.TURN_LEAN / 2
-            // BILLBOARD * rotZ(roll) * rotY(yaw), the web's Euler 'ZYX'.
-            mysteryQuaternion = times(FareMarkerConsts.BILLBOARD,
-                                      times(SIMD4(0, 0, sin(roll), cos(roll)), SIMD4(0, sin(yaw), 0, cos(yaw))))
-            mysteryPosition += FareMarkerConsts.RIGHT * (trail * RiderGlyph.TURN_SWAY)
+            let turn = RiderGlyph.turn(elapsed + phase, still: 1 - bg)
+            mysteryQuaternion = turn.quaternion
+            mysteryPosition += turn.slide
             return
         }
         // rock.setFromAxisAngle(WORLD_Y, a); quaternion = rock * BILLBOARD
         let half = sin((elapsed + phase) * Diamond.ROCK_RATE) * Diamond.ROCK_ANGLE / 2
         let a = SIMD4<Double>(0, sin(half), 0, cos(half))
-        mysteryQuaternion = times(a, FareMarkerConsts.BILLBOARD)
+        mysteryQuaternion = quatTimes(a, FareMarkerConsts.BILLBOARD)
     }
     /// How far off its resting height the mark hangs: a glyph floats, the pie and the question mark bounce.
     private func hover(_ t: Double) -> Double { glyph != nil ? RiderGlyph.float(t) : Diamond.bounceOffset(t) }

@@ -190,7 +190,7 @@ import { createFlatbed } from './game/flatbed.js';
 import { createBoxSpill, boxesFor } from './game/boxspill.js';
 import { showRunEnd } from './game/runend.js';
 import { showFrontPage, PHOTO_W, PHOTO_H } from './game/frontpage.js';
-import { showDriftPage, warmDriftPage } from './game/driftpage.js';
+import { SHOP_PAGES, showShopPage, warmShopPage } from './game/shoppage.js';
 import { headlineFor, CLOSE as CLOSE_MISS } from './game/headlines.js';
 import { createPrinter, loadPressFonts } from './game/newsprint.js';
 import { createShiftStrips, freshFor } from './game/shiftstrips.js';
@@ -233,7 +233,7 @@ import {
   setLampSnow, SNOW_UNIFORMS, CLOUD_UNIFORMS,
 } from './util/geo.js';
 import * as difficulty from './game/difficulty.js';
-import { PLAN_CLASSIC, planned, roomFor } from './game/shiftplan.js';
+import { PLAN_CLASSIC, carsFor, planned } from './game/shiftplan.js';
 import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATHER } from './game/waves.js';
 import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
@@ -1732,16 +1732,29 @@ const gasBoost = new URLSearchParams(window.location.search).get('gasboost') !==
 // The drift's boost needs the chrome wheels (Tyler, 2026-12-28). `?driftboost=classic` pays it to every taxi, and
 // so does `?garage=classic`, which has no shop to buy them in.
 const driftBoostFree = !garageShopOn || new URLSearchParams(window.location.search).get('driftboost') === 'classic';
-// The page that says what the chrome wheels do, as they are bought (game/driftpage.js): once a run (the coordinator's
+// The page that says what the chrome wheels do, as they are bought (game/shoppage.js): once a run (the coordinator's
 // call, unanswered by Tyler, 2026-12-29). Not where they change nothing: every drift pays, or the taxi drives by the
 // route, whose drift never asked for the wheels. `?driftpage=classic` buys them with nothing said.
 const driftPageOn = steerFree && !driftBoostFree && new URLSearchParams(window.location.search).get('driftpage') !== 'classic';
 let driftTaught = false;
-const driftLesson = (ids) => {
-  if (!driftPageOn || driftTaught || !ids.includes('tyres')) return null;
-  driftTaught = true;
-  return showDriftPage;
-};
+// And the two items the player taps: the first time each is ever bought on this device, so nobody has to read it twice
+// (the coordinator's suggestion, 2026-12-30). `?itemhelp=classic` buys them with nothing said.
+const itemPagesOn = new URLSearchParams(window.location.search).get('itemhelp') !== 'classic';
+const ITEMS_TAUGHT = 'simtaxi.itemstaught';
+const itemsTaught = new Set((() => {
+  try { return JSON.parse(weekStore?.getItem(ITEMS_TAUGHT) ?? '[]'); } catch { return []; }
+})());
+/** Which parts still have their page to come. */
+const lessonDue = (id) => (id === 'tyres' ? driftPageOn && !driftTaught : itemPagesOn && id in SHOP_PAGES && !itemsTaught.has(id));
+/** The pages to show for what was just bought, one after another (`onLesson`, game/garageroom.js). */
+const shopLesson = (ids, save = true) => ids.filter(lessonDue).map((id) => {
+  if (id === 'tyres') driftTaught = true;
+  else {
+    itemsTaught.add(id);
+    if (save) try { weekStore?.setItem(ITEMS_TAUGHT, JSON.stringify([...itemsTaught])); } catch { /* shown again next time */ }
+  }
+  return (parent, on) => showShopPage(id, parent, on);
+});
 /** What the taxi drives by this moment: the parts bolted on, and what is in the tank. */
 const taxiGear = () => {
   const gear = driftBoostFree ? { ...garageParts.gear(), kick: true } : garageParts.gear();
@@ -2328,9 +2341,9 @@ function shopBench() {
     cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++, worn,
   }, {
     onPay: (ids) => parts.fit(ids.filter((id) => id !== REPAIR_ID)),
-    onLesson: driftLesson,
+    onLesson: (ids) => shopLesson(ids, false),
     onReroll: () => parts.reroll(shopRng),
-    onLeave: () => { parts.load(false); driftTaught = false; visit(); },
+    onLeave: () => { parts.load(false); driftTaught = false; itemsTaught.clear(); visit(); },
   });
   visit();
 }
@@ -2385,19 +2398,19 @@ const depotRun = garage && !shot
             if (worn.length) wearParts();
             open(worn);
           };
-          if (driftPageOn && !driftTaught) warmDriftPage();
+          const dealt = (offer) => { offer.ids.filter(lessonDue).forEach(warmShopPage); return offer; };
           const open = (worn) => garageShop.open({
             worn,
             cash: bankedCash() + fares.state.money,
             parts: garageParts.parts(),
-            offer: garageParts.offer(shopBreak(), shopRng),
+            offer: dealt(garageParts.offer(shopBreak(), shopRng)),
             health,
             day: today?.name ?? 'Today',
             no: 417 + garageVisits++,
           }, {
             onPay: buy,
-            onLesson: driftLesson,
-            onReroll: (price) => { bought = true; bill += payGarage(price); return garageParts.reroll(shopRng); },
+            onLesson: shopLesson,
+            onReroll: (price) => { bought = true; bill += payGarage(price); return dealt(garageParts.reroll(shopRng)); },
             onLeave: out,
             // No room to show: the garage does what it did before it had one.
             onFail: () => { if (health < 1) buy([REPAIR_ID]); out(); },
@@ -3484,6 +3497,11 @@ if (freeDrive && new URLSearchParams(window.location.search).get('onepush') === 
 if (freeDrive && new URLSearchParams(window.location.search).get('flick') === 'classic') {
   freeDrive.tune.flick = 0;
 }
+// A thumb rolled round the rim keeps the taxi turning the way it leads (`ROLL_RIM` in game/freedrive.js);
+// `?thumbroll=classic` always takes the short way round.
+if (freeDrive && new URLSearchParams(window.location.search).get('thumbroll') === 'classic') {
+  freeDrive.tune.thumbRoll = 0;
+}
 // The pilot cuts across open ground to the street (`CUT_FROM` in game/freedrive.js);
 // `?bankcut=classic` waits for the corner to open.
 if (freeDrive && new URLSearchParams(window.location.search).get('bankcut') === 'classic') {
@@ -3747,7 +3765,7 @@ const robotaxis = roboParam === 'classic' ? null : createRoboTaxis({
   // Off duty between shifts the board is the break's (its race or robbery), not theirs.
   offDuty: () => Boolean(shiftFleet()) && waves.breakLeft(fares.state.elapsed) > 0,
   race: riderRace,
-  // The cyan pie over a car with a rider aboard; `?riders=classic` goes without, as before.
+  // The teal heads (or the cyan pie) over a car with a rider aboard; `?riders=classic` goes without, as before.
   occupiedPie: !ridersClassic,
   claimRing: roboClaimShown || ridersClassic,
   fleetSize: shareClassic ? null : () => rideShare.fleet(),
@@ -8722,9 +8740,10 @@ function popComboPayout(fare) {
 function applyWorldPressure() {
   const delivered = fares.state.delivered;
   if (pinnedCars === null) {
-    // A timed shift gives its cops and robo-taxis the room they take (shiftplan.js `roomFor`).
+    // A timed shift holds the road at one number of vehicles, its cops and robo-taxis among them
+    // (shiftplan.js `carsFor`).
     if (wavesOn() && waves.timed && !PLAN_CLASSIC) {
-      traffic.fitCarCount(difficulty.carCount(delivered) - roomFor(patrolsOut(), robotaxis ? shiftFleet()?.count ?? 0 : 0));
+      traffic.fitCarCount(carsFor(difficulty.openingCars(), patrolsOut(), robotaxis ? shiftFleet()?.count ?? 0 : 0));
     } else traffic.setCarCount(difficulty.carCount(delivered));
   }
   patrol.setCooldownRange(difficulty.policeCooldown(delivered));

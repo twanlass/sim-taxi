@@ -8,10 +8,11 @@
  *   npm run check
  */
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
 // Boot the browser-only modules in node before anything else. They construct fine outside a
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
-const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/game/mapshape.js', '../src/game/fogline.js', '../src/game/fogshape.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/driftpage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
+const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/game/mapshape.js', '../src/game/fogline.js', '../src/game/fogshape.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shoppage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
   '../src/game/faremarker.js', '../src/geometry/person.js', '../src/geometry/people.js', '../src/geometry/blockperson.js', '../src/geometry/blockmoves.js', '../src/game/neighbors.js', '../src/game/routeline.js',
   '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
@@ -456,6 +457,14 @@ try {
     }
   }
 
+  // An item the player sets off has its page in the garage (game/shoppage.js), and every page its clip.
+  {
+    const { PARTS } = await import('../src/game/upgrades.js');
+    const { SHOP_PAGES } = await import('../src/game/shoppage.js');
+    for (const part of Object.values(PARTS)) if (part.tap && !SHOP_PAGES[part.id]) throw new Error(`shoppage: nothing says how to use ${part.id}`);
+    for (const [id, page] of Object.entries(SHOP_PAGES)) if (!existsSync(new URL(page.clip))) throw new Error(`shoppage: no clip for ${id}`);
+  }
+
   // The drift's clip (game/driftclip.js): the reel has to come up the approach in its own lane, go
   // round to the left and leave up the exit, on the keys' timeline; and the corner picker has to
   // find a corner in the shipped city whose turn is the recorded one, and refuse a blocked one.
@@ -477,7 +486,7 @@ try {
     const { patrolsFor } = await import('../src/game/waves.js');
     const { perShift, SPECIAL_FROM_SHIFT } = await import('../src/game/specialriders.js');
     const { shiftRobos, SHIFT_ROBOS } = await import('../src/game/robotaxi.js');
-    const { planned } = await import('../src/game/shiftplan.js');
+    const { planned, carsFor } = await import('../src/game/shiftplan.js');
     const brings = { cops: patrolsFor, vips: perShift, robos: (n) => shiftRobos(n).count, parcels: (n) => planned('parcels', n) };
     const said = Array.from({ length: 12 }, (_, i) => freshFor(i + 1, brings));
     for (const key of Object.keys(FRESH)) {
@@ -488,6 +497,9 @@ try {
     // A shift is about one thing until it has had each of them alone: 2 to 5 bring one apiece.
     for (const n of [2, 3, 4, 5]) if (Object.values(brings).filter((count) => count(n) > 0).length !== 1) throw new Error(`shiftplan: shift ${n} is not about one thing`);
     if (Object.values(brings).filter((count) => count(6) > 0).length !== 3 || Object.values(brings).some((count) => !(count(7) > 0 && count(40) > 0))) throw new Error('shiftplan: all but robo-taxis at shift 6, everything from 7');
+    // The road holds 12 vehicles, cops and robo-taxis counted, and 13 at the most for the 6 ordinary cars it keeps.
+    const road = Array.from({ length: 12 }, (_, i) => carsFor(12, patrolsFor(i + 1), shiftRobos(i + 1).count));
+    if (road.join() !== '12,10,12,10,12,10,8,7,6,6,6,6') throw new Error(`shiftplan: ordinary cars a shift: ${road}`);
     if (freshFor(SHIFT_ROBOS.from, { ...brings, robos: () => 0 }) !== null) throw new Error('shiftstrips: robo-taxis announced with them switched off');
     if (stripWords({ kind: 'next', shift: 2, need: 3, seconds: 120, fresh: 'cops' }).line !== 'Cops' || stripWords({ kind: 'next', shift: 6, need: 7, seconds: 120 }).line !== 'Ready?') throw new Error('shiftstrips: the line of a next shift');
   }

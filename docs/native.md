@@ -111,6 +111,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-warmup <s>` | Run the traffic this long before the first frame (a live still: `-still x.png -live 1 -warmup 12`) |
 | `-duration <s>`, `-tag <name>` | Timed run that prints a `SUMMARY` line and writes `Documents/summary-<tag>.json`, as the spike does |
 | `-scale <s>` | Pins the render scale's cap at `s` pixels per point, as `?dpr=` does: the Quality row's resolution half stands aside, the governor still steps below it ([Quality](#quality-antialiasing-and-the-governor-native-quality)). |
+| `-scale3x 1` | Ultra at the screen's own 3 pixels per point again, with its floor of 2, rather than the iPhone's 2 ([Quality](#quality-antialiasing-and-the-governor-native-quality)). Native only. |
 | `-fps <n>` | Pins the frame rate, as `?fps=` does: the Quality row's frame-rate half stands aside. |
 | `-shadows`, `-ao`, `-bloom` | Render knobs for A/Bs. The defaults are the game's look. |
 | `-msaa 0\|1` | As `?msaa=`: 4x MSAA on or off for this launch, beating the Antialiasing row. On means no occlusion target, so no AO, bloom or CRT screen, as on the web. |
@@ -947,7 +948,7 @@ tapped, `doorClose`, then the chase's `copSkid`s); the race (`snap` asked, `pick
 | `Audio/SfxGraph.swift` | A Web Audio shaped graph of plain objects (gain, panner, biquad, source) whose `AudioParam` is a real timeline: `setValueAtTime`, both ramps, `setTargetAtTime`, `cancelScheduledValues`, evaluated as the spec says. No audio framework in it. |
 | `Audio/Sfx.swift`, `SfxRadio.swift`, `SfxTables.swift`, `SfxMix.swift` | `src/game/sfx.js` line for line on that graph: the effects, the beds, the engine and its pitch, Loco, the siren, the rotor, the station and its queue, the dash radio's swell, mute, volumes, hold and duck. `SfxMix` reads `assets/audio/mix.json` (the mix table) as the web does. |
 | `Audio/GameAudio.swift` | main.js's sound glue: every `sfx.play` main.js makes and the haptic beside it, as one `Event` enum whose cases name their main.js lines; `placeAt`, the siren and cop-squeal levels, `ambientLevels`, `cityOneShots`, the drive-through speaker, and the per-frame `sfx.update` call. Foundation only. |
-| `Audio/SfxEngine.swift` | The backend: an `AVAudioEngine` with a pool of `AVAudioPlayerNode`s (22 plain, 10 behind a varispeed for rates off 1, 4 for the station). It plays the graph's *sources* and reads every gain on a voice's path off the params' timelines a hundred times a second. |
+| `Audio/SfxEngine.swift` | The backend: an `AVAudioEngine` with a pool of `AVAudioPlayerNode`s (22 plain, 10 behind a varispeed for rates off 1, 4 for the station). It plays the graph's *sources* and reads every gain on a voice's path off the params' timelines a hundred times a second. A varispeed with no sound on it is bypassed: that takes 43 to 51% off what the engine spends (14.2 to 8.2 and 10.8 to 5.7 ms of CPU per second of sound, the first and last of four paired offline runs on a Mac), and what comes out is the same to 3e-8. |
 | `Audio/DashRadioUnit.swift` | The dash radio (high-pass, bump, the tanh crush to 32 levels a side, low-pass) as one audio unit computed sample for sample with Web Audio's biquad formulas, plus the two synthesised sources: the AM static and the helicopter's rotor. |
 | `Audio/AppAudio.swift` | The app's one handle: builds the four pieces from the bundle and passes main.js's calls through. iOS only. |
 | `Platform/Haptics.swift`, `HapticPatterns.swift` | `util/haptics.js` on UIKit's feedback generators (held for the app's life, `prepare()`d after each fire) and Core Haptics for the combo patterns, as `ios/SimTaxi/HapticsBridge.swift` and `ComboHaptics.swift` do. |
@@ -1245,7 +1246,10 @@ feeds `fx.updateEarly` and the L train's beams (`max(runningLightsAt, dark)`), w
 `Render/WeatherRender.swift` (`WeatherLayers`) packs `WeatherU` and adds the passes:
 
 - **the mirror** (rain.js L315-455), only while `LookState.mirrorOn`: the frame's draws from
-  `Rain.mirrorCamera` into a half-size target, wet level 0, no sky, pools or route band;
+  `Rain.mirrorCamera` into a half-size target, wet level 0, no sky, pools or route band. It is
+  drawn even with no wet ground in view: leaving it out then was tried (2026-12-30) and saves nothing,
+  as a trail takes over four minutes to dry to 0 and from the second minute of a run some of one is
+  always in view;
 - **the layers**, in the main pass after the transparents, each gated on the CPU on what it would
   draw: streaks, splashes, the shafts (cover over 0.08), the squall's rays, the flakes, the bolt;
 - **the lens** (gpulens.js), only while `lensOn`: the composite lands in a target of the lens's own
@@ -1255,6 +1259,12 @@ A fair day adds no pass and no draw; its cost is the branches above, and the lam
 panes' discard. Stills from `tools/macstill` (below): `shots/slice8-rain.jpg` (`-weather rain`),
 `slice8-snow.jpg` (`-snow 0.8`), `slice8-bolt.jpg` (`-weather rain -strike 1`). Against the build
 before it, a fair-day still differs only where the lamp heads and the depot's windows were.
+
+**What a wet pixel skips** (2026-12-30; the picture is the same to the pixel): `wetFinish` where the ground
+is dry or upright, the ripples where it is not raining and the wobble in a full puddle. About 0.1 ms of a
+7.9 ms wet frame on a Mac. Tried with it and left out, as they saved nothing there: skipping the clouds'
+noise where no sun reaches, a table for the ink's taps and no color read across its edges, and a cheaper
+curve for the mirror's color.
 
 **`tools/macstill`** (`tools/macstill/build.sh`, then `build/macstill/still -still x.png ...`) draws
 the game as one still on the Mac's GPU with the app's own launch arguments, for when another
@@ -2194,7 +2204,7 @@ difference 0; the float32 buffers within 3.3e-16, which is the printing).
   shows it). A car added while police are out takes the police block's first slot and the cop in it
   moves to the end, so the block stays at the tail of `ambient`.
 - **Arcade's shifts** use `fitCarCount` instead ([traffic.md](traffic.md#making-room-for-a-shift)): the
-  ordinary cars alone, less `ShiftPlan.room`, up or down one a call. A wreck's shell is drawn in its
+  ordinary cars alone, to `ShiftPlan.cars` whatever the deliveries, up or down one a call. A wreck's shell is drawn in its
   own slot here, so when one fills the hole its whole slot is copied (`copySlot`). simtrace's `pacing`
   scenario holds it to the web, cops, a robo-taxi and two wrecks out: no difference on runs 7 and 11.
   `-shiftplan classic` is `?shiftplan=classic`.
@@ -2373,19 +2383,27 @@ but referenced nowhere. What each option does is what the web's does
 
 | Option | Cap (px per pt) | Frame rate | Sharpen (RCAS) | Main pass | Governor's floor |
 |---|---|---|---|---|---|
-| Ultra | 3, never above the screen's own | 60 | off | as before | 2 |
+| Ultra (iPhone) | 2 | 60 | off | as before | 1.75, on late frames or serious heat |
+| Ultra, `-scale3x 1` | 3, never above the screen's own | 60 | off | as before | 2 |
 | Regular | 1.7 (`RENDER_SCALE`) | 30 | 0.5 | as before | 1.7 × 0.75 = 1.28 |
 | Antialiasing on | (either) | (either) | (either) | 4x MSAA, resolved on tile memory; no occlusion target, so no AO, bloom or CRT (main.js L449: `gpuAo` needs `!msaa`) | (either) |
 
+**Ultra on an iPhone is 2x, not the screen's 3x** (Tyler, 2026-12-30, for heat). In the heat test on an
+iPhone 16 Pro, 3x took 22 ms of GPU a frame against about 12 at 2x on the same warm phone, so it could
+not hold 60 and kept the GPU busy all the time; the governor had play at 2x within a couple of minutes
+regardless. A cap of 2 on the old floor of 2 would leave the governor nothing to do, so its floor is
+1.75x: 23% fewer pixels, and still above Regular's 1.7. It has that one step only, on late frames or
+serious heat. Fair does not take it, since a phone reaches fair within minutes and would then never be seen at 2x.
+The web's Ultra, `-scale` and the Apple TV are as they were.
+
 **The app's default is Ultra; the web's is Regular** (Tyler, 2026-12-16). Regular is 30 fps at
-1.7x; the app shipped at 60 and the screen's scale, and stays there until a heat check on the
-phone decides. `Game/Settings.swift` keeps the web's default (tools/modestrace diffs it against
+1.7x; the app shipped at 60 and the screen's scale. `Game/Settings.swift` keeps the web's default (tools/modestrace diffs it against
 settings.js) and the app moves it from outside before the store is first read
 (`RenderQuality.useAppDefaults`). Once per install (`simTaxi.nativeQuality`), a saved Quality other
 than Ultra is moved onto it too: the settings object is saved whole on any change, so a stored
 `regular` from before this build is the web's default written down by a volume slider, not a choice.
 
-**Measured in the simulator** (iPhone 17 Pro, 874 × 402 pt at 3x; `[quality]` and the per-second
+**Measured in the simulator, while Ultra was 3x** (iPhone 17 Pro, 874 × 402 pt at 3x; `[quality]` and the per-second
 `[native] t=… fps … drawable` lines):
 
 | Option | Drawable | fps | MSAA samples | Sharpen |
@@ -2499,6 +2517,10 @@ paused behind it. `-ink off|tone|heavy|yours|quiet|rush` for a still.
   inked, since the lines come off the depth and would lie sharp over the blur. `-garageroom 1 -ink quiet`.
 - **The last pass measures depth with the camera it was drawn with.** It used the city's 1,399 units in the garage too,
   whose camera is 124 deep: every step read 11 times too large, for the ink and for the occlusion both.
+- **Most of the frame skips the outline's search.** Telling whether a car is near takes 30 reads a pixel, and most of a
+  city has none near. `fs_ink_near` first marks which 32-pixel tiles hold anything that drives, and only pixels within
+  reach of one search. The steelwork test's four reads run only where there is a line. Neither changes a pixel. Before
+  it, ink was 28% of the GPU's frame (2.3 of 8.4 ms, Mac M5 at 2622x1206, 2026-12-30).
 - **Yours costs what Quiet city does:** the same branches and the same reads, with other numbers in them. In a Mac
   simulator at a 16 Pro's size, noisy, a frame took 10.4 ms with ink off, 12.0 with Dots and 14.9 with Quiet city.
 
@@ -3009,9 +3031,12 @@ only in the log, on any device.
 
 ### Frame rate on the 2017 Apple TV
 
-Measured 2026-12-22 on the TV, from about 21 fps at 1440x810. All of this is `lite` only.
+Measured 2026-12-22 on the TV, from about 21 fps at 1440x810. All of this is `lite` only, but the tiles.
 
-- **Tiles.** Static draws are cut into 10-unit tiles and culled in the main, mirror and shadow passes.
+- **Tiles.** Static draws are cut into 10-unit tiles and culled in the main, mirror and shadow passes. On every
+  device since 2026-12-30: a phone was sent the whole city each frame, 433k triangles downtown where 130k are in view,
+  5% of the GPU's frame on a Mac M5. Where two surfaces tie, sorting into tiles can settle it the other way: 98 and 236
+  of 3.2 million pixels in two stills.
 - **No discard where nothing discards.** A pipeline holding a `discard` loses hidden-surface removal
   on this tile GPU, so opaque draws that never discard get one without it.
 - **The value noise is a texture** (`latticeNoise`), not a sine hash per corner.
@@ -3334,9 +3359,11 @@ still does, keeps it as the city behind the page, and prints the ending's still.
 as they are presented (`Render/Print.metal`, `Renderer.frame(layer:print:)`), and in colour when full screen. Once the
 city is copied the main layer stops drawing. `-shiftstrips classic` and `-frontpage classic` are the web's toggles.
 
-The garage's page on the drift boost is `UI/DriftPageView.swift`, over the deck while `HUDModel.driftPage` is set. `GarageRoom.teach`
-says when, `GarageDeck.cover` holds the deck still and takes the tap or the pad's button, and `PartsWire.driftLesson` is the once
-a run. Its clip is the web's own file, `hud/drift-boost.webp`, decoded a frame at a time. `-driftpage classic` is the web's toggle.
+The garage's pages on what was just bought are `UI/ShopPageView.swift`, over the deck while `HUDModel.shopPage` names a part.
+`GarageRoom.teach` says when, `GarageDeck.cover` holds the deck still and takes the tap or the pad's button, and
+`PartsWire.shopLesson` is which: the chrome wheels' once a run, the oil slick's and the fake siren's once ever, in the app's
+defaults. The clips are the web's own files in `hud/`, decoded a frame at a time. On Apple TV the item's first step says "Press".
+`-driftpage classic` and `-itemhelp classic` are the web's toggles.
 
 ## The shift timer that turns into an alarm clock (port of #1067)
 
