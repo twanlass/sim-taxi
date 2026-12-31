@@ -230,8 +230,8 @@ const SILL_OVER = 0.1;        // ...and runs past the jambs at each end
 const MULLION_W = 0.09;
 const MULLION_D = 0.1;
 // The fascia over a shopfront. Its top has to stay under the ground storey's string course
-// (patchWalls, a band from 0.06 below GROUND_H): the shop glass tops out at 1.7 off the kerb, its
-// head at 1.83, so the fascia runs 1.89 to 2.19 against a course that starts at 2.34.
+// (patchWalls, a band from 0.06 below GROUND_H): the shop glass tops out at 2.5 off the kerb, its
+// head at 2.63, so the fascia runs 2.69 to 2.99 against a course that starts at 3.34.
 const FASCIA_GAP = 0.06;
 const FASCIA_H = 0.3;
 const FASCIA_D = 0.12;
