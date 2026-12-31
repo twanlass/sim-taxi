@@ -390,8 +390,8 @@ them, and the fare loop is held for the whole of it — see [the board waits](#t
 
 Its nose sits `NOSE_BEHIND` = 0.25 units back from the shut curtain, and the number that matters is
 what that is measured from: **`TAXI_TAILPIPE_BACK`, half the *drawn* car**. The taxi group wears
-`TAXI_SCALE` = 1.18, so the body on screen is 4.01 units long where `CAR_LEN` says 3.4 — and parking
-it by half of `CAR_LEN` put the nose a third of a unit *through* the closed door, as a yellow
+`TAXI_SCALE` = 1.09, so the body on screen is 3.71 units long where `CAR_LEN` says 3.4 — and parking
+it by half of `CAR_LEN` put the nose *through* the closed door, as a yellow
 rectangle stamped across the middle of the shutter. The bay is sized off the same number: 5.2 deep,
 which is the car plus the recess plus somewhere for the back bumper. The probe asserts both ends.
 

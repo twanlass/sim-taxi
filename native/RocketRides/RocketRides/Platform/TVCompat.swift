@@ -14,11 +14,11 @@ extension View {
         #endif
     }
 
-    /// A drag that reports where the finger is (the Settings sliders). tvOS has no `DragGesture`:
+    /// A tap or a sideways drag, reporting where the finger is (the Settings sliders). tvOS has no `DragGesture`:
     /// there a slider is left alone until the focus pass gives it left/right on the remote.
     @ViewBuilder func fingerDrag(_ changed: @escaping (CGPoint) -> Void) -> some View {
         #if os(iOS)
-        self.gesture(DragGesture(minimumDistance: 0).onChanged { changed($0.location) })
+        self.modifier(SidewaysDrag(changed: changed))
         #else
         self
         #endif
@@ -154,3 +154,30 @@ private struct PadInk: ViewModifier {
         #endif
     }
 }
+
+#if os(iOS)
+/// `fingerDrag`'s gesture. **It waits to see which way the finger goes.** The Settings page scrolls, and a
+/// drag from distance 0 took the touch that starts a scroll as a place on the slider: a swipe up the page
+/// that began on the left of Music volume turned the radio down to nothing, and the setting is saved.
+private struct SidewaysDrag: ViewModifier {
+    let changed: (CGPoint) -> Void
+    /// This drag's direction, settled by its first report. Back to nil when it ends or the scroll takes it.
+    @GestureState private var sideways: Bool?
+
+    func body(content: Content) -> some View {
+        content
+            .gesture(DragGesture(minimumDistance: 6)
+                .updating($sideways) { drag, state, _ in
+                    if state == nil { state = SidewaysDrag.isSideways(drag) }
+                }
+                .onChanged { drag in
+                    if sideways ?? SidewaysDrag.isSideways(drag) { changed(drag.location) }
+                })
+            .simultaneousGesture(SpatialTapGesture().onEnded { changed($0.location) })
+    }
+
+    private static func isSideways(_ drag: DragGesture.Value) -> Bool {
+        abs(drag.translation.width) > abs(drag.translation.height)
+    }
+}
+#endif

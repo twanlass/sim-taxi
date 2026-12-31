@@ -42,7 +42,7 @@ const SETTLE_TIME = 0.7;
 // The crumple, as multipliers on the shell's own axes. A car model faces +X (see `yawOf` in
 // sim/traffic.js), so x is its length, z its width and y its height.
 //
-// The length is the one that carries it. A drawn car is 4.01 units long, which at the wreck's zoom
+// The length is the one that carries it. A drawn car is 3.71 units long, which at the wreck's zoom
 // of 26 (13.6 px/unit against play zoom's 7.7) is 55 pixels — so 0.86 takes nearly 8 pixels out of
 // its silhouette, which is a shape that has been hit rather than a shape that has been nudged.
 // Width goes the other way, because bodywork has to go somewhere.
@@ -149,8 +149,8 @@ export function createWreckage({ smoke = null } = {}) {
       object,
       materials,
       base: object.scale.clone(),
-      // Half-extents as *drawn*: the shell carries its own scale (TAXI_SCALE is 1.18 on the taxi's
-      // group, so its body is 4.01 units long where CAR_LEN says 3.4 — see the note in
+      // Half-extents as *drawn*: the shell carries its own scale (CAR_SCALE is 1.09 on every car's
+      // group, so its body is 3.71 units long where CAR_LEN says 3.4 — see the note in
       // geometry/taxi.js). The lift below is in world units, so it has to be the drawn number.
       halfLen: (len / 2) * Math.abs(object.scale.x),
       halfWidth: (width / 2) * Math.abs(object.scale.z),

@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { skipWhenEmpty } from '../util/emptypools.js';
-import { CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, TRUCK_CHASSIS_TOP } from '../sim/traffic.js';
-import { TAXI_TAILPIPE_BACK } from '../geometry/taxi.js';
+import { CAR_LEN, CAR_SCALE, CAR_W, TRUCK_LEN, TRUCK_W, TRUCK_CHASSIS_TOP } from '../sim/traffic.js';
 import { propMaterial } from '../util/geo.js';
 import { riverBanks } from '../city/grid.js';
 import { deckHeightAt } from '../city/river.js';
@@ -209,7 +208,7 @@ export function createBoxSpill(rng, scene, traffic) {
     }
     pos.set(car.x, ground(car.x, car.z), car.z);
     quat.setFromAxisAngle(UP, car.yaw);
-    return out.compose(pos, quat, one);
+    return out.compose(pos, quat, scl.setScalar(CAR_SCALE));
   }
 
   // --- Doors ----------------------------------------------------------------------
@@ -408,11 +407,10 @@ export function createBoxSpill(rng, scene, traffic) {
 
   // --- Punting --------------------------------------------------------------------
 
-  /** Half-extents a car covers, in its own frame. The taxi is drawn 1.18× its sim size. */
+  /** Half-extents a car covers, in its own frame. Every car is drawn `CAR_SCALE` × its sim size. */
   function extents(car) {
-    if (car.isTaxi) return [TAXI_TAILPIPE_BACK, CAR_W * 0.59];
-    if (car.isTruck) return [TRUCK_LEN / 2, TRUCK_W / 2];
-    return [CAR_LEN / 2, CAR_W / 2];
+    const k = CAR_SCALE / 2;
+    return car.isTruck ? [TRUCK_LEN * k, TRUCK_W * k] : [CAR_LEN * k, CAR_W * k];
   }
 
   function touching(box, car) {

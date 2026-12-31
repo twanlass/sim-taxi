@@ -367,15 +367,15 @@ const KERB_RATE = 12;
 const SKATE_RATE = 30;
 // The kerb lean (`?kerblean=classic` lifts the body flat): each wheel climbs on its own, so a taxi
 // with one side up on the pavement sits tilted toward the road, and one nosing up the kerb pitches
-// up and then settles as the rear follows. The four contact points are the drawn taxi's — half
-// track 1.0 and half wheelbase 1.2 (`CAR_W`/`CAR_LEN` · 0.6 under `TAXI_SCALE` 1.18), since the
-// lean is about where the tyres visibly are. The body's height is their mean, so with one side up
+// up and then settles as the rear follows. The four contact points are the drawn taxi's, near
+// enough: they were measured when it was drawn at 1.18, and at 1.09 (`CAR_SCALE`) its half track is
+// 0.93 and half wheelbase 1.11, a lean under a degree off. The body's height is their mean, so with one side up
 // it rises half a kerb, and the tilt is the difference across the track and along the wheelbase.
 const KERB_TRACK = 1.0;
 const KERB_BASE = 1.2;
 const KERB_LEAN = typeof location === 'undefined'
   || new URLSearchParams(location.search).get('kerblean') !== 'classic';
-// The body: a circle this wide in radius, in units. The taxi is 2 across and ~4 long as drawn; at
+// The body: a circle this wide in radius, in units. The taxi is 1.9 across and ~3.7 long as drawn; at
 // 1.1 the nose stops a few tenths short of a wall it meets square on, and the flanks clear it.
 const BODY_R = 1.1;
 // How round the seams of the field are, in units (the `k` of a polynomial smooth min/max): where a
@@ -691,7 +691,7 @@ const PILOT_LATCH = 20;
 const PILOT_RUN = 12;
 const PILOT_SEE = 40;
 const PILOT_PAST = 2.5;
-// The body against a vehicle: half the drawn taxi (`TAXI_SCALE` × `CAR_LEN`, × `CAR_W`) and a margin.
+// The body against a vehicle: half a drawn car a little over (1.85 and 0.93 at `CAR_SCALE`), and a margin.
 const PILOT_BODY_HALF_LEN = 2.0;
 const PILOT_BODY_HALF_W = 1.0;
 const PILOT_CLEAR = 0.3;
@@ -940,14 +940,15 @@ const RAMP_ASK = 14;
 export const NUDGE_MARGIN = 0.05;
 /**
  * Half the taxi's drawn width, tyre to tyre. Passed as the body's radius for the columns only —
- * sideways, which is the only way the sidestep moves it. It was 1.0, half the old body's 2.0
- * (`CAR_W` 1.7 under `TAXI_SCALE` 1.18), and the street taxi (geometry/taxi.js) is wider than that:
- * its shell reaches 1.26 and its tyres 1.32, so it went by with 0.2 of its flank inside the column.
+ * sideways, which is the only way the sidestep moves it. It was 1.0, half the old box
+ * body's width, and the street taxi (geometry/taxi.js) is wider than that: its shell reaches 1.16
+ * and its tyres 1.22 (1.26 and 1.32 when it was drawn at 1.18, and this was 1.3), so it went by
+ * with its flank inside the column.
  * tools/steer.mjs holds this to the drawn mesh.
  */
-export const NUDGE_BODY = 1.3;
+export const NUDGE_BODY = 1.2;
 /** The same on the shop's monster wheels, which stand out past the body. */
-export const NUDGE_BODY_MONSTER = 1.56;
+export const NUDGE_BODY_MONSTER = 1.44;
 /** How fast the drawn nose follows the sidestep's direction, 1/s, and the most it leans, radians. */
 const NUDGE_LEAN_RATE = 10;
 const NUDGE_LEAN = 0.35;

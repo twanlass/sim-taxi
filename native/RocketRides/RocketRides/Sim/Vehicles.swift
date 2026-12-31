@@ -451,7 +451,7 @@ extension Traffic {
             self.rig = rig
             buildBuffers()
             for car in cars where !car.isTaxi && !car.crashed && !car.guest {
-                writeAmbient(car, car.skin != nil ? zeroMatrix : compose(car.posePosition, car.poseQuaternion, one))
+                writeAmbient(car, car.skin != nil ? zeroMatrix : compose(car.posePosition, car.poseQuaternion, SIMD3(repeating: CAR_SCALE)))
             }
             writeBars(stats.time)
         }

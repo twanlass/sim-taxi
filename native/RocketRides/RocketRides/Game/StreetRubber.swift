@@ -9,7 +9,7 @@ import simd
 
 /// `COP_REAR`: `wheelAnchors(CAR_LEN, CAR_W).find((w) => !w.front && w.z > 0)` (geometry/wheels.js:
 /// x = -len * 0.3, z = width / 2 + WHEEL_PROUD 0.11 - WHEEL_W 0.52 / 2).
-let COP_REAR = (x: -CAR_LEN * 0.3, z: CAR_W / 2 + 0.11 - 0.52 / 2)
+let COP_REAR = (x: -CAR_LEN * 0.3 * CAR_SCALE, z: (CAR_W / 2 + 0.11 - 0.52 / 2) * CAR_SCALE)
 
 final class StreetRubber {
     // The burnout on the line: the pill down through the count with the taxi held. The plume is
@@ -64,20 +64,18 @@ final class StreetRubber {
         }
     }
 
-    /// `raceRubber`: the cop's stamp off the race loser's two back wheels, scaled up for the taxi,
-    /// whose drawn body is TAXI_SCALE longer.
+    /// `raceRubber`: the cop's stamp off the race loser's two back wheels.
     func raceRubber() {
         guard let car = raceSkid, car.v >= 0.5 else { raceSkidAt = -.infinity; return }
         if car.travelled - raceSkidAt < 0.42 { return }
         raceSkidAt = car.travelled
-        let k = car.isTaxi ? TAXI_SCALE : 1
         let fx = cos(car.yaw)
         let fz = -sin(car.yaw)
         let rx = sin(car.yaw)
         let rz = cos(car.yaw)
         for side in [-1.0, 1.0] {
-            skid(car.x + (fx * COP_REAR.x + rx * side * COP_REAR.z) * k,
-                 car.z + (fz * COP_REAR.x + rz * side * COP_REAR.z) * k, car.yaw)
+            skid(car.x + fx * COP_REAR.x + rx * side * COP_REAR.z,
+                 car.z + fz * COP_REAR.x + rz * side * COP_REAR.z, car.yaw)
         }
     }
 

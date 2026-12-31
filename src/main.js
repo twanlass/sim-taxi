@@ -64,9 +64,10 @@ import { createHarborShips } from './game/harborships.js';
 import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bridge.js';
 import { edgeLotsOf, fogLineOf, planSwaps, layByOf, riverBendOf, sweepsOf } from './city/blockswaps.js';
 import { createBuildings } from './city/buildings.js';
-import { planFences } from './city/fences.js';
+import { FENCES_MODE, planFences } from './city/fences.js';
+import { createPlacedProps, STREET_KINDS } from './city/placedprops.js';
 import { createFences } from './game/fencesmash.js';
-import { planHydrants } from './city/hydrants.js';
+import { HYDRANTS_MODE, planHydrants } from './city/hydrants.js';
 import { bankFloor, planRiverwalk } from './city/riverwalk.js';
 import { createHydrants } from './game/hydrants.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
@@ -169,7 +170,7 @@ import { skateRect, skateSolids, skateHeight } from './city/skatepark.js';
 import { createClouds, CLOUDS_CLASSIC } from './game/clouds.js';
 import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
-import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
+import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, SQUARE_KINDS, STREETPROPS_MODE } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import {
@@ -314,7 +315,7 @@ import { createRobberLine, ROBBER_LINES } from './game/robberline.js';
 import { createBankJob } from './game/bankjob.js';
 import { createCopLights } from './game/coplights.js';
 import { createCashTrail, TRAIL_SCALE } from './game/cashtrail.js';
-import { setCityOccluders, sightlineClear, buildHeightField, heightAt } from './game/sightline.js';
+import { setCityOccluders, sightlineClear, buildHeightField, fieldHeight, heightAt } from './game/sightline.js';
 import { createBootleg, COMBO_GAP_MS as BOOTLEG_GAP_MS } from './game/bootleg.js';
 import { createSteer, decisionLane } from './game/steer.js';
 import { createJoystick, KNOB_TRAVEL as STICK_TRAVEL, DEAD_ZONE as STICK_DEAD_ZONE, STICK_FEEL, STICK_MODES } from './game/joystick.js';
@@ -1354,7 +1355,9 @@ for (const mesh of [litPanes, lamps?.pools]) if (mesh) mesh.visible = false;
 // `?water=classic`, whose flat fan is still in `propsMesh`.
 if (props.pondMesh) scene.add(props.pondMesh);
 // The wooden fences behind the café and beside the court, which the taxi drives through.
-const fences = createFences(planFences(layout, props, city.mesh), { roadY: ROAD_Y, airborne: airborneHeight });
+// What was put down or taken away by hand (`PLACED_PROPS`), over what each of the planners says.
+const placedProps = createPlacedProps(seed, (x, z) => propFloor(x, z));
+const fences = createFences(placedProps.settle(['fence'], planFences(layout, props, city.mesh), FENCES_MODE === 'on'), { roadY: ROAD_Y, airborne: airborneHeight });
 scene.add(fences.group);
 
 // The graveyard — the third block `createLayout` took out of the tower generator's hands. Scenery
@@ -3670,7 +3673,14 @@ const streetPropPlan = planStreetProps(makeRng(seed + 211), layout, [...lampSpot
   .filter((p) => !underRampTruck(rampTruckPlan, p.x, p.z, 0.8));
 // The square by the V's (café tables, newspaper boxes) and the riverwalk's go after the plan the native bake reads.
 const riverwalk = planRiverwalk();
-const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props, ...planParkBenches(props)], { dust, rng: makeRng(runSeed + 212) });
+// Edit mode can put down kinds this city has none of (game/propplace.js).
+const placingProps = Boolean(import.meta.env.DEV && devMode);
+const streetProps = createStreetProps(scene, placedProps.settle(STREET_KINDS,
+  [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props, ...planParkBenches(props)], STREETPROPS_MODE === 'on'),
+{ dust, rng: makeRng(runSeed + 212), live: placingProps });
+// A park's bench is in the parks' own mesh: one taken away by hand is folded out of it.
+for (const p of placedProps.dropped) p.plan.standIn?.(false);
+const standingBenches = props.benches.filter((b) => !placedProps.took('bench', b.x, b.z));
 
 // Bags piled on the kerb at street corners, and the garbage truck that drives round collecting them
 // — see game/garbage.js. City seed for where the piles stand (clear of the lamps and the street
@@ -3821,7 +3831,7 @@ const NEIGHBOR_POINTS = [
   ...garbage.piles.map((p) => ({ x: p.x, z: p.z, r: 1 })),
   ...(props.statue ? [{ x: props.statue.x, z: props.statue.z, r: 3 }] : []),
   ...(props.boombox ? [{ x: props.boombox.x, z: props.boombox.z, r: 0.8 }] : []),
-  ...props.benches.map((p) => ({ x: p.x, z: p.z, r: 0.9 })),
+  ...standingBenches.map((p) => ({ x: p.x, z: p.z, r: 0.9 })),
   ...rampTruckPlan.flatMap(({ capsule: c }) => [0, 0.2, 0.4, 0.6, 0.8, 1].map((u) => (
     { x: c.ax + (c.bx - c.ax) * u, z: c.az + (c.bz - c.az) * u, r: c.r }))),
 ];
@@ -3848,11 +3858,14 @@ const hydrantPlan = planHydrants(makeRng(seed + 827), layout, (x, z, r) => neigh
   && !streetPropPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 2.5)
   && !rampTruckPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 7) && !underRampTruck(rampTruckPlan, x, z, 0.8));
 NEIGHBOR_POINTS.push(...hydrantPlan.map((p) => ({ x: p.x, z: p.z, r: 0.45 })));
-const hydrants = createHydrants(scene, [...hydrantPlan, ...riverwalk.hydrants], { rng: makeRng(runSeed + 829), airborne: airborneHeight });
+// Off the end of the list on purpose: a hydrant put down by hand moves none of the ones above.
+NEIGHBOR_POINTS.push(...placedProps.points());
+const hydrants = createHydrants(scene, placedProps.settle(['hydrant'], [...hydrantPlan, ...riverwalk.hydrants], HYDRANTS_MODE === 'on'),
+  { rng: makeRng(runSeed + 829), airborne: airborneHeight, live: placingProps });
 const NEIGHBOR_DOORS = NEIGHBORS_CLASSIC ? [] : entrances(cityFaces);   // the shop doors, for the lines
 const neighborRng = makeRng(runSeed + 941);
 const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
-  blocks: layout, benches: props.benches, clear: neighborClear,
+  blocks: layout, benches: standingBenches, clear: neighborClear,
   doors: NEIGHBOR_DOORS,
 }), {
   watch: scatterWatch, clear: neighborClear, dancingAt, benchUp: streetProps.benchUp,
@@ -3980,8 +3993,8 @@ const airTrails = new URLSearchParams(window.location.search).get('airtrails') =
 // The street racer's Loco Mode (Tyler: "racer should use loco, show flames out tailpipe"). Its pace is
 // its own (`RIVAL_CHASE`, a lifted cruise ceiling), so what it shows is when it is spending it: lit
 // above RACER_FLAME_SPEED, out as it brakes for a corner, the way the player's thumb goes on and off
-// the pill. Off an ordinary car body, so the pipe is at the back of CAR_LEN rather than the taxi's.
-const racerFlame = tagFx(scene, () => createLocoFlame(scene, { back: CAR_LEN / 2 + 0.05, name: 'racer-flame' }));
+// the pill. Off an ordinary car body, so the pipe is at the back of its bumper rather than the taxi's.
+const racerFlame = tagFx(scene, () => createLocoFlame(scene, { back: (CAR_LEN / 2 + 0.05) * TAXI_SCALE, name: 'racer-flame' }));
 // 1.5× ordinary cruise (8.5): well clear of anything traffic does, and reached a second or so off
 // every corner on the racer's 21.7 ceiling.
 const RACER_FLAME_SPEED = 12.75;
@@ -5659,7 +5672,7 @@ const oil = createOilSlick({
   },
 });
 // Rubber along each tire of whatever is going round, a squeal, and dust where it stops.
-const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x, w.z, w.front ? 0.6 : 1]);
+const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x * TAXI_SCALE, w.z * TAXI_SCALE, w.front ? 0.6 : 1]);
 const oilTrails = new Map();
 oil.listen('fire', () => { startItem('oil'); haptic('pick'); });
 oil.listen('spent', () => useItem('oil'));
@@ -6170,7 +6183,7 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
     keepWreck(closing);
   }
   // Its glass, out of the side the taxi came into: from its own centre (so `ahead` 0), a little
-  // lower than the taxi's screen because an ambient car is not scaled up, and carried shorter —
+  // lower than the taxi's screen because its cabin is lower, and carried shorter —
   // shoved rather than thrown. Shards that reach a pavement stay there; nothing walks this track
   // the way ejection.js walks the driver's, because a 0.3-unit plate on a kerb reads as glass.
   struckGlass.fire({ x: other.x, z: other.z, yaw, scale: 0.6, ahead: 0, drop: 0.15 });
@@ -6248,6 +6261,20 @@ if (wallRubble) scene.add(wallRubble.group);
 const rubbleGround = (x, z) => (freeDrive?.collider.onRoad(x, z) ? ROAD_Y : KERB_H + 0.01);
 // ...and without a stick there is no collider, so the hydrants ask the blocks themselves.
 const hydrantGround = (x, z) => bankFloor(x, z) ?? (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y);
+/** Water at (x, z): the river past its bank, or a park's pond. */
+const inWater = (x, z) => (bankFloor(x, z) ?? 1) < 0 || overRiver(x, z) || Boolean(props.pond && pondDist(props.pond, x, z) < 0);
+/** The ground under what flies off a prop put down by hand: it goes under in water, as the riverwalk's do. */
+function propFloor(x, z) {
+  if (inWater(x, z)) return Math.min(bankFloor(x, z) ?? 0, 0) - 0.6;
+  return freeDrive ? rubbleGround(x, z) : hydrantGround(x, z);
+}
+/** What is in the way of putting something down at (x, z), for Edit mode, or null (game/propplace.js). */
+function propBlocked(x, z) {
+  if (inWater(x, z)) return 'water';
+  if (freeDrive ? freeDrive.collider.onRoad(x, z) : !onBlock(x, z)) return 'road';
+  if (fieldHeight(freeSolid, x, z) > FREE_SOLID_H) return 'wall';
+  return null;
+}
 
 // The headstones, the statue and the two gates go over under the car like a post box — dust, stone, a thump, and
 // nothing off its speed or its HP (Tyler, 2026-12-22). Off the drawn taxi's box, streetprops' own
@@ -10809,26 +10836,26 @@ function driveThruSpeaker() {
 // speed, their own overtake, and the swing into a roadblock. The rule is `copLaysRubber` in
 // sim/traffic.js; this is only the pools. Rear wheels off the anchors the ambient body is built
 // at, and per car, so spacing and the once-per-slide squeal each follow their own car.
-const COP_REAR = wheelAnchors(CAR_LEN, CAR_W).find((w) => !w.front && w.z > 0);
+const COP_REAR = wheelAnchors(CAR_LEN, CAR_W).filter((w) => !w.front && w.z > 0)
+  .map(({ x, z }) => ({ x: x * TAXI_SCALE, z: z * TAXI_SCALE }))[0];
 const copSkidAt = new WeakMap();
 const copWasSliding = new WeakSet();
 /**
  * Rubber off the street race's loser as it skids in beside the winner — the cop's stamp (`copRubber`)
- * off its two back wheels, scaled up for the taxi, whose drawn body is TAXI_SCALE longer.
+ * off its two back wheels as drawn.
  */
 function raceRubber() {
   const car = raceSkid;
   if (!car || car.v < 0.5) { raceSkidAt = -Infinity; return; }
   if (car.travelled - raceSkidAt < 0.42) return;
   raceSkidAt = car.travelled;
-  const k = car.isTaxi ? TAXI_SCALE : 1;
   const fx = Math.cos(car.yaw);
   const fz = -Math.sin(car.yaw);
   const rx = Math.sin(car.yaw);
   const rz = Math.cos(car.yaw);
   for (const side of [-1, 1]) {
-    skids.add(car.x + (fx * COP_REAR.x + rx * side * COP_REAR.z) * k,
-      car.z + (fz * COP_REAR.x + rz * side * COP_REAR.z) * k, car.yaw);
+    skids.add(car.x + fx * COP_REAR.x + rx * side * COP_REAR.z,
+      car.z + fz * COP_REAR.x + rz * side * COP_REAR.z, car.yaw);
   }
 }
 
@@ -14219,6 +14246,11 @@ if (!shot && wantsDebugPanel) {
       mapShape: createMapShape({
         inspect, controller, canvas: renderer.domElement, aspect, seed,
         ready: () => !document.documentElement.classList.contains('booting') && !cityEntry.running?.(),
+        // ...and the things to smash (game/propplace.js).
+        smash: {
+          placed: placedProps, blocks: layout, blocked: propBlocked, seen: (x, z) => sightlineClear(x, 0.7, z),
+          sets: { hydrant: hydrants, fence: fences, street: streetProps },
+        },
       }),
       inspect, matEdit, citySeed: seed,
       crt, bloom, loco, daylight, sun, hemi, shadows: splitShadow, ao, gpu: Boolean(GPU),

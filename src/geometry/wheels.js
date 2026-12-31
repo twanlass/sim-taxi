@@ -15,6 +15,17 @@ import { color } from '../palette.js';
 //
 // geometry/lights.js (brake and turn-signal pods) sits beside this file for the identical reason.
 
+/**
+ * How much bigger than its own numbers every car is drawn: the taxi, the traffic, the police, the
+ * robo-taxis, the racer and the paparazzi, all one scale. The simulation stays in the unscaled space
+ * (`CAR_LEN` 3.4), so a gap or a hit between two cars is the same sum it always was. The taxi alone
+ * used to wear 1.18 with the traffic at 1, and beside a police car it read as a different size of
+ * vehicle; Tyler (2026-12-31) picked the midpoint for everyone, off side-by-sides on a street.
+ * The service trucks (fire engine, garbage truck, snowplow, the parked ramp truck) are built to
+ * their own size and do not wear it.
+ */
+export const CAR_SCALE = 1.09;
+
 // Doubled from the 0.32 / 0.26 they shipped at, because at that size the steering was invisible: a
 // wheel was about 5px long at play zoom and its whole travel from straight to full lock moved the
 // outline by roughly a pixel. Twice the radius is twice the lever arm the eye has to read the
