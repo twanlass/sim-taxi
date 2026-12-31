@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BEACON, beaconGeometry } from '../geometry/beacon.js';
+import { BEACON, beaconGeometry } from '../geometry/roofsiren.js';
 import { beamMaterial, coneGeometry } from '../geometry/lights.js';
 import { ROAD_Y } from '../sim/traffic.js';
 import { propMaterial } from '../util/geo.js';

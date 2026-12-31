@@ -1911,7 +1911,8 @@ puts back the dark blurred well and the NES B and A discs.
   the island's edge, 21.5 units past the ring road's centreline (`EDGE_REACH`: the slab's margin and
   half the fade, so the wall stands in the haze rather than at the ring road's kerb; the corners are
   the slab's own, grown to match; `?edgewall=classic` puts it back at the kerb, and the big city
-  always keeps that). The chase camera follows it half that far past the ring road
+  always keeps that). Where the fog of war keeps to a line drawn by hand ([city.md](city.md#the-fog-line)) the edge is
+  that line instead, 5 past it (`FOG_PAST`), where the fog has mostly closed. The chase camera follows it half that far past the ring road
   (`setFollowMargin`). The river's walls are the railings drawn on it (`RAIL_WALL` in
   game/freedrive.js, 2026-12-24; Tyler: "keep getting stuck on railings and edges. the collision geo
   doesn't tightly map to the visual meshes"): the embankment walk and each bridge's footway are one
@@ -6301,7 +6302,7 @@ light goes out and it spins and drops for three seconds (`stun` in `game/policeh
 the helicopter is. The squawk and the honk are silent until there are recordings of them. It used to bite.
 
 **The fake siren** (`siren`, `game/fakesiren.js`; Tyler, 2026-12-27) is a red light stuck on the back of the roof, with
-its cord run in at the driver's window (`geometry/beacon.js`). It is the same light as the picture on its button and shop card:
+its cord run in at the driver's window (`geometry/roofsiren.js`). It is the same light as the picture on its button and shop card:
 a black foot, a white collar and a tall round red lens. (It was the HUD's eight-sided 🚨 until 2026-12-28; `game/chasesiren.js` still draws that one, `sirenParts`.) **It is [an item](#the-item-slot): the player taps the slot to set it off, once**
 (`fire()`). Then it runs for 10 seconds, on Loco or off it, and falls off the roof. **The taxi turns cop blue for as long as it runs**
 (Tyler, 2026-12-28: "it looks like we're actually impersonating a cop"): the color spreads down from the light in 0.55 s behind a bright edge,

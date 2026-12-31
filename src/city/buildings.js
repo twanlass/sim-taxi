@@ -1,3 +1,4 @@
+import { edgeLotParts, swapParts } from './blockswaps.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FINISH, bakeColor, bakeColors, hash01, propMaterial, setFinish, stampEntry } from '../util/geo.js';
@@ -1902,6 +1903,8 @@ export function createBuildings(rng, blocks) {
   // went red on a tower that had nothing to do with the car wash, halving a kerb mark three blocks
   // away. So its lots are split, chosen among and built exactly as before, into a scratch array
   // that is disposed of — `ghost` — and every other tower comes out as it would with no car wash.
+  // So are the lots of the block a hand-bent street bites into (city/sweep.js); it is built again below.
+  const bitten = blocks.bends?.find((b) => b.kind === 'sweep') ?? null;
   const lots = [];
   for (const block of blocks) {
     if (block.type !== 'built' && block.type !== 'roadside') continue;
@@ -1912,7 +1915,7 @@ export function createBuildings(rng, blocks) {
     // the draws hold, then each lot is moved back behind it (`fitLot` in city/yjunction.js).
     for (const cut of splitLot(x0, z0, x1, z1, 2, rng)) {
       const { lot, block: on } = blocks.bends?.find((b) => b.kind === 'y')?.fitLot(block, cut) ?? { lot: cut, block };
-      lots.push({ lot, block: on, ghost: block.type === 'roadside' });
+      lots.push({ lot, block: on, ghost: block.type === 'roadside' || Boolean(block.swap) || block === bitten?.lower[0] });
     }
   }
 
@@ -2070,6 +2073,25 @@ export function createBuildings(rng, blocks) {
     parts.push(...built);
     entrySites.push({ x, z, r, rand });
   }
+
+  // The blocks a building was put on by hand (city/blockswaps.js), whose own lots were ghosts above.
+  // ...and the industry across the west ring road, which is on no block at all.
+  for (const { parts: built, x, z, r } of [...blocks.filter((b) => b.swap).map(swapParts), ...edgeLotParts()]) {
+    const rand = hash01(x, z);
+    for (const part of built) stampEntry(part, x, z, rand);
+    parts.push(...built);
+    entrySites.push({ x, z, r, rand });
+  }
+
+  // The block inside a hand-bent street, on the lots the bend leaves it and off a stream of its own.
+  bitten?.lots.forEach(({ lot, block }, k) => {
+    const from = parts.length;
+    const b = buildableOf(lot);
+    buildTower(lot, block, makeRng(7001 + block.bi * 31 + block.bj * 17 + k), parts, { decks: [], pitched: 0 });
+    const rand = hash01(b.cx, b.cz);
+    for (let n = from; n < parts.length; n++) stampEntry(parts[n], b.cx, b.cz, rand);
+    if (parts.length > from) entrySites.push({ x: b.cx, z: b.cz, r: Math.max(b.w, b.d) / 2, rand });
+  });
 
   // The vet clinic: one ordinary shop, left exactly as it was built, that gets a dog's head on its
   // roof and an OPEN sign in its window (city/vetclinic.js). Chosen last and by hash, so it moves

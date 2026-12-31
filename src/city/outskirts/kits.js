@@ -67,11 +67,14 @@ const OLDTOWN = {
 // No overhang in x, so neighbours of different heights butt cleanly.
 const sideWins = (w, y, h, ww) => [-1, 1].map((sx) => B(0.08, h, ww, sx * w / 2, y, 0, INK));
 const pent = (w, y, z, out = 0.8, col = TILE) => convex([[-w / 2, y + 0.4, z], [w / 2, y + 0.4, z], [-w / 2, y, z + out], [w / 2, y, z + out], [-w / 2, y + 0.22, z], [w / 2, y + 0.22, z], [-w / 2, y - 0.18, z + out], [w / 2, y - 0.18, z + out]], [[0, 1, 3, 2], [4, 5, 7, 6], [0, 1, 5, 4], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]], col, MAT.TILE);
+// A low tiled roof falling to the street. Not a flat slab: tile courses are laid down a roof's fall line
+// (`onPlane` in city/procmat.js), and a level one has none, so it drew as plain orange.
+const leanTo = (w, front, back, d, y) => convex([[-w / 2, y, d / 2], [w / 2, y, d / 2], [w / 2, y + front, d / 2], [-w / 2, y + front, d / 2], [-w / 2, y, -d / 2], [w / 2, y, -d / 2], [w / 2, y + back, -d / 2], [-w / 2, y + back, -d / 2]], [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]], TILE, MAT.TILE);
 const ROW = {
   mision: (w, dep, n, r, col) => { const fl = 2.5, h = n * fl + 0.3, zf = dep / 2; const nw = w > 3.6 ? 3 : 2;
     const out = [B(w, h, dep, 0, 0, 0, col, 0, MAT.STUCCO), B(0.9, 1.8, 0.08, r.range(-w / 5, w / 5), 0, zf, r.pick(['#2E6FA8', '#2F8F6A', '#B5432F', TIMBER]))];
     if (r.chance(0.55)) out.push(G(w, dep * 0.3, dep + 0.5, 0, h, 0, TILE, 'x', 0, MAT.TILE));
-    else { out.push(B(w, 0.25, dep + 0.14, 0, h, 0, TILE, MAT.TILE)); if (r.chance(0.5)) out.push(B(w * 0.5, 0.55, 0.4, 0, h + 0.25, zf - 0.2, col, 0, MAT.STUCCO), B(w * 0.25, 0.4, 0.4, 0, h + 0.8, zf - 0.2, col, 0, MAT.STUCCO)); }
+    else { out.push(leanTo(w, 0.25, 0.6, dep + 0.14, h)); if (r.chance(0.5)) out.push(B(w * 0.5, 0.55, 0.4, 0, h + 0.25, zf - 0.2, col, 0, MAT.STUCCO), B(w * 0.25, 0.4, 0.4, 0, h + 0.8, zf - 0.2, col, 0, MAT.STUCCO)); }
     for (let k = 1; k < n; k++) out.push(...winsZ(w, k * fl + 0.7, zf, nw, 1.3, 0.6), ...sideWins(w, k * fl + 0.7, 1.3, 0.6));
     if (r.chance(0.5)) { out.push(B(w - 0.3, 0.12, 0.7, 0, fl, zf + 0.35, TIMBER), B(w - 0.3, 0.6, 0.06, 0, fl + 0.12, zf + 0.67, TIMBER)); for (const x of [-w / 2 + 0.25, w / 2 - 0.25]) out.push(B(0.12, fl, 0.12, x, 0, zf + 0.62, TIMBER)); }
     else if (r.chance(0.6)) out.push(pent(w - 0.2, fl - 0.35, zf));
@@ -129,21 +132,21 @@ const ROW = {
     return out; },
   // Industrial: a brick or block shed, a strip of factory glazing, a roller door, a sawtooth or flat roof with a vent.
   industrial: (w, dep, n, r, col) => { const fl = 3.0, h = n * fl + 0.3, zf = dep / 2; const GLASS = '#3A5568', METAL = '#8E979C';
-    const out = [B(w, h, dep, 0, 0, 0, col, 0, col === '#9B9A92' ? MAT.CONCRETE : MAT.BRICK), B(w, 0.5, dep + 0.06, 0, 0, 0, '#5A5F66'), B(w * 0.45, 2.2, 0.08, -w / 8, 0, zf, METAL), B(w + 0.06, 0.25, dep + 0.06, 0, h - 0.25, 0, '#C9C3B4')];
+    const out = [B(w, h, dep, 0, 0, 0, col, 0, col === '#9B9A92' ? MAT.CONCRETE : MAT.BRICK), B(w + 0.06, 0.5, dep + 0.06, 0, 0, 0, '#5A5F66'), B(w * 0.45, 2.2, 0.08, -w / 8, 0, zf, METAL), B(w + 0.06, 0.27, dep + 0.06, 0, h - 0.25, 0, '#C9C3B4')];
     for (let k = 0; k < n; k++) { if (k) out.push(B(w - 0.6, 1.1, 0.08, 0, k * fl + 0.9, zf, GLASS)); out.push(...[-1, 1].map((sx) => B(0.08, 1.0, dep - 1.0, sx * w / 2, k * fl + 1.5, 0, GLASS))); }
     if (r.chance(0.55)) { const nt = dep > 4.5 ? 3 : 2; for (let i = 0; i < nt; i++) { const zc = -zf + (dep / nt) * (i + 0.5); out.push(G(w, 1.0, dep / nt, 0, h, zc, METAL, 'x', 1, MAT.SEAM), B(w - 0.4, 0.6, 0.06, 0, h + 0.2, zc + dep / nt / 2, GLASS)); } }
     else out.push(B(0.9, 0.7, 0.9, w / 5, h, -dep / 5, METAL), CY(0.3, 0.36, 2.4, -w / 4, h, -dep / 4, '#7A4638', 10));
     return out; },
 };
 /** A perimeter block: attached houses along every street edge, a courtyard left open behind them. */
-export function rowBlock(b, styleId, rng, landmark = null, cap = 4, sides = 'all') {
-  const sid = typeof styleId === 'function' ? styleId : () => styleId; const out = []; const DEP = 3.4, IN = 0.5;
+export function rowBlock(b, styleId, rng, landmark = null, cap = 4, sides = 'all', DEP = 3.4, roomFor = 9.5) {
+  const sid = typeof styleId === 'function' ? styleId : () => styleId; const out = []; const IN = 0.5;
   const run = (len, storeys, place) => { let a = 0; while (a < len - 0.01) { let w = rng.range(2.9, 4.4); if (len - a - w < 2.9) w = len - a; const n = storeys();
     const id = sid(); for (const g of ROW[id](w, DEP, n, rng, rng.pick(KITS[id].cols))) { place(g, a + w / 2); out.push(g); } a += w; } };
   const mixed = () => Math.min(cap, rng.pick([2, 2, 3, 3, 3, 4]));
   const X0 = b.x0 + IN, X1 = b.x1 - IN, Z0 = b.z0 + IN, Z1 = b.z1 - IN; const y = BASE;
   const deep = Z1 - Z0 >= 9.5;
-  if (landmark && deep) {
+  if (landmark && Z1 - Z0 >= roomFor) {
     for (const g of STRUCTURES[landmark]()) { g.translate(b.x1 - 3.6, y, (b.z0 + b.z1) / 2); out.push(g); }
     run(Z1 - Z0, () => 2, (g, t) => { g.rotateY(Math.PI / 2); g.translate(X0 + DEP / 2, y, Z1 - t); });
     return out;

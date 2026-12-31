@@ -91,6 +91,72 @@ Every feature that only makes sense on it — those, plus the L's turn west — 
 The extra row is the one asymmetry, and it is **water** — see [river.md](river.md). Land is still a
 square (25 blocks); the extra row is what stops the river costing the map a street or a landmark.
 
+## Buildings placed by hand
+
+`BLOCK_SWAPS` in `city/blockswaps.js` puts a chosen structure on a chosen block of one city: on seed
+296, E3 is the mission church. Blocks are named by column A to E (`bi`) and row 1 to 6 (`bj`). The
+block's own lots are still drawn and then thrown away, the way the roadside block's are, so a swap
+moves nothing else. Only an ordinary built block can take one; `planSwaps` throws on any other.
+
+A street can be bent by hand too. `ROAD_SWEEPS` in the same file names it, and `city/sweep.js` builds it:
+on 296 the street between A6 and B6 leaves its line and sweeps 45° (`angle`) into the south ring road, 9.65 units
+further along than it was. A6's park grows out to the new kerb, and B6 is rebuilt as two smaller lots. The
+grid indices are the ones they always were, as at the Y. The tight turn round the park's point is no turn
+(`tight` in `legalExits`), so coming down the curve is left only; by 30° or less there is room for the right as well. It has to go to `createLayout` as
+`sweeps`, since the road network is baked in there. Its mouth has a zebra and a stop line of its own
+(`streetMarkings`, city/markings.js).
+
+The river can be bent by hand as well (`RIVER_BENDS`, [river.md](river.md#the-bend-past-the-west-ring-road-handmapclassic)).
+
+A loading bay is cut into the land beside the same road, south of the river (`LAY_BYS`; `city/layby.js`; Tyler, 2026-12-30:
+"lets add a little loading zone here"): the kerb swings 5 units out and back over 37, painted green along the straight,
+and the walk goes round behind it and straight on south into the fog. Its asphalt is the slab's own (`bendNotch`, ground.js),
+the fog has a clearing round it (`FOG_LINES`), and the taxi drives in at road height (`inBay`). No lane goes in, so
+the traffic drives past.
+
+Two lots stand outside the west ring road on 296 (`EDGE_LOTS`; Tyler, 2026-12-30): the police station
+(`city/policestation.js`) across from the gas station, at the end of the bend's land, which stops on the line of A2's
+kerb (`bendLand`, grid.js), and the factory with three sheds round it across from A1 and A2, on a kerbed yard of its
+own with pavements 2 deep, as the city's are. An alley runs between the two, shut off by a chain link fence
+(`city/chainlink.js`; Tyler, 2026-12-30: "add a lil chainlink fence between the buildings") that the taxi cannot get through. The station is an old New York precinct house, brick over
+three stone arches with Cloud City's flag flying on its roof (`city/cityflag.js`), and a stone garage beside it with two tall blue doors; its lamps glow, its flag moves and its two parked cruisers are models of their own, so those are not in the
+city's mesh (`createPoliceYard`). The sheds come from the outskirts' industrial kit. The buildings are merged into the city's mesh, so they
+rise with it and the taxi hits them. No road reaches them, so nobody hails or is dropped off there. The fog of war
+comes in to the backs of both (`FOG_LINES`, [below](#the-fog-line)), and their roofs stand up out of it.
+
+`?handmap=classic` turns off everything placed by hand.
+
+### Shaping the bends in Edit mode
+
+`?dev`, Edit (`I`), **Shape the map** (Tyler, 2026-12-30: "can you give me a tool to adjust the bend /
+curve?"; `game/mapshape.js`, dev server only). The river has three handles, for where it starts to turn, how
+steeply its middle runs and how far down it goes, a pair of small white ones on the banks at each of those
+for how wide it is there, and the street has one, for where it meets the ring. The
+sliders say the same things and one more: how round the river's turns are.
+
+A drag moves an outline. **Rebuild** reloads the page to build the city in that shape and puts the camera
+back: the roads, the trees, the collision and the boats are all made from these numbers at boot. The unsaved
+numbers wait in localStorage (`SHAPE_STASH`), read only under `?dev` on the dev server. **Save** writes them
+into `city/blockswaps.js` and "Reset all to source" drops them.
+
+The river is held clear of the ring road, wide enough for a barge (9.5 at least) and round enough for both
+its turns (`fitBend`, sandbar.js), so moving one slider can move another. The street goes from 10° to 46°: at 48 cars cut 1.7 units across the
+junction to the next corner (`SWEEP_LIMITS`).
+
+### The fog line
+
+**Fog line**, beside Shape the map (Tyler, 2026-12-30: "can you make a tool so I can edit the fog boundary line?";
+`game/fogshape.js`, dev server only). The fog of war keeps to a loop of points round the whole city (`FOG_LINES`,
+`city/blockswaps.js`) and the tool drags them: press on the line to put one in, right-click or Alt-click to take one
+out, ⌘Z to undo, **Whole map** to fit it on screen. The fog moves under the drag. The trees and the grass keep out of
+the fog as it was when the city was built, so **Rebuild** replants them. Every drop is kept in `SHAPE_STASH`, and
+**Save** writes the loop into the source. How the bank is measured from it is in
+[rendering.md](rendering.md#the-fog-of-war--gameedgefogjs).
+
+**The taxi's wall goes with the line**, 5 units past it (`FOG_PAST`, game/freedrive.js; Tyler, 2026-12-30: "does
+collision follow the fog line?"), read off the same map as the shaders, so it moves under the drag too. The roads are open
+whatever the line does, and nothing stops it being dragged in over one: the first wisps are 7 units inside it.
+
 ## Direction encoding
 
 Directions are `0..3` meaning `+X, +Z, -X, -Z`. The ordering is chosen so that:
@@ -1559,7 +1625,7 @@ This is the one generation step that can silently break the game, so the probe a
 no vehicle is ever inside a park's bounds, **and** all 5,184 `(approach, destination)` pairs remain
 routable. Closing the wrong pair of roads could strand a corner of the city with no error at all.
 
-Now that the city seed is random each load ([architecture.md](architecture.md#seeding)),
+Because a city seed can be rolled (`?seed=random`, [architecture.md](architecture.md#seeding)),
 `main.js` runs `isCityConnected()` (grid.js) after every `createLayout` and rerolls the seed if
 the directed state graph isn't strongly connected. Two BFS passes on 144 nodes — cheap, and it
 never gets to spend time meshing a broken city.

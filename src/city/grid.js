@@ -32,13 +32,14 @@ export const BIG_CITY = typeof location !== 'undefined'
     ? new URLSearchParams(location.search).get('city') === 'big'
     : storedBigCity())
   : globalThis.process?.env?.CITY === 'big';
-// **The outskirts** (Tyler, 2026-12-28: "add another block all around the map"): the island is a
-// block bigger on every side, 7 × 8 with 49 of them land, and that ring is built as four
-// neighbourhoods of its own rather than as more downtown (city/outskirts/index.js). `?city=classic`
-// (`CITY=classic` headless) is the 5 × 6 island it grew from.
+// **The outskirts**, only under `?city=outskirts` (`CITY=outskirts` headless): the island a block
+// bigger on every side, 7 × 8 with 49 of them land, and that ring built as four neighbourhoods of
+// its own rather than as more downtown (city/outskirts/index.js). Tried as the default from
+// 2026-12-28 to 2026-12-30, when Tyler took the map back to the 5 × 6 island to place new blocks and
+// roads on it by hand.
 export const OUTSKIRTS = !BIG_CITY && (typeof location !== 'undefined'
-  ? new URLSearchParams(location.search).get('city') !== 'classic'
-  : globalThis.process?.env?.CITY !== 'classic');
+  ? new URLSearchParams(location.search).get('city') === 'outskirts'
+  : globalThis.process?.env?.CITY === 'outskirts');
 export const GRID_I = BIG_CITY ? 6 : OUTSKIRTS ? 7 : 5;  // block columns
 // The L train runs north-south, down the north-south arterial (Tyler, 2026-10-13: across the river
 // rather than beside it). `?lroute=classic` keeps the old east-west line. Here rather than in
@@ -59,7 +60,7 @@ export const LTRAIN_WEST = BIG_CITY && LTRAIN_NS && (typeof location !== 'undefi
   : globalThis.process?.env?.LTRAINWEST !== 'classic');
 // A row more than columns, because **one of the rows is the river** (`city/river.js`). The city is
 // a block row taller than it is wide so that the water costs it neither a street nor a buildable
-// block: 36 of the 42 blocks are land, a 6×6 city's worth (25 of 30, a 5×5's, under `?city=classic`).
+// block: 36 of the 42 blocks are land, a 6×6 city's worth (25 of 30, a 5×5's, on the default island).
 export const GRID_J = BIG_CITY ? 7 : OUTSKIRTS ? 8 : 6;  // block rows, one of them water
 // How wide an ordinary street is (Tyler, 2026-10-17: "making the streets a little bit wider ... I
 // want to see if it helps gameplay feel less cramped"). `touch` takes a street from 8 to 9;
@@ -599,6 +600,29 @@ export function setParkwayMid(at) { parkwayMid = at ?? null; }
 export const isParkwayMid = (i, j) => (parkwayMid !== null && parkwayMid.i === i && parkwayMid.j === j)
   || Boolean(movedNodes.get(`${i},${j}`)?.mid);
 
+/**
+ * A bend put in the river by hand, or null: `{ x, drop }`, where west of `x` the channel turns toward +Z,
+ * runs down past the ring road and turns west again `drop` further on (city/sandbar.js draws it). Out past
+ * every road and bridge, so nothing on the grid moves for it. City data, set by `createLayout`.
+ */
+let handBend = null;
+export const setRiverBend = (bend) => { handBend = bend; };
+export const riverBend = () => handBend;
+
+/**
+ * Lots put outside the west ring road by hand (`EDGE_LOTS`, city/blockswaps.js), or an empty list. No road
+ * reaches them and nothing on the grid moves for them. City data, set by `createLayout`.
+ */
+let handLots = [];
+export const setEdgeLots = (lots) => { handLots = lots; };
+export const edgeLots = () => handLots;
+
+/** The loading bay put beside the west ring road by hand (`LAY_BYS`, city/blockswaps.js), or null. It is cut from the
+ *  land of the river's bend, so there is none without that. City data, set by `createLayout`. */
+let handBay = null;
+export const setLayBy = (bay) => { handBay = bay; };
+export const layBy = () => (riverBend() ? handBay : null);
+
 /** The block row the river runs down, or null. */
 export const riverRow = () => riverRowIndex;
 
@@ -629,6 +653,12 @@ export function riverRoadKerbs() {
     z1: lineZ(riverRowIndex + 1) - halfRoadX(riverRowIndex + 1),
   };
 }
+
+/**
+ * How far along the west ring road the land beside the river's bend runs, from the bank roads' kerbs: up from the north one
+ * (-1) to the line of the kerb across the next street, and down from the south one.
+ */
+export const bendLand = (side) => (side < 0 ? riverRoadKerbs().z0 - lineZ(riverRowIndex - 1) + halfRoadX(riverRowIndex - 1) : 45);
 
 /**
  * The two abutment lines: what a bridge spans, and where a crossing road stops being on land. The bank
@@ -750,7 +780,10 @@ export function harborBasin() {
 export function legalExits(dIn, i, j) {
   const out = [];
   for (const d of [dIn, rightOf(dIn), leftOf(dIn)]) {
-    if (d === dIn && bendNode(i, j)?.fork && isBentSegment(i, j, d)) continue;
+    const bend = bendNode(i, j);
+    // A hand-bent street's tight pair is a corner on the grid, so it names the two arms (city/sweep.js).
+    if (bend?.tight ? bend.tight.includes(d) && bend.tight.includes(opposite(dIn))
+      : d === dIn && bend?.fork && isBentSegment(i, j, d)) continue;
     if (nextIntersection(d, i, j) && !isSegmentClosed(i, j, d)) out.push(d);
   }
   return out;

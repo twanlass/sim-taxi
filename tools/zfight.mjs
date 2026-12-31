@@ -38,6 +38,7 @@ import { VIEW_DIR } from '../src/game/camera.js';
 import { sinkShadowCaster } from '../src/game/scene.js';
 import { findZFighting, describeZFighting } from '../src/util/zfight.js';
 import { createLayout } from '../src/city/layout.js';
+import { edgeLotsOf, fogLineOf, layByOf, planSwaps, riverBendOf, sweepsOf } from '../src/city/blockswaps.js';
 import { createGround } from '../src/city/ground.js';
 import { createManholes } from '../src/city/manholes.js';
 import { createAsphaltPatches } from '../src/city/asphaltpatch.js';
@@ -57,6 +58,10 @@ import { createBurgerJoint } from '../src/city/burgerjoint.js';
 import { createVetClinic } from '../src/city/vetclinic.js';
 import { createDonutShop } from '../src/city/donutshop.js';
 import { parkedCruiser } from '../src/sim/police.js';
+import { setEdgeFogLine } from '../src/game/edgefog.js';
+import { createChainlink } from '../src/city/chainlink.js';
+import { createPoliceYard } from '../src/city/policestation.js';
+import { BASE as LOT_BASE } from '../src/city/outskirts/kits.js';
 import { createBillboard } from '../src/city/billboard.js';
 import { createCrane } from '../src/city/crane.js';
 import { planFences } from '../src/city/fences.js';
@@ -68,7 +73,7 @@ import { createHydrants } from '../src/game/hydrants.js';
 import { createGraveyard } from '../src/city/graveyard.js';
 import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation } from '../src/city/gasstation.js';
-import { planRampTrucks } from '../src/game/ramptruck.js';
+import { planRampTrucks, standRampTruck } from '../src/game/ramptruck.js';
 import { createRampTruckMesh } from '../src/geometry/ramptruck.js';
 import { roadsideKind } from '../src/city/roadside.js';
 import { createLTrain } from '../src/game/ltrain.js';
@@ -94,7 +99,8 @@ const SEEDS = [1, 7, 11, 16, 23, 29, 121, 296];
 /** The static city, in main.js's order and off main.js's seed offsets. */
 function buildCity(seed) {
   const scene = new THREE.Scene();
-  const layout = createLayout(makeRng(seed));
+  const layout = planSwaps(createLayout(makeRng(seed), { sweeps: sweepsOf(seed), bend: riverBendOf(seed), lots: edgeLotsOf(seed), bay: layByOf(seed) }), seed);
+  setEdgeFogLine(fogLineOf(seed));
   const add = (name, object) => {
     if (!object) return;
     object.name ||= name;
@@ -160,6 +166,8 @@ function buildCity(seed) {
   if (layout.burgerBlock) add('burger', createBurgerJoint(layout.burgerBlock, makeRng(seed + 111)).group);
   if (city.vet) add('vet', createVetClinic(city.vet).group);
   if (city.donut) add('donut', createDonutShop(city.donut, { makeCruiser: parkedCruiser }).group);
+  add('police-yard', createPoliceYard({ makeCruiser: parkedCruiser, y: LOT_BASE })?.group);
+  add('chainlink', createChainlink(LOT_BASE)?.mesh);
   city.billboards.forEach((b, i) => add(`billboard-${i}`, createBillboard(b).group));
   if (city.crane) add('crane', createCrane(city.crane, makeRng(seed + 547)).group);
   if (layout.roadsideBlock) {
@@ -175,8 +183,7 @@ function buildCity(seed) {
   // The parked ramp trucks, on the tarmac they stand on. No height field here, so more places qualify.
   for (const p of planRampTrucks(makeRng(seed + 811), layout)) {
     const rig = createRampTruckMesh();
-    rig.position.set(p.x, 0, p.z);
-    rig.rotation.y = p.yaw;
+    standRampTruck(rig, p);
     add('ramp-truck', rig);
   }
   createLTrain(scene, makeRng(seed + 421), { intro: false });

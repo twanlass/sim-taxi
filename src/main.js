@@ -19,7 +19,7 @@ import { inkAs, inkState } from './game/inkclass.js';
 import { enableGlow, glowState } from './game/gpubloom.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // First, before anything builds a material: it patches three's fog chunk for every program.
-import { EDGE_FOG, createEdgeFogFloor, tickEdgeFog } from './game/edgefog.js';
+import { EDGE_FOG, createEdgeFogFloor, grassInFog, setEdgeFogLine, tickEdgeFog } from './game/edgefog.js';
 import { makeRng } from './util/rng.js';
 import { findZFighting, describeZFighting } from './util/zfight.js';
 import { createScene, sinkShadowCaster, setHazeTop, HAZE_TOP } from './game/scene.js';
@@ -63,6 +63,7 @@ import { createBoats } from './game/boats.js';
 import { createHarborShips } from './game/harborships.js';
 import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bridge.js';
 import { createOutskirts } from './city/outskirts/index.js';
+import { edgeLotsOf, fogLineOf, planSwaps, layByOf, riverBendOf, sweepsOf } from './city/blockswaps.js';
 import { createBuildings } from './city/buildings.js';
 import { planFences } from './city/fences.js';
 import { createFences } from './game/fencesmash.js';
@@ -78,6 +79,9 @@ import { createGarage, LANDMARK as GARAGE_LANDMARK } from './city/garage.js';
 import { createBurgerJoint, SIGN_SPIN, LANDMARK as BURGER_LANDMARK } from './city/burgerjoint.js';
 import { createVetClinic, VET_CLASSIC } from './city/vetclinic.js';
 import { createDonutShop, DONUT_CLASSIC } from './city/donutshop.js';
+import { createChainlink } from './city/chainlink.js';
+import { createPoliceYard } from './city/policestation.js';
+import { BASE as LOT_BASE } from './city/outskirts/kits.js';
 import { createBillboard, BILLBOARD_CLASSIC } from './city/billboard.js';
 import { createCrane, CRANE_CLASSIC } from './city/crane.js';
 import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK, wallFaces as graveWallFaces, WALL_DIMS as GRAVE_WALL } from './city/graveyard.js';
@@ -170,7 +174,7 @@ import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, S
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import {
-  planRampTrucks, createRampTrucks, rampTruckLaunches, rampTruckCapsules, parkRampTrucks,
+  planRampTrucks, createRampTrucks, rampTruckLaunches, rampTruckCapsules, parkRampTrucks, underRampTruck,
 } from './game/ramptruck.js';
 import { createPlow, PLOWED } from './game/plow.js';
 import { createRoboTaxis, shiftRobos } from './game/robotaxi.js';
@@ -286,6 +290,7 @@ import { createPause } from './game/pause.js';
 import { createInspect } from './game/inspect.js';
 import { createMatEdit } from './game/matedit.js';
 import { createTuneSave } from './game/tunesave.js';
+import { createMapShape } from './game/mapshape.js';
 import { tagFx, createCleanView } from './game/cleanview.js';
 import {
   findRoute, findRouteVia, findRouteOnto, findRouteAlong, planOrigin, crossingOrigin, carryOn, setBigAirRoute,
@@ -384,8 +389,8 @@ if (!import.meta.env.DEV && !isNative() && 'serviceWorker' in navigator) {
 }
 
 const shot = getActiveShot();
-// A fresh city every load. `?seed=N` still pins one you want to replay, and shot mode always
-// pins to a known layout so screenshots stay comparable. On the ~1-in-a-lot chance a random
+// One city (`CITY_SEED`), or `?seed=N` for another and `?seed=random` for a fresh one; shot mode
+// always pins to a known layout so screenshots stay comparable. On the ~1-in-a-lot chance a random
 // pair of park closures makes some corner unreachable, reroll until the router can plan any
 // (from, to) — the fare loop depends on that never being false.
 let seed = getSeed({ deterministic: Boolean(shot) });
@@ -403,11 +408,13 @@ while (true) {
   const wanted = seedPinned || YJUNCTION_CLASSIC ? 0
     : attempts <= PAIR_TRIES && !VJUNCTION_CLASSIC ? 2
     : attempts <= PAIR_TRIES + 16 ? 1 : 0;
-  layout = createLayout(makeRng(seed), { accept: (bends) => bends.length >= wanted });
+  layout = createLayout(makeRng(seed), { accept: (bends) => bends.length >= wanted, sweeps: sweepsOf(seed), bend: riverBendOf(seed), lots: edgeLotsOf(seed), bay: layByOf(seed) });
   if (layout && isCityConnected()) break;
   if (attempts > PAIR_TRIES + 32) throw new Error('city seed generator kept producing disconnected layouts');
   seed = (Math.random() * 0xffffffff) >>> 0;
 }
+setEdgeFogLine(fogLineOf(seed));   // before the trees and the grass, which keep out of the fog
+planSwaps(layout, seed);    // the buildings put there by hand (city/blockswaps.js)
 const runSeed = getRunSeed(seed, Boolean(shot));    // this run's situation — random unless pinned
 // The courier layer: on in an ordinary run, off in shot mode, and `?parcels=0`/`?parcels=1` beats
 // both — see getParcelsPin for why the default is not a constant.
@@ -1374,7 +1381,8 @@ const lColumns = new URLSearchParams(window.location.search).get('ltrain') !== '
   ? (() => { const plan = planLTrain(); return plan ? plan.columns.map((a) => plan.world(a)) : []; })() : [];
 const grass = createGrass(makeRng(seed + 122), layout, props, {
   rng: makeRng(seed + 123),
-  areas: [northPark?.grass, parkShoreStrip?.grass, southShore?.grass, ...(river?.sandbar?.grass ?? [])].filter(Boolean),
+  // Thinned to nothing under the fog of war (`grassInFog`, game/edgefog.js).
+  areas: [northPark?.grass, parkShoreStrip?.grass, southShore?.grass, ...(river?.sandbar?.grass ?? [])].filter(Boolean).map(grassInFog),
   avoid: (x, z, reach) => lColumns.some((c) => Math.abs(x - c.x) < LTRAIN_DIMENSIONS.FOOTING_W / 2 + reach
     && Math.abs(z - c.z) < LTRAIN_DIMENSIONS.FOOTING_W / 2 + reach),
 }, graveyard ? { area: graveyard.grass, rng: makeRng(seed + 124) } : null);
@@ -1538,6 +1546,14 @@ if (donut) {
   scene.add(donut.group);
   donut.occluders.forEach(markOccluder);
 }
+// The police station's lamps and its two parked cruisers (city/policestation.js); the building is in the city's mesh.
+const policeYard = createPoliceYard({ makeCruiser: parkedCruiser, y: LOT_BASE });
+if (policeYard) {
+  scene.add(policeYard.group);
+  policeYard.occluders.forEach(markOccluder);
+}
+const chainlink = createChainlink(LOT_BASE);   // across the alley beside it
+if (chainlink) scene.add(chainlink.mesh);
 // The rooftop billboards: the robo-taxi company's and the action movie's, on the widest flat roofs (city/billboard.js).
 // Scenery only, and in the sightline field below, so no fare lands on a corner it hides. Null on
 // `?billboard=classic` or a city with no roof that fits.
@@ -2923,6 +2939,7 @@ if (depotPanes) markEmissive(depotPanes, 'window');
 if (vet) markEmissive(vet.glow, 'window');
 // ...and the donut shop's, which is the same sign.
 if (donut?.glow) markEmissive(donut.glow, 'window');
+if (policeYard) markEmissive(policeYard.glow, 'window');
 // Dub Burger's three lamps, the same, and AUTO MATE's neon and face.
 for (const board of billboards) for (const [mesh, kind] of board.glow) markEmissive(mesh, kind);
 // The crane's two aircraft-warning lamps, the same.
@@ -3340,6 +3357,8 @@ const rampTruckPlan = planRampTrucks(makeRng(seed + 811), layout, {
     ...(donutSite?.carPoints ?? []).map((p) => ({ ...p, r: 4 }))],
 });
 parkRampTrucks(rampTruckPlan);
+// It is half up on the pavement, so the lamp that stood there goes; the people walk round it (`NEIGHBOR_POINTS`).
+lamps?.fell((x, z) => underRampTruck(rampTruckPlan, x, z, 0.3));
 // Where big letters may stand in the street: the title's words and the letter hunt. What the camera sees
 // past, and what is already in the road.
 const lettersSeen = (() => {
@@ -3376,6 +3395,7 @@ const freeDrive = steerFree && stick ? createFreeDrive({
     ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
     ...(SKATE_WALL && !SKATE_RIDE && props.skatepark ? skateSolids(props.skatepark) : []),
     ...(graveyard?.solids?.boxes ?? []),
+    ...(chainlink ? [chainlink.box] : []),
   ],
   posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
   // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);
@@ -3624,7 +3644,8 @@ const turf = tagFx(scene, () => createTurf(scene, makeRng(seed + 79)));
 // game/streetprops.js. City seed for where they stand, after the sightline field exists (they only
 // go where the camera can see them) and clear of the rain's street lamps. Run seed for the spray.
 const lampSpots = lamps?.spots.map((p) => ({ x: p.px, z: p.pz })) ?? [];
-const streetPropPlan = planStreetProps(makeRng(seed + 211), layout, [...lampSpots, ...(donutSite?.carPoints ?? [])]);
+const streetPropPlan = planStreetProps(makeRng(seed + 211), layout, [...lampSpots, ...(donutSite?.carPoints ?? [])])
+  .filter((p) => !underRampTruck(rampTruckPlan, p.x, p.z, 0.8));
 // The square by the V's (café tables, newspaper boxes) and the riverwalk's go after the plan the native bake reads.
 const riverwalk = planRiverwalk();
 const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props, ...planParkBenches(props)], { dust, rng: makeRng(runSeed + 212) });
@@ -3779,6 +3800,8 @@ const NEIGHBOR_POINTS = [
   ...(props.statue ? [{ x: props.statue.x, z: props.statue.z, r: 3 }] : []),
   ...(props.boombox ? [{ x: props.boombox.x, z: props.boombox.z, r: 0.8 }] : []),
   ...props.benches.map((p) => ({ x: p.x, z: p.z, r: 0.9 })),
+  ...rampTruckPlan.flatMap(({ capsule: c }) => [0, 0.2, 0.4, 0.6, 0.8, 1].map((u) => (
+    { x: c.ax + (c.bx - c.ax) * u, z: c.az + (c.bz - c.az) * u, r: c.r }))),
 ];
 /** What a neighbor can stand next to: a kerb, a bench, a lawn. Taller than this is in the way. */
 const NEIGHBOR_STEP = 0.9;
@@ -3801,7 +3824,7 @@ function neighborClear(x, z, r) {
 // already on the kerb, and the neighbors walk round them.
 const hydrantPlan = planHydrants(makeRng(seed + 827), layout, (x, z, r) => neighborClear(x, z, r)
   && !streetPropPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 2.5)
-  && !rampTruckPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 7));
+  && !rampTruckPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 7) && !underRampTruck(rampTruckPlan, x, z, 0.8));
 NEIGHBOR_POINTS.push(...hydrantPlan.map((p) => ({ x: p.x, z: p.z, r: 0.45 })));
 const hydrants = createHydrants(scene, [...hydrantPlan, ...riverwalk.hydrants], { rng: makeRng(runSeed + 829), airborne: airborneHeight });
 const NEIGHBOR_DOORS = NEIGHBORS_CLASSIC ? [] : entrances(cityFaces);   // the shop doors, for the lines
@@ -3831,7 +3854,7 @@ const cityEntry = createCityEntry({
   // anchor, so it comes up as a building rather than as a building and a door.
   meshes: [city.mesh, ...(outskirts?.meshes ?? []), ...city.glass, ...(city.frames ? [city.frames] : []), ...(city.domeMesh ? [city.domeMesh] : []), ...(westEdge ? [westEdge.towers, ...westEdge.glass] : []), ...(westEdge?.frames ? [westEdge.frames] : []), propsMesh, grass.mesh, canopyFuzz.mesh, ...(garage?.meshes ?? []),
     ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
-    ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []),
+    ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...(policeYard ? [policeYard.glow] : []), ...(chainlink ? [chainlink.mesh] : []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []),
     ...(lamps ? [lamps.posts, lamps.heads] : []),
     ...(props.courtMesh ? [props.courtMesh] : []), ...(props.skateMesh ? [props.skateMesh] : []),
     ...(props.pondMesh ? [props.pondMesh] : []), ...(graffiti ? [graffiti] : [])],
@@ -3839,7 +3862,7 @@ const cityEntry = createCityEntry({
   // depot's sign and the burger over the drive-through. See the `objects` note in
   // game/cityentry.js.
   objects: [...(garage ? [garage.entryObject] : []), ...(burger ? [burger.entryObject] : []),
-    ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []),
+    ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(policeYard?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []),
     ...(graveyard ? [graveyard.entryObject] : []),
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
     ...(neighbors?.entryObjects ?? []),
@@ -12166,6 +12189,8 @@ function tick() {
   // The car wash's brushes and curtain, and the tube man on its corner.
   roadside?.update(dt);
   tubeMan.update(dt);
+  // The flag over the police station.
+  policeYard?.update(dt);
   crane?.update(dt);
   manholeSteam.update(dt, traffic.taxi, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
   // And the sign on the depot's roof, on the same terms — see DEPOT_SPIN in city/garage.js.
@@ -14156,6 +14181,11 @@ if (!shot && wantsDebugPanel) {
   // first writes (it dispatches its sliders once on construction).
   if (import.meta.env.DEV && inspect) {
     createTuneSave({
+      // Handles for the river's bend and the curved street (game/mapshape.js).
+      mapShape: createMapShape({
+        inspect, controller, canvas: renderer.domElement, aspect, seed,
+        ready: () => !document.documentElement.classList.contains('booting') && !cityEntry.running?.(),
+      }),
       inspect, matEdit, citySeed: seed,
       crt, bloom, loco, daylight, sun, hemi, shadows: splitShadow, ao, gpu: Boolean(GPU),
       routeLine, routeBlendLocked: Boolean(blendParam || snow), blast, clouds, cityEntry,

@@ -15,19 +15,20 @@
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import {
-  Fn, If, abs, cameraWorldMatrix, dot, float, floor, fract, length, max, min, mix, output, positionWorld, rangeFogFactor,
-  reference, sRGBTransferEOTF, sRGBTransferOETF, select, sin, smoothstep, texture3D, uniform, vec2, vec3,
+  Fn, If, cameraWorldMatrix, dot, float, floor, fract, max, mix, output, positionWorld, rangeFogFactor,
+  reference, sRGBTransferEOTF, sRGBTransferOETF, select, sin, smoothstep, texture, texture3D, uniform, vec2, vec3,
   vec4, clamp,
 } from 'three/tsl';
 import { GRADE_UNIFORMS, gradeUniform, LUT_SIZE } from './colorgrade.js';
 import { writeGlow } from './gpubloom.js';
 import { aoShare, hazeShare } from '../util/gpumaterial.js';
 import {
-  EDGE_FOG, FOG_HALF_X, FOG_HALF_Z, FOG_RADIUS, FOG_START, FOG_END, FOG_BILLOW, FOG_SLOPE, FOG_DRIFT,
+  EDGE_FOG, FOG_START, FOG_END, FOG_BILLOW, FOG_SLOPE, FOG_DRIFT,
   FOG_DRIFT_FINE, FOG_WARP, FOG_WARP_SPEED, FLOOR_Y, edgeFogUniform, edgeFogSun, FOG_SHADE,
   FOG_LIGHT_STEP, FOG_LIGHT_GAIN, FOG_SHADE_LIT, FOG_SHADE_DARK, FOG_REGION_COOL, FOG_REGION_WARM, FOG_BODY,
   FOG_RIM_LIT, FOG_SHADE_IN, FOG_COST,
 } from './edgefog.js';
+import { FOG_MAP_SPAN, fogMap } from './fogline.js';
 
 const hash = Fn(([p]) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
 const noise = Fn(([p]) => {
@@ -102,10 +103,8 @@ export function createFogNode(fog) {
       // below the ground the distance to the kerb is measured there too (FOG_BURIED).
       const v = cameraWorldMatrix.mul(vec4(0, 0, 1, 0)).xyz;
       const g = p.sub(v.xz.mul(positionWorld.y.div(max(v.y, 0.05)))).toVar();
-      const kerb = (at) => {
-        const q = abs(at).sub(vec2(FOG_HALF_X - FOG_RADIUS, FOG_HALF_Z - FOG_RADIUS));
-        return length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(FOG_RADIUS);
-      };
+      // The line's own map (game/fogline.js), by level: the second read is inside a branch.
+      const kerb = (at) => texture(fogMap, at.div(2 * FOG_MAP_SPAN).add(0.5)).level(0).r;
       const d = kerb(select(positionWorld.y.lessThan(0), g, p));
       // All-zero colour is the fog switched off (`?edgefog` tuning, the workshop's bench).
       const on = edge.x.add(edge.y).add(edge.z).greaterThan(0);

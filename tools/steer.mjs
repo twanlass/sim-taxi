@@ -30,7 +30,8 @@ import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
 import { createTaxiMesh } from '../src/geometry/taxi.js';
 import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, NUDGE_BODY_MONSTER, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 import { turnHeading, turnReach, TAP_DEG, RAMP } from '../src/game/keysteer.js';
-import { throughTurn } from '../src/game/freedrive.js';
+import { throughTurn, FOG_PAST } from '../src/game/freedrive.js';
+import { FOG_LINE_AT, edgeFogDist, setEdgeFogLine } from '../src/game/edgefog.js';
 import { bendSweep, summary as bendSummary, bareWorld } from './bendsweep.mjs';
 // The cruise-and-Loco model, which every free-driving check here was written against. The gas
 // pedal (the default) gets its own check below.
@@ -826,6 +827,23 @@ taxi.stickNudge = 0;
         `reach ${reach}`);
       const corner = { x: lineX(GRID_I) + reach - 0.5, z: lineZ(GRID_J) + reach - 0.5 };
       check('...and its corners are rounded', !corridors.inside(corner.x, corner.z));
+      // On a city whose fog keeps to a line drawn by hand, the edge keeps to the line, and the roads stay open whatever it does.
+      const loop = Array.from({ length: 24 }, (_, k) => {
+        const a = (k / 24) * 2 * Math.PI;
+        return [70 * Math.cos(a), 95 * Math.sin(a)];   // round, so it cuts the ring road's corners off
+      });
+      setEdgeFogLine(loop);
+      const stops = loop.filter((_, k) => k % 6 === 0).map(([x, z]) => {
+        const l = Math.hypot(x, z);
+        let r = l - 8;
+        while (corridors.inside((x / l) * r, (z / l) * r) && r < 150) r += 0.05;
+        return edgeFogDist((x / l) * r, (z / l) * r) - FOG_LINE_AT;
+      });
+      const ringOpen = [[0, 0], [0, GRID_J], [GRID_I, 0], [GRID_I, GRID_J]].every(([i, j]) => corridors.inside(lineX(i), lineZ(j)));
+      const cut = edgeFogDist(lineX(0), lineZ(0)) > FOG_LINE_AT + FOG_PAST;
+      setEdgeFogLine(null);
+      check('a fog line drawn by hand takes the edge with it, and shuts no road',
+        stops.every((d) => Math.abs(d - FOG_PAST) < 0.4) && cut && ringOpen, `stops ${stops.map((d) => d.toFixed(2)).join(', ')} past it`);
     }
 
     // A building box out on open ground: a glancing slide down its face keeps its speed and never

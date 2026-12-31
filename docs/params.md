@@ -41,6 +41,8 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?fadewarm=classic` | Skips warming the faded (transparent) program variants at boot, so the first fade of a rider, a boat or the roadworks links its shader mid-run as it did before 2026-11-22. For A/B timing on a device | | n/a | [testing.md](testing.md) |
 | `?bridges=classic` | The island's old four crossings: both ring roads and the L's line bridged beside the drawbridge. The default (2026-10-18) is three: fixed bridges one line in from each coast and the drawbridge between them. `?city=big` is unaffected. Headless tools take `BRIDGES=classic` | | ported | [river.md](river.md#which-crossings-bridge) |
 | `?city=big` | The 6 × 7 city (36 land blocks) with the central park, harbor, north park, shores, west edge high rises, horizon filler and the L's turn west. The default is the 5 × 5 island with feathered edges. Also the ⚙️ Settings page's **Big city** switch (`bigCity`, stored, reloads); `?city=` on the URL beats the switch either way. Headless tools take `CITY=big` | #483 | n/a | [city.md](city.md) |
+| `?handmap=classic` | Seed 296 as the generator made it, without the buildings, the curved street and the river's bend put on it by hand (city/blockswaps.js). Headless tools take `HANDMAP=` | | web only | [city.md](city.md#buildings-placed-by-hand) |
+| `?city=outskirts` | The island with a ring of blocks added all round it (7 × 8), each side a neighbourhood of its own: campus, industrial, mission and uptown. The default from 2026-12-28 to 2026-12-30, on this branch only. Headless tools take `CITY=outskirts` | | n/a | [city.md](city.md) |
 | `?harbor=classic` | The old river mouth, with no harbor, cranes or ships | #488, #497 | ported | [river.md](river.md) |
 | `?northpark=classic` | No park past the north ring road | #483 | ported | [city.md](city.md) |
 | `?westedge=classic` | No high rises past the west ring road: the island ends at the old west coast. Headless tools take `WESTEDGE=classic` | #510 | ported | [city.md](city.md#the-west-edge-high-rises-default-westedgeclassic-to-drop-them) |
@@ -437,7 +439,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?cars=N` | Total vehicles, taxi included. `?cars=1` leaves the taxi alone on the road | [testing.md](testing.md) |
 | `?d=0..1` | Pins the difficulty curve instead of the delivery count | [difficulty.md](difficulty.md) |
 | `?difficulty=easy\|regular\|hard` | Pins the Settings Difficulty mode for this load, leaving the saved choice alone | [difficulty.md](difficulty.md#modes) |
-| `?seed=N` | Pins the city. Random each load otherwise, unless the road paint bake locks one (⚙️ Road paint > Lock game to this seed), which also beats shot mode's default; `?seed=N` beats the lock | [architecture.md](architecture.md) |
+| `?seed=N` / `=random` | Another city, or a new one each load. The default is **296**, the native app's (`CITY_SEED`, src/util/shot.js), unless the road paint bake locks one (⚙️ Road paint > Lock game to this seed), which also beats shot mode's default; `?seed=` beats the lock | [architecture.md](architecture.md) |
 | `?run=N` | Pins the situation (start, riders, events). Random each load otherwise | [architecture.md](architecture.md) |
 
 ## Skipping the front of a run

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
 import { getMsaa, getPixelRatioCap } from '../util/shot.js';
 import { unlitMaterial } from '../util/geo.js';
-import { SIREN, sirenParts } from '../geometry/beacon.js';
+import { SIREN, sirenParts } from '../geometry/roofsiren.js';
 
 // The chase siren: a low-poly 🚨 in the top-right of the HUD for as long as the police are after the
 // taxi — a patrol chase (game/patrol.js) or a getaway (game/robbery.js). Tyler's idea (2026-10-14),
@@ -69,7 +69,7 @@ const COOL_FADE = 0.5;
 const WOBBLE_MS = 700;
 const WOBBLE = 0.32;
 
-// The model is geometry/beacon.js's `sirenParts`, in its own units: the taxi's fake siren wore the same one until 2026-12-28.
+// The model is geometry/roofsiren.js's `sirenParts`, in its own units: the taxi's fake siren wore the same one until 2026-12-28.
 // The lens has straight sides and a flat top with a chamfered edge, so it stands as a block the way 🚨's
 // does. It was a hemisphere first, stretched a quarter taller, and Tyler asked for it squarer, like the
 // emoji: at 50px a rounded dome reads as a blob rather than a lamp.
