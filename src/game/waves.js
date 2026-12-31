@@ -165,6 +165,13 @@ export const shiftClockFor = (n) => (n === 1 ? WARMUP_CLOCK : SHIFT_CLOCK);
  * shift 3 in 5.5. A person is slower than that player and faster on Loco than it is (it holds Loco
  * blind and wrecks on 10 runs in 12), and has the shop to come, so these are a first guess for tuning
  * by playing.
+ *
+ * The metro (`?city=metro`) keeps these quotas and this clock. Its riders turn up as near and its
+ * ordinary trips are as long as the island's (fares.js `METRO_TRIPS`), so a shift of them holds what
+ * an island shift does: `node tools/metrofares.mjs` measures a mean 3.1 drop-offs in a two-minute
+ * shift against the island's 2.9, and the same player reaching shift 3 in both. Its cross-town fares
+ * cost about two hops of the clock and count one, which is a choice the player makes with the
+ * suitcase in view, not something the quota has to pay for.
  */
 export const timedQuotaFor = (n) => (n === 1 ? 1 : 1 + n);
 /**
@@ -180,8 +187,13 @@ export const TIMED_GAP = 3;
  * `start` is the shift a run opens on (main.js `?wave=N`, for testing a late shift without playing
  * up to it), opened the same way as shift 1.
  */
-export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed = false, start = 1 } = {}) {
-  const quota = timed ? timedQuotaFor : quotaFor;
+export function createWaves({
+  breather = BREAK_SECONDS, holdClocks = true, timed = false, start = 1,
+  // For the tools: a quota of their own, `(shift) => drop-offs`. tools/metrofares.mjs passes one of
+  // zero, so no shift is ever missed and what it counts is what a shift holds.
+  quota: quotaOverride = null,
+} = {}) {
+  const quota = quotaOverride ?? (timed ? timedQuotaFor : quotaFor);
   const state = {
     wave: start,
     // Drop-offs this wave.

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Rocket Rides: bend lab</title>
+    <style>
+      * { touch-action: none; }
+      html, body { margin: 0; height: 100vh; overflow: hidden; background: #9fd3f2; font: 13px/1.4 system-ui, sans-serif;
+        user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+      canvas { display: block; position: fixed; inset: 0; }
+      #readout { position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%); z-index: 20;
+        padding: 6px 12px; border-radius: 999px; background: rgba(12, 14, 20, 0.6); color: #fff; white-space: nowrap; pointer-events: none; }
+      #curve { position: fixed; right: calc(14px + env(safe-area-inset-right)); top: calc(10px + env(safe-area-inset-top)); z-index: 20;
+        padding: 6px 12px; border: 0; border-radius: 999px; background: #ffd23a; color: #111; font: inherit; font-weight: 700; }
+      #stick { position: fixed; left: calc(40px + env(safe-area-inset-left)); bottom: calc(40px + env(safe-area-inset-bottom));
+        width: 116px; height: 116px; z-index: 20; }
+      #stick::before { content: ''; position: absolute; inset: -48px; }
+      #stick .stick-well { position: absolute; inset: 0; border-radius: 50%; background: rgba(12, 14, 20, 0.42); pointer-events: none; }
+      #stick .stick-knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%;
+        background: #23262e; box-shadow: 0 0 0 3px #0b0c10; pointer-events: none; }
+      .pedal { position: fixed; bottom: calc(44px + env(safe-area-inset-bottom)); z-index: 20; width: 92px; height: 92px; border: 0;
+        border-radius: 50%; color: #fff; font: inherit; font-weight: 700; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35); }
+      .pedal span { pointer-events: none; }
+      .pedal.is-held { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35); }
+      #loco { right: calc(34px + env(safe-area-inset-right)); background: #e8442e; }
+      #brake { right: calc(140px + env(safe-area-inset-right)); background: #23262e; }
+      body.auto #stick, body.auto .pedal, body.auto #hint { display: none; }
+      #hint { position: fixed; left: 50%; bottom: calc(8px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20;
+        color: rgba(0, 0, 0, 0.6); white-space: nowrap; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="readout"></div>
+    <button id="curve" type="button"></button>
+    <div id="stick" role="group" aria-label="Steering stick"><div class="stick-well"></div><div class="stick-knob"></div></div>
+    <button id="brake" class="pedal" type="button"><span>Brake</span></button>
+    <button id="loco" class="pedal" type="button"><span>Loco</span></button>
+    <div id="hint">Gas is automatic. Arrow keys steer, Space is Loco, B brakes, R restarts.</div>
+    <div id="error" hidden style="position:fixed;inset:0;z-index:99;padding:20px;overflow:auto;background:#1b232b;color:#ffd7d0;font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap"></div>
+    <script>
+      /* The fog bank round the island (game/edgefog.js) is fitted to the city, and this circuit is
+         three times its size: without the classic switch the whole page is cloud. */
+      { const q = new URLSearchParams(location.search);
+        if (q.get('edgefog') !== 'classic') { q.set('edgefog', 'classic'); location.replace(`${location.pathname}?${q}`); } }
+      window.addEventListener('error', (e) => {
+        if (!e.filename && !e.lineno && !e.error) return;
+        const el = document.getElementById('error'); el.hidden = false;
+        el.textContent += `${e.message}\n  at ${e.filename}:${e.lineno}:${e.colno}\n${e.error?.stack ?? ''}\n\n`;
+      });
+    </script>
+    <script type="module" src="/src/lab/bend.js"></script>
+  </body>
+</html>

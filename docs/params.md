@@ -41,6 +41,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?fadewarm=classic` | Skips warming the faded (transparent) program variants at boot, so the first fade of a rider, a boat or the roadworks links its shader mid-run as it did before 2026-11-22. For A/B timing on a device | | n/a | [testing.md](testing.md) |
 | `?bridges=classic` | The island's old four crossings: both ring roads and the L's line bridged beside the drawbridge. The default (2026-10-18) is three: fixed bridges one line in from each coast and the drawbridge between them. `?city=big` is unaffected. Headless tools take `BRIDGES=classic` | | ported | [river.md](river.md#which-crossings-bridge) |
 | `?city=big` | The 6 × 7 city (36 land blocks) with the central park, harbor, north park, shores, west edge high rises, horizon filler and the L's turn west. The default is the 5 × 5 island with feathered edges. Also the ⚙️ Settings page's **Big city** switch (`bigCity`, stored, reloads); `?city=` on the URL beats the switch either way. Headless tools take `CITY=big` | #483 | n/a | [city.md](city.md) |
+| `?city=metro` | Not a version before a rework: the **metro**, the 10 × 11 city (100 land blocks, four times the island) carved into eight neighbourhoods, with four arterials, five river crossings, up to six Y and V junctions and a big park with a curving drive. Being built; the default is still the 5 × 5 island. Its fares are dealt differently ([gameplay.md](gameplay.md#the-metros-trips)) and it runs 36 to 64 cars ([difficulty.md](difficulty.md#the-world-half)). Headless tools take `CITY=metro` | | web only | [city.md](city.md#the-metro) |
 | `?harbor=classic` | The old river mouth, with no harbor, cranes or ships | #488, #497 | ported | [river.md](river.md) |
 | `?northpark=classic` | No park past the north ring road | #483 | ported | [city.md](city.md) |
 | `?westedge=classic` | No high rises past the west ring road: the island ends at the old west coast. Headless tools take `WESTEDGE=classic` | #510 | ported | [city.md](city.md#the-west-edge-high-rises-default-westedgeclassic-to-drop-them) |
@@ -188,6 +189,10 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?taxifinder=classic` | The "back to the taxi" chip above the brake corner, which comes up while the taxi is completely off-frame. Off by default since 2026-10-20, since the camera rides home on its own after 1.5s | | ported | [rendering.md](rendering.md#getting-back-to-the-taxi) |
 | `?taximarker=classic` | No yellow triangle over the empty taxi. Default: the triangle hovers over the taxi while no rider is aboard | | ported | [gameplay.md](gameplay.md#the-taxi-marker) |
 | `?camreturn=classic` | The camera stays where the player panned it, instead of riding back to the taxi after 1.5s with no touch on the map | #530 | ported | [rendering.md](rendering.md#getting-back-to-the-taxi) |
+| `?venues=classic` | On `?city=metro`, no two-block venues: the concert bowl and the airport (`city/hoods/venues.js`) give their blocks and the street between them back | #1079 | web only | [city.md](city.md#the-metro) |
+| `?spires=classic` | On `?city=metro`, no radio masts on the tallest roofs (`city/spires.js`) | #1079 | web only | [city.md](city.md#the-metro) |
+| `?hoodtrees=classic` | On `?city=metro`, one tree everywhere instead of a tree per neighbourhood (`HOOD_TREES` in `city/props.js`) | #1079 | web only | [city.md](city.md#the-metro) |
+| `?skywalk=classic` | On `?city=metro`, no skywalks: the glazed footbridges between towers across a street (`city/skywalk.js`) | #1079 | web only | [city.md](city.md#the-metro) |
 | `?taxidamage=classic` | The taxi's paint dulls toward `taxiGrime` as it takes damage, instead of chipping to bare metal at the struck corner | #632 | web only | [traffic.md](traffic.md) |
 | `?partdamage=classic` | The shop's parts hold the lids shut (motor and glove with the ram bar: hood; magnet, ejector seat and rocket engine: trunk) and never come off. Default: the lids flap with them on, and a hit at 34% HP or less tears off what is on the trunk | #1039 | ported | [gameplay.md](gameplay.md#what-damage-does-to-the-parts) |
 | `?wearout=classic` | The monster wheels, the boxing glove and the ram bar stay on for the run. Default: they are good for one shift, and fall off rusted on the next visit to the garage. In the app: `-wearout classic` | #1089 | ported | [gameplay.md](gameplay.md#parts-that-wear-out) |
@@ -502,6 +507,8 @@ See [rendering.md](rendering.md) for all of these.
 
 | Param | Does |
 |---|---|
+| `?grid=10x11` | Sizes the block grid outright (columns × rows, one row the river), with nothing else of `?city=metro` or `?city=big`: for seeing what a size alone does to the island's generators. Headless tools take `GRID=` |
+| `?hoodlook=chinatown:chinatown-shophouses,...` | On `?city=metro`, pins a neighbourhood to one of its kit's filler looks (`hood:filler id`, comma separated) so the looks can be compared; unpinned, a hood mixes them by block. Headless tools take `HOODLOOK=`. See [city.md](city.md#the-metro) |
 | `?safe` / `=off` | All four budget flags at their cheapest (no MSAA, 1024 shadows, DPR 1, no AO). On by default on Android; `=off` restores the full budget |
 | `?msaa=off` | No multisampling |
 | `?shadows=off` / `=1024` | No sun shadows, or that map size (power of two, 256–4096) |

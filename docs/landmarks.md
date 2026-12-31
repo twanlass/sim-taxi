@@ -8,9 +8,6 @@ that is meant to be noticed: a set piece for a neighbourhood, a venue, a shop wi
 
 ## The references
 
-> The models, the helpers and the render tool named on this page are **not on main yet**. They live on
-> the 4x city branch (PR #1079, `claude/project-thread-ppeflm`). The rules below stand on their own.
-
 These are the ones Tyler picked as the standard. When a new model is in doubt, put it beside these.
 
 | | Model | What makes it work |

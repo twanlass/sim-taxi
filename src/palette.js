@@ -195,6 +195,14 @@ export const PALETTE = {
   // Windows stay dark in every lighting condition, which is what sells scale on a blocky mass.
   // This is the *bottom* of a pane now rather than the whole of it — see `windowSky`.
   window: '#3A424C',
+  // The metro's skywalks (city/skywalk.js): a pale steel tube, sea-glass glazing, a darker roof.
+  // Roof masts on the metro's tallest towers (city/spires.js).
+  spireSteel: '#E4E6E8',
+  spireRed: '#C4473B',
+  spireLamp: '#FF5548',
+  skywalkFrame: '#DCE0E2',
+  skywalkGlass: '#7FC4D6',
+  skywalkRoof: '#6F767E',
   // What a pane catches of the sky. Glass is lerped from `window` toward this across each opening
   // and across each façade, which is the whole of the reflection: no envelope map, no second
   // material, no texture — just a vertex colour that interpolates. See `bakeColors` in util/geo.js
@@ -1156,6 +1164,16 @@ export const PALETTE = {
 
   trunk: '#6B4E35',
   foliage: '#4F8F4A',
+  // A tree per neighbourhood in the metro (HOOD_TREES in city/props.js).
+  treeGinkgo: '#D9B53A',
+  treeBlossom: '#E7A3B8',
+  treeSalt: '#6E9A86',
+  treePlane: '#3F7F52',
+  treeMaple: '#A8452F',
+  treeOak: '#3E6E3A',
+  treePalm: '#4FA35A',
+  treeScrub: '#8A9460',
+  treeJacaranda: '#9A78C8',
   // Autumn (`autumnBase` in city/props.js): the colours a broadleaf turns. Still spread across
   // value as well as hue so a park reads as several trees rather than one tree in four tints — gold
   // above the green's luma 116, rust under it, orange between — but held to a narrow band. The
@@ -1356,6 +1374,33 @@ export const PALETTE = {
   cinemaPosterB: '#F08A3F',
   cinemaPosterC: '#8DD36B',
   cinemaGlow: '#FFE9B0',
+  // The metro's placeholder blocks (city/hoods/index.js `stubKit`): what stands on a hood's block
+  // until its kit is plugged in, one flat colour a hood so the map reads at a glance. Not a look.
+  stubDowntown: '#8A8F9A',
+  stubChinatown: '#C8402F',
+  stubHarbor: '#3F7C96',
+  stubUptown: '#D8C9A0',
+  stubOldtown: '#A9714B',
+  stubBoardwalk: '#E9B44C',
+  stubIndustrial: '#6F6A5E',
+  stubCampus: '#5E9460',
+  stubRoof: '#4F5257',
+  // === The metro's neighbourhood kits (city/hoods/*.js). One marked section per hood: a hood's colours
+  // go between its own two markers and nowhere else, so two hoods never edit the same lines. ===
+  // --- hood:chinatown ---
+  // --- /hood:chinatown ---
+  // --- hood:harbor ---
+  // --- /hood:harbor ---
+  // --- hood:uptown ---
+  // --- /hood:uptown ---
+  // --- hood:oldtown ---
+  // --- /hood:oldtown ---
+  // --- hood:boardwalk ---
+  // --- /hood:boardwalk ---
+  // --- hood:industrial ---
+  // --- /hood:industrial ---
+  // --- hood:campus ---
+  // --- /hood:campus ---
   // The vet clinic (city/vetclinic.js): a golden cartoon dog's head on a pole over an ordinary shop,
   // with brown ears, a cream muzzle, a pink tongue, and a collar in the OPEN sign's neon blue. The
   // blue is deeper than `depotNeon` so the two signs don't read as one chain's; the red is the

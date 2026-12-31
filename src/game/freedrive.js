@@ -362,6 +362,9 @@ const KERB_H = 0.35;
 const KERB_RATE = 12;
 // ...and how fast it follows a ramp it is riding (the skate park's, `groundAt`).
 const SKATE_RATE = 30;
+// ...and how fast a wheel left in the air off a ramp's lip comes down to kerb height, units a
+// second: a 2-unit lip is shed over the 0.45 s an ordinary hop lasts at 12 u/s.
+const AIR_SINK = 4.5;
 // The kerb lean (`?kerblean=classic` lifts the body flat): each wheel climbs on its own, so a taxi
 // with one side up on the pavement sits tilted toward the road, and one nosing up the kerb pitches
 // up and then settles as the rear follows. The four contact points are the drawn taxi's — half
@@ -764,6 +767,15 @@ export const FREE_TUNING = Object.freeze({
   // The ¾ view's stick: how much of the camera's tilt a push undoes — see `screenToGround`. 0 puts
   // the streets on the stick's diagonals; 1 is the push read exactly as drawn (the first cut).
   stickCorrect: 0,
+  /**
+   * How far lane assist aims round a long bend rather than down its tangent, 0 to 1 (`lead`, where
+   * the lane pull is aimed). **Off in the game**: no street in either city is a long bend yet, and the bend lab
+   * (`/lab/bend/`, src/lab/bend.js) is where it is being tried, at 0.4. Swept on 90 degree bends of
+   * radius 60, 90 and 120 under four thumbs (tools/longbend.mjs), time more than 1.2 off the lane at
+   * Loco speed: 29% at 0, 17% at 0.25, 12% at 0.4, 15% at 0.55, 25% at 1 (which over-rotates into the
+   * inside kerb). At cruise it is 3% at 0 and nothing from 0.25 to 0.55.
+   */
+  laneCurve: 0,
   // ...and where the street magnet's `assistDeg` is measured: 1 on the stick (`stickMagnet`), the
   // same width of thumb for every street; 0 on the ground, the first cut.
   magnetOnStick: 0,
@@ -825,6 +837,8 @@ function toSegment(x, z, ax, az, bx, bz) {
 
 /** How long a chord a bent street is cut into, here and for its lanes. */
 const BEND_STEP = 2.5;
+/** The sharpest curve lane assist looks round (`laneCurve`), radians a unit: a radius of 25. The Y's arms are tighter. */
+const LONG_BEND = 1 / 25;
 /** A curve as straight pieces, `{ p, q, s0, s1 }`: itself if it is a line. */
 export function pieces(curve) {
   const n = curve.kind === 'line' ? 1 : Math.max(1, Math.ceil(curve.length / BEND_STEP));
@@ -1140,7 +1154,7 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  */
 export function createCollider(net = cityNetwork(), boxes = [], smooth = () => WALL_SMOOTH,
   { edgeReach = edgeReachDefault(), posts = [], capsules = [], extra = () => null, breakables = null,
-    bridgeWall = () => true } = {}) {
+    bridgeWall = () => true, islandRiver = true } = {}) {
   // The river where it is drawn (`RAIL_WALL`, Tyler 2026-12-24: "keep getting stuck on railings and
   // edges. the collision geo doesn't tightly map to the visual meshes"). `riverBanks()` is the
   // bridges' abutment lines (the bank roads' kerbs, without the sandbar) and a bridge's corridor is its road's half-width, but the embankment walk and
@@ -1217,8 +1231,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   function distance(x, z) {
     const k = smooth();
     let ground = edge(x, z);
-    const railed = water && bridgeWall();
-    const banks = railed ? null : riverBanks();
+    const railed = islandRiver && water && bridgeWall();
+    const banks = railed || !islandRiver ? null : riverBanks();
     if (banks) ground = smin(ground, Math.max(banks.z0 - z, z - banks.z1), k);
     let built = Infinity;
     for (const b of boxes) {
@@ -1295,8 +1309,8 @@ export function createCollider(net = cityNetwork(), boxes = [], smooth = () => W
   function wallKind(x, z) {
     let built = Infinity;
     for (const b of boxes) built = Math.min(built, boxDistance(x, z, b));
-    const banks = riverBanks();
-    const river = water && bridgeWall() ? waterFree(x, z) : banks ? Math.max(banks.z0 - z, z - banks.z1) : Infinity;
+    const banks = islandRiver ? riverBanks() : null;
+    const river = islandRiver && water && bridgeWall() ? waterFree(x, z) : banks ? Math.max(banks.z0 - z, z - banks.z1) : Infinity;
     const rim = edge(x, z);
     let post = Infinity;
     for (const p of posts) post = Math.min(post, Math.hypot(x - p.x, z - p.z) - p.r);
@@ -1476,6 +1490,11 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   boxes = [], posts = [], nudgePosts = [], capsules = [], ramps = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
   drawbridge = () => null, breakables = null, onSmash = () => ({}), gear = () => STOCK, tune = { ...FREE_TUNING },
   groundAt = () => null,
+  // How far past the ring road the open ground runs (`EDGE_REACH`). The bend lab's circuit is three
+  // times the island, and hands in a reach that covers it (src/lab/bend.js).
+  edgeReach = undefined,
+  // False on a map with a river of its own (the River Bend lab): the island's channel is not there to hit.
+  islandRiver = true,
   nearby = () => [] }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
   // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
@@ -1487,7 +1506,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const a = b.arms;
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
-  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox, breakables, bridgeWall: () => Boolean(tune.bridgeWall) });
+  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox, breakables, bridgeWall: () => Boolean(tune.bridgeWall), islandRiver, ...(edgeReach == null ? {} : { edgeReach }) });
   // Every read of the stick goes through here so the drive recorder (game/driverec.js) can log the
   // raw push the frame actually steered on: `debug.raw`, cleared at the top of each `update`.
   const stick = () => (debug.raw = stickIn());
@@ -1497,7 +1516,11 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // One entry a lane, or one a piece of a bent one, each with the stretch of `s` it covers.
     return pieces(lane.path).map(({ p: p0, q: p1, s0, s1 }) => {
       const l = Math.hypot(p1.x - p0.x, p1.z - p0.z) || 1;
-      return { lane, d, i: node.gi, j: node.gj, s0, s1, bent: lane.path.kind !== 'line',
+      // How fast the lane's heading turns here, radians a unit (left is +): 1/R on an arc, 0 on a line.
+      const t0 = lane.path.tangentAt(s0);
+      const t1 = lane.path.tangentAt(s1);
+      const kappa = wrap(Math.atan2(-t1.z, t1.x) - Math.atan2(-t0.z, t0.x)) / Math.max(1e-6, s1 - s0);
+      return { lane, d, i: node.gi, j: node.gj, s0, s1, bent: lane.path.kind !== 'line', kappa,
         ax: p0.x, az: p0.z, bx: p1.x, bz: p1.z, tx: (p1.x - p0.x) / l, tz: (p1.z - p0.z) / l };
     });
   });
@@ -1722,7 +1745,14 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // The aim point: on the lane's centre, this far ahead, never nearer than a car and a half. Left of
     // the centre is a turn to the right, which is -yaw.
     const ahead = Math.max(5, Math.abs(speed) * tune.laneLook);
-    const aim = axis - Math.max(-cap, Math.min(cap, Math.atan2(best.lat, ahead)));
+    // **Round a bend the aim point is on the bend, not on the tangent.** A lane piece is a chord, so
+    // "its centre, this far ahead" is a point on the straight line the road is turning away from, and
+    // the pull was toward the outside of every curve: at Loco a 60-unit radius ran 12 units wide under
+    // a thumb that looks twice a second (tools/longbend.mjs). A circle of curvature k leaves its
+    // tangent by k·a²/2 at a units on, which is atan(k·a/2) of heading; `laneCurve` scales it. Only on
+    // a long bend (`LONG_BEND`): the Y and V arms are tuned without it.
+    const lead = tune.laneCurve && best.c.kappa && Math.abs(best.c.kappa) < LONG_BEND ? Math.atan((best.c.kappa * ahead * tune.laneCurve) / 2) : 0;
+    const aim = axis + lead - Math.max(-cap, Math.min(cap, Math.atan2(best.lat, ahead)));
     // The fade is for a stick turning out of the lane on purpose; hands off there is no purpose to
     // let through, and fading on the car's own heading only weakened the pull back while the nose
     // was swinging across — 0.9 units of overshoot from a three-unit start at Loco.
@@ -2758,6 +2788,13 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       debug.target = null;
       debug.detentAt = null;
       debug.clock = clock;
+      // Off a ramp's lip (the metro kits' ramps, `groundAt`) the wheels are still at the lip's height,
+      // and nothing below reads the ground while the car flies. Let them down over the flight, so the
+      // arc starts from the lip and ends on the road, not on a step the height of the ramp.
+      if (KERB_LEAN && wheelLift.some((w) => w > tune.kerbH)) {
+        for (let k = 0; k < 4; k++) wheelLift[k] = Math.max(Math.min(wheelLift[k], tune.kerbH), wheelLift[k] - AIR_SINK * dt);
+        taxi.kerbLift = (wheelLift[0] + wheelLift[1] + wheelLift[2] + wheelLift[3]) / 4;
+      }
       if (taxi.hopKind !== 'ramp') taxi.travelled += Math.hypot(x - px, z - pz);
       project();
       return;

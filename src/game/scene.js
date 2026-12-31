@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PALETTE } from '../palette.js';
-import { MAX_SPAN } from '../city/grid.js';
+import { MAX_SPAN, METRO, HALF_SPAN_X, HALF_SPAN_Z } from '../city/grid.js';
 import { countInEveryPass } from '../util/geo.js';
 import { GRADE_UNIFORMS } from './colorgrade.js';
 import { DISTANCE, PLAY_ZOOM, DEPTH_PER_SCREEN_UNIT } from './camera.js';
@@ -307,7 +307,15 @@ export function createScene({ shadowMapSize = 2048 } = {}) {
   // The shadow frustum has to cover the entire city; there's no player to centre it on.
   // A low sun throws shadows far longer than the city is wide, so the shadow frustum has to
   // cover well past the buildings casting them.
-  const extent = MAX_SPAN * 1.05;
+  // **The metro fits it to the city instead** (`?city=metro`). `MAX_SPAN * 1.05` each way is a
+  // square 2.1 maps across, and the map is all there is to shade: every caster and every receiver
+  // is on the slab, so a frustum that holds the slab's bounding sphere holds them whichever way the
+  // sun stands (the frustum turns with the light; a sphere does not care). At 10 x 11 blocks that
+  // is 173 units of radius plus 12 for the fade skirt and the tallest roof, 185 against 276: a
+  // texel is 0.090 world units on a 4096 map where the square gave 0.135 (the island's is 0.062),
+  // which is a third of the sharpness the bigger map cost, back for nothing. The island keeps the
+  // square it was tuned on (`SHELL_SINK` below is worked out from its texel).
+  const extent = METRO ? Math.hypot(HALF_SPAN_X, HALF_SPAN_Z) + 12 : MAX_SPAN * 1.05;
   // Still set when shadows are off: `castShadow` is what decides whether the map is allocated at
   // all, and leaving the size configured means the debug panel can turn them back on live.
   sun.shadow.mapSize.set(Math.max(256, shadowMapSize), Math.max(256, shadowMapSize));

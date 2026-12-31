@@ -23,7 +23,7 @@
 // overtake. See docs/city.md "The Y intersection" and "The V intersection".
 import * as THREE from 'three';
 import {
-  BIG_CITY, GRID_I, GRID_J, HALF_ROAD, PARK_WALK, bankShift, PITCH, SIDEWALK_EXTRA, DIR,
+  BIG_CITY, METRO, GRID_I, GRID_J, HALF_ROAD, PARK_WALK, bankShift, PITCH, SIDEWALK_EXTRA, DIR,
   dirSign, isArterialX, isArterialZ, isCityConnected, isSegmentClosed, isXAxis, leftOf,
   lineX, lineZ, nextIntersection, opposite, rightOf, riverRow, segmentKey, setBends, setClosedSegments,
 } from './grid.js';
@@ -113,15 +113,82 @@ export function planBends(blocks, closed, drawbridge = null) {
     setClosedSegments([...closed, ...shut]);
     // The mid-point of a V's stem is no destination: `isCityConnected` has to be told before it is asked.
     const plans = sites.map((s) => build(s, blocks));
+    // The metro has room to be choosy (see `moreBends`): no arm of the first pair ends on a lot's
+    // junction either. The island keeps every site it had.
+    if (METRO && plans.some((p) => Object.values(p.ends ?? {}).some(lotCorners(blocks)))) { setClosedSegments(closed); continue; }
     installBends(plans);
     if (isCityConnected()) {
       closed.push(...shut);
-      return plans;
+      return METRO ? moreBends(plans, sites, [...ys, ...vs].filter(spares), blocks, closed) : plans;
     }
     installBends([]);
     setClosedSegments(closed);
   }
   return [];
+}
+
+/** How many angled junctions the metro carries, and how many lines apart any two of them stand. */
+// Four, not the six first tried: a bend spends up to six blocks (bent, joined, or left at its
+// foot) that no neighbourhood kit can build on, and six of them took a third of the hood blocks.
+export const METRO_BENDS = 4;
+const METRO_BEND_GAP = 3;
+
+/** Whether junction `n` is a corner of the depot's block, the drive-through's or the roadside lot's. */
+function lotCorners(blocks) {
+  const lots = [blocks.garageBlock, blocks.burgerBlock, blocks.roadsideBlock].filter(Boolean);
+  return (n) => Boolean(n) && lots.some((b) => (n.i === b.bi || n.i === b.bi + 1) && (n.j === b.bj || n.j === b.bj + 1));
+}
+
+/**
+ * The metro's other Ys and Vs (`?city=metro`). The island has room for one of each and that is
+ * what `planBends` finds; a city four times the size with the same two is a grid with two
+ * exceptions in it, and a corner the car slides round is the most fun a junction gets
+ * ([gameplay.md](../../docs/gameplay.md)). So after the first pair, more are added one at a time:
+ * each the candidate furthest from every bend already placed, so they spread across the hoods
+ * rather than cluster by the depot (which is what the island's score, distance from home, would do),
+ * never within `METRO_BEND_GAP` lines of another or sharing a block with one, alternating kinds
+ * while both have sites, and each only if the city is still one piece with its streets closed.
+ */
+function moreBends(plans, placed, candidates, blocks, closed) {
+  const sites = [...placed];
+  const cells = (s) => [...s.upper, ...s.lower, ...(s.foot ?? [])];
+  // Nor at a corner of the depot, the drive-through or the roadside lot. Each hands a car back to
+  // the traffic model on the street outside, at a point worked out from a square junction's reach,
+  // and a bend's mouth reaches further: the drive-through's exit arc landed 0.6 short of the lane
+  // (`tools/probe.mjs`, the merge-lane checks) with a Y at the end of its street.
+  const atLot = lotCorners(blocks);
+  const clear = (s) => !atLot(s) && !atLot(s.mid) && sites.every((t) => Math.max(Math.abs(s.i - t.i), Math.abs(s.j - t.j)) >= METRO_BEND_GAP
+    && !cells(s).some((b) => cells(t).includes(b)));
+  const reach = (s) => Math.min(...sites.map((t) => Math.hypot(lineX(s.i) - lineX(t.i), lineZ(s.j) - lineZ(t.j))));
+  const out = [...plans];
+  const refused = new Set();
+  while (out.length < METRO_BENDS) {
+    const open = candidates.filter((s) => !refused.has(s) && clear(s));
+    if (!open.length) break;
+    const count = (kind) => sites.filter((s) => s.kind === kind).length;
+    const want = count('v') < count('y') ? 'v' : 'y';
+    const pool = open.some((s) => s.kind === want) ? open.filter((s) => s.kind === want) : open;
+    const site = pool.reduce((best, s) => (reach(s) > reach(best) ? s : best));
+    const shut = site.closes.filter((key) => !closed.includes(key));
+    setClosedSegments([...closed, ...shut]);
+    const plan = build(site, blocks);
+    // The same rule for the junctions its arms run on to: a V skews those, and a skewed junction
+    // trims the lanes arriving at it. Measured over 300 metros before this, 3 depots had their exit
+    // arc land 0.597 past the end of its lane (seeds 50, 56, 216), each with a V's arm ending on the
+    // depot's exit junction.
+    if (Object.values(plan.ends ?? {}).some(atLot)) { refused.add(site); continue; }
+    installBends([...out, plan]);
+    if (isCityConnected()) {
+      closed.push(...shut);
+      out.push(plan);
+      sites.push(site);
+    } else {
+      refused.add(site);
+      installBends(out);
+      setClosedSegments(closed);
+    }
+  }
+  return out;
 }
 
 /** The segments straight on from each end of the drawbridge. */
@@ -173,7 +240,11 @@ function sitesFor(blocks, kind) {
         }
         if (!lower.every(built)) continue;
         const parked = isSegmentClosed(i, j, top) && upper.every((b) => b.type === 'park')
-          && upper[0].districtId !== null && upper[0].districtId === upper[1].districtId;
+          && upper[0].districtId !== null && upper[0].districtId === upper[1].districtId
+          // Not the big park's (`'central'`, city/centralpark.js): its lawns are polygons round a
+          // curving road, not a district's one platform, and a Y grown out of one laid its green
+          // over them (57 u² of lawn on lawn in the metro, where the two first met).
+          && upper[0].districtId !== 'central';
         const plaza = !isSegmentClosed(i, j, top) && upper.every(built);
         if (!parked && !plaza) continue;
         sites.push({ kind, i, j, stem, plaza, upper, lower, arms: armKeys, closes: plaza ? [topKey()] : [],
@@ -352,6 +423,8 @@ function build({ kind, i, j, stem, plaza, upper, lower, closes, mid: midAt, foot
   const plan = {
     seam, pinless, mouths, traits,
     kind, i, j, stem, plaza, upper, lower, closes, alongX, centre, mid, bulge, segs, green, planting, furniture, radius, shift,
+    /** A V's two blocks at the foot of its stem, which lose the street behind them. None for a Y. */
+    footBlocks: footBlocks ?? [],
     slideW, slideV,
     ends: { neg, pos, foot }, district: plaza ? null : upper[0].districtId,
     toWorld, toLocal, curve, upperOutline, lowerOutline,
@@ -555,6 +628,13 @@ export function yJunctionGround(plan, rng, { kerbH }) {
     geo.rotateX(-Math.PI / 2);
     parts.push(bakeColor(geo, jitterColor(PALETTE.kerb, rng, { l: 0.02 })));
   };
+  // **The metro's lawns stand 0.004 above their walk.** A lawn sits in a hole cut from the pavement
+  // on the same points, so the two only touch; but the z-fight scan (util/zfight.js) reads each pair
+  // of triangles that share a chord of the rounded corners as ~0.0005 u² of overlap, and sums a
+  // mesh's pairs: one V comes to 0.013, under its 0.03 floor, and the metro's three to 0.04, over
+  // it, with nothing drawn any differently. 0.004 is twice the scan's coplanar tolerance and a
+  // thirtieth of a pixel. The island keeps the exact height its probe checks were measured at.
+  const LAWN_Y = Y + (METRO ? 0.004 : 0);
   // The slabs' full depth of the walk and their joints across it (city/walkslabs.js).
   const paved = (shape, outline, depth, inside) => {
     const xs = outline.map((p) => p.x);
@@ -567,7 +647,7 @@ export function yJunctionGround(plan, rng, { kerbH }) {
   const walk = shapeOf(plan.upperOutline(0.15, 0.45));
   walk.holes.push(new THREE.Path(lawn.map((p) => new THREE.Vector2(p.x, -p.z))));
   parts.push(paved(walk, plan.upperOutline(0.15, 0.45), PARK_WALK));
-  parts.push(flat(shapeOf(lawn), Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));
+  parts.push(flat(shapeOf(lawn), LAWN_Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));
   for (const n of [0, 1]) {
     kerb(plan.lowerOutline(n));
     const pave = shapeOf(plan.lowerOutline(n, 0.15, 0.45));
@@ -577,7 +657,7 @@ export function yJunctionGround(plan, rng, { kerbH }) {
     // Behind the walk is the sweep in front of the lots as they step round the bend.
     parts.push(paved(pave, plan.lowerOutline(n, 0.15, 0.45), grass ? PARK_WALK : 0.7 + SIDEWALK_EXTRA,
       grass ? null : plan.alongX ? 'x' : 'z'));
-    if (grass) parts.push(flat(shapeOf(grass), Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));
+    if (grass) parts.push(flat(shapeOf(grass), LAWN_Y, jitterColor(PALETTE.park, rng, { l: 0.03 }), MAT.LAWN));
     // Its pavement runs into the block behind across the street that closed, and the round corners of
     // the two would leave a nick of road at each end of the seam: a sill just under both.
     if (plan.kind === 'v') parts.push(bakeColor(plan.seam(n, kerbH - 0.02), color('kerb')));

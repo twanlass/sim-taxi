@@ -920,7 +920,8 @@ its handle in their hand (two times in three) or a duffel hanging from it
 nothing else — it changes neither the clock nor the pay — and it is kerb dressing only: from the
 pickup it shrinks away in the hand over `STOW_SECONDS` (0.3) and stays away, whether they ride inside,
 on the magnet, in the ejector seat or in a robo-taxi, and at the drop-off too. Never on the bank rider, a robber or Santa, whose own
-kits already say what they are for.
+kits already say what they are for. In the metro the suitcase means something: only a
+[cross-town rider](#the-metros-trips) has one, and every one of them does.
 
 Each bag is one merged, rounded mesh per figure, hidden on everyone without one, so a rider with
 luggage costs one draw call and the rest cost nothing; its colour is the material's, picked per
@@ -1098,6 +1099,61 @@ junction the frame it appears.
 holds no reference to the taxi mesh or the HUD. `main.js` translates events into all of
 that. It is a list because more than one can land together: delivering the last fare clears the
 board, and the refill follows on the next frame.
+
+### The metro's trips
+
+On the island a drop-off is drawn across the whole map, and that is most of why trips differ. The
+metro ([city.md](city.md#the-metro)) is four times the map, and the same draw there is a median
+7 blocks against the island's 4 and runs to 18: a two-minute [shift](#survival-waves) held about
+2 drop-offs against 2.9, and the headless player missed shift 2's quota in every city. So the metro
+deals two kinds of trip (`METRO_TRIPS` in `game/fares.js`; Tyler, 2026-12-26: "some should be
+short, some should deliberately take you to new hoods to help you explore! longer fare == more
+money"), and nothing here is read on the island.
+
+| | A local hop | A cross-town fare |
+|---|---|---|
+| Drop-off | 2 to 6 blocks from the pickup, each length as likely as the next | in **another neighbourhood**, 8 to 13 blocks away |
+| Pays | the [meter](#priced-by-the-trip): $11 to $23 | the meter **× 1.5**: $44 to $66 |
+| Costs, tap to drop-off | a median 29 s | a median 54 s |
+| A second | $0.54 | $0.90 |
+| On the kerb | empty-handed | **a suitcase**, always |
+| How often | the rest | 17% of riders |
+
+**The suitcase is the tell.** In the metro nobody else carries a bag, so [luggage](#luggage) stops
+being scenery there: a rider with a suitcase is going across town, and the player can see that
+before choosing. Nothing else about the kerb changed, and no new mark had to be built.
+
+**Where a cross-town fare goes is not left to chance.** The neighbourhood is picked first, at four
+times the weight for one this run has not dropped anybody in and twice for one it was offered and
+passed up, so the suitcases walk a player round the map. Every fare carries `hoodFrom`, `hoodTo`
+and `long`, and `hoodLabel(id)` is the name ("Chinatown", "the Harbor"); nothing shows them yet.
+
+**It counts one toward the quota**, like anybody. That is the choice: the best money on the kerb,
+for about two hops of the clock. A shift of hops alone holds a mean 3.1 drop-offs, the island's 2.9,
+so the quotas are the island's and can be made without taking one; taken as they come the count is
+2.3 and the shift's cash $62 against the island's $52.
+
+A cross-town rider never turns up among the run's first two riders, in the warm-up shift, with
+under 50 seconds on a shift's clock (a rider aboard at the buzzer is lost), or while another one is
+waiting or aboard, so there is always a hop beside the suitcase. VIPs, the bank rider, Santa and
+[special riders](#special-riders) are always hops. On per-rider clocks a cross-town rider's clock is
+long because the [budget](#the-clock-is-budgeted) is the route's own seconds: the longest issued
+was 100 s, against a 240 s ceiling.
+
+**The kerb follows the taxi.** Shortening the trips was not enough: a shift still held a third
+fewer drop-offs, and all of it was the drive *to* the rider, 20 s against the island's 13. On the
+island a rider passed over is never far; in the metro they are four blocks behind after one hop,
+and with no clock in a timed shift they stand there for good. Three rules:
+
+- a rider turns up within 2 blocks of the taxi, not 3 (the island's box is clipped by its coast);
+- while somebody is aboard, the next rider turns up round their **drop-off**;
+- in a timed shift, an ordinary rider more than 5 blocks on either axis from both the taxi and its
+  drop-off has taken another cab: off the board with no event and no cost, and the kerb refills
+  where the taxi is. That is 135 units, off the screen at play zoom. Never a special rider, a VIP,
+  the bank's, one the taxi was sent for or one a robo-taxi has claimed, and never on per-rider
+  clocks, where a rider left behind is a rider let go.
+
+`node tools/metrofares.mjs` plays both cities and checks every number in this section.
 
 ### Corners the camera cannot see
 
@@ -3238,7 +3294,7 @@ game being fair about that afterwards, exactly as before; only the mechanism it 
 changed.
 
 The [combo meter](#the-combo-meter) is the one thing applied later, at the drop-off; the table below
-is the 1× column.
+is the 1× column. In the metro a [cross-town fare](#the-metros-trips) pays one and a half times it.
 
 | Blocks | Price |
 |---:|---:|

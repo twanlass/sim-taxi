@@ -243,6 +243,107 @@ The `start` axis is the one that caught both junction bugs: sliding the whole sc
 changes where the junctions fall relative to the pass, and the junction was where the taxi was
 driving into the back of the car in front — and, later, where the lane change was stopping dead.
 
+## The bend lab at /lab/bend/
+
+A second page, for one question: **is a long curved road fun to drive with the Joystick?** Both
+cities are grids, and before a map with a river road or a loop in it gets drawn, the driving has to
+be shown to hold a bend. `src/lab/bendroad.js` bakes a closed circuit as a real network (four
+straights and four quarter bends of radius 120, 90, 60 and 45, anticlockwise from the start, two-way
+so the lap the other way is all right-handers), and `src/lab/bend.js` drives it with the game's own
+`createFreeDrive`. Everything else is the least that shows it: a ribbon of road on grass, low boxes
+down both sides as a street's walls, the taxi, a stick, a Loco button and a brake. Gas is automatic.
+
+| | |
+|---|---|
+| `?curve=0` | Lane assist as it ships, aiming down the bend's tangent. The page's button flips it live |
+| `?auto=1` | A thumb that looks at the road twice a second drives it on Loco (`&loco=0`: at cruise) |
+| `?zoom=` | The camera's zoom; 15 on a landscape phone, 30 otherwise |
+
+The page loads with `?edgefog=classic` (it redirects itself): the fog bank is fitted to the island
+and the circuit is three times its size. For the same reason it hands free driving an `edgeReach`
+that covers the circuit. Without it the only drivable ground out past the island's rim is the road
+corridor itself, the kerbs become rails, and every bend holds perfectly, which is how the first
+build of this page measured.
+
+What it is for is `laneCurve` (`FREE_TUNING` in game/freedrive.js): lane assist aims at its own
+lane's centre a little way ahead, and on a bend that point is on the tangent, the outside of the
+curve. `laneCurve` moves the aim round the bend. It is **0 in the game** and 0.4 here.
+`node tools/longbend.mjs` measures a single 90 degree bend under four models of a thumb, worst
+distance off the lane's line (2.3 to 2.5 is the start of the run, and means it held):
+
+| | radius 45 | 60 | 90 | 120 |
+|---|---|---|---|---|
+| Cruise, as shipped | 5.6 | held | held | held |
+| Loco, as shipped | 15.4 | 12.5 | 6.5 | held |
+| Loco, `laneCurve` 0.4 | 12.0 | 9.5 | held | held |
+
+A street has about three units of pavement before a wall, so a long bend wants a radius of 90 or
+more with the new aim and 120 without it. The page is not in `npm run check` beyond its road module
+booting; the tool takes about a minute and is run by hand.
+
+## The River Bend map at /lab/riverbend/
+
+A third page: a first drivable build of the "River Bend with a Loop" map, a city that is not a grid.
+The map is **data**: `tools/riverbend/plans.py` draws it (a curving river with a sandbar, seven
+neighbourhoods on grids turned to different angles, a Loop, two river roads, a Diagonal, three
+bridges) and `tools/riverbend/export.py` writes `src/lab/riverbend/plan.json` from it: the land, the
+river, each pavement, a building lot per whole block, single buildings packed onto every odd-shaped
+pavement, trees, start points and the road network (`plan.net`). `python3 tools/riverbend/export.py` regenerates it (needs shapely
+and PIL).
+
+`src/lab/riverbend/world.js` stands that up with the neighbourhood kits (`kits.js`, landmark
+structures in `structures.js`) and hands free driving what it needs: walls as posts (every building,
+the banks off the bridges, the rim), the road network, and the two arched bridges' rise. `src/lab/riverbend.js` is the
+page. It passes `createFreeDrive` an `edgeReach` that covers the map and `islandRiver: false`,
+because the collider otherwise assumes the island's rim and the island's straight channel.
+
+**The network is the drives, and nothing was moved to make it.** `export.py` nodes the Loop, both
+river roads and the two road bridges where they cross: six real junctions (all signalled by the
+baker's own derivation) with a through-node about every 22 units between them, 62 lanes in all. The
+neighbourhoods' grid streets are left out for now (`SIDE_STREETS` in `export.py`): they are drawn
+per neighbourhood and mostly stop at a seam without meeting anything, so 54 of 129 runs are dead
+ends and much of the rest crosses at angles the baker cannot box. A first attempt merged and
+shifted junctions until everything baked and it flattened the map into a web of triangles; the rule
+since is that the drawing wins and the network is whatever part of it traffic can use. Those
+streets are still asphalt and the taxi still drives them.
+
+`sim/traffic.js` reads a grid view off the network, so `driveNetwork()` gives every lane one of the
+four grid directions (nearest cardinal, searched so no two lanes into a node share one and a lane's
+oncoming twin is its opposite) and every node its own `gi`. `net.scatter(fn)` answers
+`createTraffic`'s grid-ranged spawn draws with lanes from all round the map. Ambient cars then
+drive, queue at the signals and turn with no change to the traffic model, and `sim/collisions.js`
+runs against the taxi as in the game.
+
+| | |
+|---|---|
+| `?spot=` | Which start point on the drives, 0 to 19 |
+| `?zoom=` | The camera's zoom; 17 on a landscape phone, 30 otherwise |
+| `?labcars=` | Ambient cars, 26 unless given; 0 for an empty town |
+| `?fares=off` | Nobody waiting, no HUD |
+| `?labrun=` | Pins which riders appear where; random each load otherwise |
+| `?clip` | The page stops stepping the driving itself, for a script that films it a frame at a time |
+
+**The river wears the one water shader.** A bend that widens round a sandbar has no formula for
+its banks, so `patchFieldWater` (city/riverwater.js) reads the shelf off a baked map of each point's
+distance to the nearer bank, 0.75 units a texel and clamped at 8, which `riverWater()` in `world.js`
+rasterises from the plan's outlines at load. WebGL only so far, which is what this page draws with.
+
+**Fares need no network.** `src/lab/riverbend/fares.js` is a fare loop of its own, because the
+game's (`game/fares.js`) stands riders on junction corners and routes along the grid, and this map
+has neither. With the Joystick the player drives anywhere, so a rider waits at a kerb and a fare is
+two points. `kerbStops()` walks every pavement's edge and keeps a point each 11 units that is clear
+of the buildings and has dry road in front: 112 of them, in every neighbourhood. Up to three riders
+wait under the game's own green rider icon; pulling up in the ring in front of one (within 5.2
+units, under 7 u/s) picks them up; the drop-off is in another neighbourhood, 65% of the time 120 to
+260 units off and otherwise 60 to 110, and pays $3 plus 8.5 cents a unit. An arrow rides the
+screen's edge toward the next stop while it is out of frame. Connecting the side streets so fares
+could be *routed* was tried on paper first and costs the map: it takes a rim road to close the dead
+ends, which removes a third of the buildings (218 to 148).
+
+Not there yet, and the reason this is a lab page and not a city: no shift clock, combo, special
+riders or strikes; nothing reacts to a crash beyond the shove (no damage, wreck or sound); the side
+streets carry no traffic; and the game's own HUD, route band and effects all still read the grid.
+
 ## Build and deploy
 
 `vite.config.js` exists only to name the second entry: the dev server finds `lab/index.html` on its

@@ -887,7 +887,7 @@ export function patchLakeWater(material, lake) {
  * one's outline. The key is per *outline kind*, not per material (CLAUDE.md: a key is a promise
  * about source), so every lake shares one program.
  */
-function patchStillWater(material, kind, shape, edgeGlsl, tune, edgeNode) {
+function patchStillWater(material, kind, shape, edgeGlsl, tune, edgeNode, extraHeader = '') {
   material.userData.snow = false;
   // What this body of water is, for a reader outside the shader (tools/rrsc.mjs, the native port).
   material.userData.water = {
@@ -910,12 +910,41 @@ function patchStillWater(material, kind, shape, edgeGlsl, tune, edgeNode) {
         '#include <project_vertex>\nvWaterWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <lights_lambert_pars_fragment>',
-        `#include <lights_lambert_pars_fragment>\n${header()}\nuniform vec4 uPond;\nuniform vec4 uPondLobes;`)
+        `#include <lights_lambert_pars_fragment>\n${header()}\nuniform vec4 uPond;\nuniform vec4 uPondLobes;\n${extraHeader}`)
       .replace('#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>\n${normalPatch('float waterWet = 1.0;')}`)
       .replace('#include <opaque_fragment>', `${stillCompose(edgeGlsl, tune)}\n#include <opaque_fragment>`);
   };
   return material;
+}
+
+/**
+ * Layer the river's surface onto water of **any** outline, its shelf read off a baked map of how
+ * far each point is from the bank.
+ *
+ * The river measures its shelf off two straight walls, the pond off a lobed circle and the lake off
+ * an ellipse: each is a formula, and a river that bends and widens round a sandbar (the River Bend
+ * map, lab/riverbend/world.js) has none. A distance field does for every shape at once, and the
+ * shelf is at most a few units wide, so the map stores the distance clamped to `reach` in one byte
+ * and a texel can be most of a unit across before it shows.
+ *
+ * WebGL only for now: the node (WebGPU) path wants the same lookup as a TSL node, and the one page
+ * that uses this draws with `WebGLRenderer`. Called on a node material it throws rather than
+ * compiling a river with no banks.
+ *
+ * @param material  the water's `propMaterial({ ao: false })`.
+ * @param field     `{ texture, x0, z0, x1, z1, reach }`: a one-channel `DataTexture` over that
+ *                  rectangle of the world, 0 at the bank and 1 at `reach` units in or deeper.
+ */
+export function patchFieldWater(material, field) {
+  if (material.isNodeMaterial) throw new Error('patchFieldWater: no WebGPU path yet');
+  return patchStillWater(material, 'field', {
+    uPond: { value: new THREE.Vector4(field.x0, field.z0, 1 / (field.x1 - field.x0), 1 / (field.z1 - field.z0)) },
+    uPondLobes: { value: new THREE.Vector4(field.reach, 0, 0, 0) },
+    uWaterField: { value: field.texture },
+  }, /* glsl */ `
+    float edge = texture2D(uWaterField, (vWaterWorld.xz - uPond.xy) * uPond.zw).r * uPondLobes.x;
+`, POND_TUNE, null, 'uniform sampler2D uWaterField;');
 }
 
 // --- The sea ------------------------------------------------------------------

@@ -1903,6 +1903,155 @@ light direction rather than as a pale crust; cards on the far side of a lobe, wh
 camera never sees, are dropped after the draw. Covers the parks', the medians' and the courtyard's
 trees; `seed + 144`. The atlas builder both share is `util/cutout.js`.
 
+## The metro
+
+`?city=metro` (`CITY=metro` for a headless tool) is **10 × 11 blocks, 100 of them land**: four
+times the island's 25 (Tyler, 2026-12-26: "Make it 4 times its current size with distinct
+neighborhoods like a china town, a harbor area, a posh neighborhood w/ shops"). It is being built
+beside the island, which is still the default, and it is not `?city=big` grown: that city's edges
+stay off here.
+
+| File | What it owns |
+|---|---|
+| `city/metro.js` | which hood each block is in (`planHoods`, `hoodOf`, `hoodAt`, `hoodBlocks`), and how built-up each hood is (`HOOD_DENSITY`, `hoodCentrality`) |
+| `city/layout.js` | the metro's branches of `createLayout`: arterials, parks, the big park, and `reserveKitBlocks` |
+| `city/hoods/index.js` | the kits' registry and `buildHoodBlocks`, which builds every kit block and hands main.js its lists |
+| `city/hoods/<hood>.js` | one hood's kit, to the contract in `city/hoods/README.md` |
+
+**Eight neighbourhoods, drawn and then rolled.** Where a hood is has reasons: the harbor is at the
+river's east mouth, the boardwalk is the south coast (the edge nearest the camera), downtown stands
+on both banks round the drawbridge, industry is upriver of the harbor on the far bank. So the map
+is a template in `city/metro.js`, one row of letters per block row counted outward from the river,
+and a seed only moves the borders: a border block changes hands on a hash, never if it would cut a
+hood in two or leave it under eight blocks. North at the top, `~` the river:
+
+```
+OOUUUUKKKK      O old town     U uptown      K campus
+OOUUUUKKKK      D downtown     I industrial
+OOOUUUKKII      C Chinatown    H harbor      B boardwalk
+OODDDDDIII      M La Misión
+OODDDDDIII
+~~~~~~~~~~
+CCCDDDDHHH
+CCCDDDDHHH
+CCMMMMMHHH
+CCBBBBBBHH
+BBBBBBBBBB
+```
+
+**Density is the hood's, not a falloff from the middle.** One radial falloff over a city this wide
+puts 80 blocks in 100 in the suburbs. `hoodCentrality` gives the tower generator a value per hood
+(`HOOD_DENSITY`): downtown is the only skyline, uptown is mid-rise, the rest stay low so that their
+own landmarks are what stands up out of them.
+
+**Four arterials** (lines 3 and 7 north-south on every seed; two east-west, one a bank, rolled
+between two lines each) and **five river crossings**: fixed spans on lines 1, 3, 7 and 9 and the
+drawbridge on 5. Every fixed span arches, so that is four Big Air jumps. The L rides line 3.
+
+**Up to six Y and V junctions** (`moreBends` in `city/yjunction.js`): the island's one pair first,
+by the island's rules, then more one at a time, each the candidate furthest from those placed,
+never within three lines of another, alternating kinds, and only while the city stays connected.
+
+**A big park with a curving drive**: the 6 × 7 city's central park (`city/centralpark.js`), placed
+in a hood instead of the middle. The campus's by choice (its college green), then uptown's, old
+town's or Chinatown's, whichever has four blocks clear of the arterials. Its one-way S is the
+metro's long curve. Four ordinary park districts go to four other hoods, never downtown.
+
+**Kit blocks.** After every one-per-city landmark has taken its block, `reserveKitBlocks` hands
+each hood's free blocks to its kit: `block.type = 'hood'`, which takes the block out of the tower
+generator's hands the way `'garage'` does, and `block.kit = { hood, slot, index }`. Up to
+`KIT_LANDMARKS` (4) set pieces a hood, spread apart, then `KIT_FILL` (70%) of what is left to the
+kit's fillers; the rest stay ordinary towers at the hood's density. Downtown keeps all of its
+towers. A hood with no kit plugged in gets the placeholder kit in `city/hoods/index.js`, a plain
+block in the hood's colour, so the map can be read and driven before the kits land.
+`?hoodlook=hood:filler-id` pins a hood to one filler look, for comparing them.
+
+### What the taxi can drive under, up and off
+
+Free driving collides with a top-down height field, which cannot tell a gate from a wall. The kits
+therefore hand it a cut of themselves (`solidProxy` in `city/hoods/index.js`): only the triangles
+that reach below `SOLID_CLEAR` (2.3, the taxi's roof and a margin) are solid, so a paifang's legs
+stop the car and its beam does not. Measured down the lanes on seed 296, the field's peak went from
+5.3 to 13 units to under 0.41 for the Chinatown aisle and gate, the hotel canopy, the old market
+hall and the container crane. A lane narrower than the taxi's own clearance (the 2.8-unit market
+lane) is still a wall.
+
+Ramps are ridden, the way the skate park's are: `rampsOf` turns the anchors four pieces publish
+(the pier, the dirt lot's two wedges, the keep, the harbor's loading ramp) into footprints with a
+height function, `rampHeight` feeds free driving's `groundAt`, and the triangles on a ramp's
+footprint are left out of the solid cut. Left over its lip at `RAMP_AIR_V` (8 u/s) or more, a ramp
+at least `RAMP_AIR_TOP` (1.2) tall launches the roadworks ramp's hop (`rampLeft`, asked once a
+frame in `main.js`); the wheels come down from the lip's height over the flight (`AIR_SINK` in
+`game/freedrive.js`). Driven down, or left by a side, it answers false. This is the ordinary hop,
+not Big Air: no combo, no slow motion.
+
+### Venues: two blocks and the street between
+
+The Bowl (a concert shell, a standing crowd and a grandstand) and the airport (a terminal hall, a
+control tower with a turning radar, an airliner on the stand) each take a pair of blocks in one row
+and the street between them, which is closed and built over (`planVenues` in `city/layout.js`, the
+pieces in `city/hoods/venues.js`, `?venues=classic` plans none). It is the graveyard pair's plan
+with another tenant: no draw, the first pair by hash in the first hood on the venue's list that has
+one free (the Bowl uptown, then the boardwalk, old town, Midtown; the airport in the Works, then
+the harbor), never across a main street and never on the water. The two blocks are typed `hood`
+with `kit.slot === 'venue'`; part 0 builds the piece on `kit.bounds`, the whole lot, and part 1
+builds nothing. No bend is planned on either, and the hood's street dressing skips them. Each
+publishes `anchors.doors`, where a rider or a group would wait; the fare board does not read them
+yet.
+
+### Civic buildings: police, fire, hospital
+
+One block each (city/hoods/civic.js), planned with the venues and under the same switch
+(`?venues=classic`): `CIVIC_HOODS` in layout.js names the hoods each may stand in, best first, and
+the block is the first free one by hash. They close no street, so all they change is who builds on
+the block; the kit claim is a venue's with one cell.
+
+- **Police station** (downtown first): stone under blue, a helipad on the roof, a radio mast with a
+  blinking lamp, and a garage portal with a hatched ramp on its +X side. `anchors.garage` is the
+  ramp's mouth at the kerb, there for the cruisers to drive out of; nothing uses it yet, and the
+  patrol cars still appear where sim/police.js puts them.
+- **Fire station** (oldtown first): a brick engine house with two bay doors on +Z, a hose tower at
+  the back corner. `anchors.bays` are the two doors.
+- **Hospital** (uptown first): a ward tower with a red cross and a roof pad, a low emergency wing
+  with a canopy, and an ambulance parked on a hatched stand. The ambulance is part of the building:
+  there is no ambulance in the traffic model.
+
+Tyler, 2026-12-27: "a proper police station where cop cars come from ... a helipad on top or
+something, and then an underground garage", "a hospital and a fire station, since we have a fire
+truck".
+
+### Roof masts, and why downtown is not taller
+
+A tower's ceiling is `5 + centrality * 11` (buildings.js): 16 at the very middle of downtown. The
+cap is deliberate and older than the metro, because a taller tower hides the taxi behind it, so the
+skyline cannot come from taller buildings. city/spires.js gives it height that hides nothing: a
+radio mast 4 to 8 tall, banded red, with a red lamp, on seven in ten of the towers that top 9.
+Only downtown's reach that, so the masts mark it out from across the map. `?spires=classic` leaves
+the roofs bare.
+
+### A tree per neighbourhood
+
+`HOOD_TREES` in city/props.js gives seven of the nine hoods their own tree: ginkgo gold and pink
+blossom in Chinatown, firs at the harbor, palms on the boardwalk, jacaranda and palms in La Misión,
+red maples and dark oaks in Old Town, one clipped green uptown, a dusty scrub in the industrial
+blocks. Downtown and campus keep the season's mix. It is still the one `treeParts` tree: a hood only
+changes what is asked for (canopy colour, a leggy trunk, a height scale, the fir), picked by a hash
+of where the trunk stands, and only for a caller that named no canopy, so a kit's own palm is left
+alone. `?hoodtrees=classic` plants one tree everywhere.
+
+### Skywalks
+
+Up to seven glazed footbridges a city join a tower to the one facing it across a street
+(`city/skywalk.js`, `?skywalk=classic` drops them). They are chosen off the towers already built,
+with no draw spent: neighbouring blocks, ground tiers that overlap by 2.6 along the street and both
+stand 5.4 tall, never over a main street (the L and the median are there) and never on a bent
+block. The soffit is at 3.4 or higher, the mesh is in the entrance wave and the sightline and in no
+solid list, so traffic and the taxi pass under. They exist to put something across a street that is
+not the street: Tyler, 2026-12-27, "it just still looks like a giant grid".
+
+The sun's shadow map is fitted to the metro's bounding circle and not to `MAX_SPAN * 1.05` each
+way (`game/scene.js`): 0.090 units a texel on a 4096 map against 0.135.
+
 ## The 6 × 7 city and the central park
 
 `?city=big` (`CITY=big` for a headless tool) is 6 × 7 blocks, 36 of them land, with a **2 × 2

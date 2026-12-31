@@ -87,7 +87,7 @@ import {
   createTraffic, placeCar, TRUCK_CHANCE, CLASSIC_CHANCE, TRUCK_LEN, TRUCK_W, laysPassRubber, copLaysRubber, SPEED,
   ROAD_Y, CAR_LEN, CAR_W, wheelAnchors,
   boostCruise, locoTuning, setLocoTuning, resetLocoTuning, locoRamp, LOCO_DEFAULTS, driftTaxi, kickDrift, driftHolds, DRIFT_CHAIN,
-  onDriftLaunch, hopProgress, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, setBridgeAir, airProgress, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
+  onDriftLaunch, hopProgress, launchHop, setSpinStyle, setBarrelRoll, setMegaFlip, setBridgeStunt, setPassTurnGate, setPassPace, setHopStyle, setBigAirStyle, setAirPhysics, setLeafAir, setBridgeAir, airProgress, megaFlipsAt, setFreeTraffic, setDodge, setOvertakeStyle, setPeek, setTaxiScatter, setSuspension,
   configureSignals, setGrip, setRunningLights, setRunningLightsAt, runningLightsAt, isLaneClosed, FISHTAIL_TIME,
   airborneHeight, setSlip,
 } from './sim/traffic.js';
@@ -155,6 +155,11 @@ import { createBoombox } from './game/boombox.js';
 import { createTubeMan } from './game/tubeman.js';
 import { createCarWash, LANDMARK as CARWASH_LANDMARK } from './city/carwash.js';
 import { createGasStation, LANDMARK as GAS_LANDMARK } from './city/gasstation.js';
+import { buildHoodBlocks } from './city/hoods/index.js';
+import { createSkywalks } from './city/skywalk.js';
+import { createSpires } from './city/spires.js';
+// Slower than this off a ramp's lip and the taxi just drops off it (u/s; the stick's creep is 7).
+const RAMP_AIR_V = 8;
 import { roadsideKind } from './city/roadside.js';
 import { createLTrain, planLTrain, LTRAIN_DIMENSIONS } from './game/ltrain.js';
 import { courtRect } from './city/blacktop.js';
@@ -1565,6 +1570,35 @@ if (roadside) {
   // so the free-drive collider and the entrance wave leave it alone, but it still shades the AO.
   roadside.movers?.forEach(markOccluder);
 }
+// The metro's neighbourhood blocks (`?city=metro`): every block city/layout.js handed to a hood's kit,
+// built by city/hoods/index.js. Null on the island, which has no hoods. Wired in exactly the way
+// the roadside business is, a list at a time: `meshes` are static (occluders, solids, the entrance
+// wave's shader), `movers` shade but are driven through, `entryObjects` grow on the CPU.
+const hoods = layout.kitBlocks?.length ? buildHoodBlocks(layout, seed + 733) : null;
+if (hoods) {
+  scene.add(hoods.group);
+  hoods.meshes.forEach(markOccluder);
+  hoods.movers.forEach(markOccluder);
+  // The police station's two parked cruisers (city/hoods/civic.js `anchors.parking`). Scenery, the
+  // donut shop's way: not in the traffic model, and parked on the forecourt clear of every lane.
+  for (const at of hoods.pieces.find((p) => p.id === 'civic-police')?.built.anchors?.parking ?? []) {
+    const cruiser = parkedCruiser();
+    cruiser.group.rotation.y = at.yaw;
+    cruiser.group.position.set(at.x, at.y, at.z);
+    cruiser.occluders.forEach(markOccluder);
+    scene.add(cruiser.group);
+  }
+}
+// The metro's skywalks (city/skywalk.js): footbridges between towers, overhead. In the entrance
+// wave and the sightline like any building, and in no solid list, so they are driven under.
+const skywalks = createSkywalks(city.towers);
+if (skywalks) {
+  scene.add(skywalks.mesh);
+  markOccluder(skywalks.mesh);
+}
+// Radio masts on the metro's tallest roofs (city/spires.js): the skyline the height cap leaves room for.
+const spires = createSpires(city.towers);
+if (spires) scene.add(spires.mesh, spires.glow);
 // The gas station is tappable when it has a pump lane (`site.path`; `?gas=classic` and a block with
 // a closed road have none): a tap sends the taxi through to fill up (`gasRun` below). On the root
 // group, the burger joint's way, so the store, the canopy and the sign all answer.
@@ -1592,7 +1626,7 @@ const manholeSteam = createManholeSteam(scene, manholes?.userData.spots, makeRng
 const occluders = setCityOccluders(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), propsMesh, ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
-  ...(roadside?.sign ? [roadside.sign.shell] : []),
+  ...(roadside?.sign ? [roadside.sign.shell] : []), ...(hoods?.meshes ?? []), ...(skywalks ? [skywalks.mesh] : []), ...(spires ? [spires.mesh, spires.glow] : []),
   ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => b.solids),
 );
 // The same field is what the cars' paint reflects (`propMaterial({ gloss })`, util/geo.js).
@@ -2926,6 +2960,13 @@ for (const [built, landmark] of [
 ]) {
   if (built) for (const [mesh, kind] of landmark.glow(built)) markEmissive(mesh, kind);
 }
+for (const piece of hoods?.pieces ?? []) for (const [mesh, kind] of piece.glow) markEmissive(mesh, kind);
+// ...and a hood's street dressing, where its kit hands back lit meshes the same way (lantern
+// strings, crossing lamps). Kits that return something else under `glow` are left alone.
+for (const dressed of hoods?.dress ?? []) {
+  if (!Array.isArray(dressed.glow)) continue;
+  for (const pair of dressed.glow) if (Array.isArray(pair) && pair[0]?.isMesh) markEmissive(pair[0], pair[1] ?? 'window');
+}
 if (depotPanes) markEmissive(depotPanes, 'window');
 // The vet's OPEN sign, at the strength the depot's and the burger joint's neon bloom at.
 if (vet) markEmissive(vet.glow, 'window');
@@ -3271,7 +3312,9 @@ const freeSolid = steerFree && stick ? buildHeightField(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard && !graveyard.wall ? graveyard.meshes : []), ...(roadside?.meshes ?? []),
   ...(!SIGN_SWAY && roadside?.sign ? [roadside.sign.shell] : []),
-  ...(vet ? [vet.shell] : []),
+  // The hoods' meshes less whatever is all overhead, so their gates and canopies are driven under
+  // (`solidProxy` in city/hoods/index.js).
+  ...(vet ? [vet.shell] : []), ...(hoods?.solids ?? []),
 ) : null;
 // And two things smaller than a building that still stop it (Tyler, 2026-12-02: "skate park ramps
 // need collision", "big trees should prob get collision"). The skatepark's two quarter pipes and its
@@ -3378,7 +3421,9 @@ const letterWord = letterHunt && document.getElementById('letter-word')
 const BRIDGE_WALL = new URLSearchParams(window.location.search).get('bridgewall') !== 'classic';
 const freeDrive = steerFree && stick ? createFreeDrive({
   drawbridge: () => freeBridge,
-  groundAt: SKATE_RIDE && props.skatepark ? (x, z) => skateHeight(props.skatepark, x, z) : () => null,
+  // ...and the metro kits' ramps (`rampHeight` in city/hoods/index.js), ridden the same way.
+  groundAt: (x, z) => (SKATE_RIDE && props.skatepark ? skateHeight(props.skatepark, x, z) : null)
+    ?? hoods?.rampHeight(x, z) ?? null,
   // One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
   boxes: [
     ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
@@ -3838,7 +3883,7 @@ const cityEntry = createCityEntry({
   // The garage rises with everything else, shell and shutter alike — both are stamped with the one
   // anchor, so it comes up as a building rather than as a building and a door.
   meshes: [city.mesh, ...city.glass, ...(city.frames ? [city.frames] : []), ...(city.domeMesh ? [city.domeMesh] : []), ...(westEdge ? [westEdge.towers, ...westEdge.glass] : []), ...(westEdge?.frames ? [westEdge.frames] : []), propsMesh, grass.mesh, canopyFuzz.mesh, ...(garage?.meshes ?? []),
-    ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
+    ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []), ...(hoods?.meshes ?? []), ...(skywalks ? [skywalks.mesh] : []), ...(spires ? [spires.mesh, spires.glow] : []),
     ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []),
     ...(lamps ? [lamps.posts, lamps.heads] : []),
     ...(props.courtMesh ? [props.courtMesh] : []), ...(props.skateMesh ? [props.skateMesh] : []),
@@ -3852,10 +3897,10 @@ const cityEntry = createCityEntry({
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
     ...(neighbors?.entryObjects ?? []),
     ...tubeMan.entryObjects, ...(roadside?.entryObjects ?? []), ...(ltrain?.entryObjects ?? []),
-    ...streetProps.entryObjects, ...garbage.entryObjects, ...fences.entryObjects, ...hydrants.entryObjects],
+    ...streetProps.entryObjects, ...garbage.entryObjects, ...fences.entryObjects, ...hydrants.entryObjects, ...(hoods?.entryObjects ?? [])],
   sites: [...city.entrySites, ...(garage ? [garage.entrySite] : []),
     ...(burger ? [burger.entrySite] : []), ...(graveyard ? [graveyard.entrySite] : []),
-    ...(roadside ? [roadside.entrySite] : [])],
+    ...(roadside ? [roadside.entrySite] : []), ...(hoods?.entrySites ?? []), ...(skywalks?.entrySites ?? []), ...(spires?.entrySites ?? [])],
   dust,
   // The spawn point for now — the wave is re-aimed at the taxi's *post-warmup* position at the
   // bottom of this file, which is where the player actually first sees the car.
@@ -12173,6 +12218,11 @@ function tick() {
   vet?.update(dt);
   // The car wash's brushes and curtain, and the tube man on its corner.
   roadside?.update(dt);
+  hoods?.update(dt);
+  // A neighborhood ramp left over its lip at speed is a jump: the roadworks ramp's hop, flown by
+  // free driving like any other. Asked every frame, fast or slow, because the answer is an edge.
+  if (hoods && freeDrive?.active() && hoods.rampLeft(traffic.taxi.x, traffic.taxi.z)
+    && Math.abs(traffic.taxi.v) >= RAMP_AIR_V && traffic.taxi.hopFrom == null) launchHop(traffic.taxi);
   tubeMan.update(dt);
   crane?.update(dt);
   manholeSteam.update(dt, traffic.taxi, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
@@ -14460,6 +14510,8 @@ window.__taxi = {
   tubeMan,
   /** The car wash or gas station (`?roadside=`), or null. */
   roadside,
+  /** The metro's neighbourhood blocks (`?city=metro`, city/hoods/index.js), or null on the island. */
+  hoods,
   /** The riders on the skatepark, and `skaters.park` the park — absent if the city has none. */
   skaters,
   /** The elevated train, or null under `?ltrain=classic` — see game/ltrain.js. */
