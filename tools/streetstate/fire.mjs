@@ -7,11 +7,12 @@
  */
 import { makeRng } from '../../src/util/rng.js';
 import { createLayout } from '../../src/city/layout.js';
+import { planTrades } from '../../src/city/blockswaps.js';
 import { color } from '../../src/palette.js';
 import { createFireTruckMesh, NOZZLE_LOCAL } from '../../src/geometry/firetruck.js';
 
 export function state({ seed }) {
-  const layout = createLayout(makeRng(seed));
+  const layout = planTrades(createLayout(makeRng(seed)), seed);
   const engine = createFireTruckMesh();
   const rgb = (name) => { const c = color(name); return [c.r, c.g, c.b]; };
   return {

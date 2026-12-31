@@ -32,7 +32,7 @@
  * Needs a dev server and Playwright on NODE_PATH, as kit.mjs does.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
-import { openGame, dropSubtree, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree, compact, standRoboFleet } from './rrsc.mjs';
+import { openGame, NOT_PORTED, dropSubtree, standTitleWords, dumpScene, readRRSC, writeRRSC, graft, swapSubtree, compact, standRoboFleet } from './rrsc.mjs';
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -58,7 +58,7 @@ const refuse = (list) => {
 if (!process.argv.includes('--again')) refuse(names);
 
 // kit.mjs's own query, so the nodes come from the same city and run the kit was baked off.
-const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('flags', '&holiday=off')}&people=classic`;
+const query = `?seed=${NATIVE_CITY}&run=${NATIVE_CITY}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1${arg('flags', '&holiday=off')}&people=classic${NOT_PORTED}`;
 const { browser, page } = await openGame({ base, query, width: 852, height: 393, dpr: 2, adapter: arg('adapter', 'hardware') });
 await page.waitForFunction(() => window.__taxi?.traffic, null, { timeout: 240000 });
 // The warm-up shows and hides the garage's room itself, so a graft has to come after it.

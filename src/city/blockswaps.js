@@ -21,6 +21,18 @@ export const BLOCK_SWAPS = {
 };
 
 /**
+ * Pairs of blocks that trade places, by seed: everything the generator built on the one stands on the other
+ * (`planTrades`). On 296 the donut shop was behind the L train, with its cruiser out of sight (Tyler, 2026-12-30:
+ * "Swap these two buildings (this way the cop car at the donut shop is visible)").
+ */
+export const BLOCK_TRADES = {
+  296: [['B3', 'C3']],
+};
+
+/** Which block the donut shop is on, by seed, where the pick by hash (`chooseDonutSite`) is not the one wanted. */
+export const DONUT_BLOCKS = { 296: 'B3' };
+
+/**
  * Streets bent by hand, by seed: the one from junction (i, j) down to the ring sweeps toward +X
  * (city/sweep.js). On 296 it is the street between A6 and B6.
  */
@@ -82,10 +94,13 @@ export const FOG_LINES = {
   296: [[72.4, 11.7], [68.7, 25.4], [68.7, 42.3], [68.7, 59.3], [67.4, 76.2], [55.6, 87.7], [38.8, 88.9], [21.9, 88.9], [5, 88.9], [-12, 88.9], [-29, 88.9], [-45.9, 88.9], [-59.4, 86.4], [-73.2, 74.4], [-76.5, 58.7], [-78.5, 44.3], [-96.7, 23.2], [-86.4, 2.7], [-75.7, -8.9], [-75.2, -16.4], [-71.8, -40.8], [-80.7, -57.7], [-69, -73.6], [-62.1, -86.3], [-45.8, -88.9], [-28.9, -88.9], [-11.9, -88.9], [5, -88.9], [22, -88.9], [38.9, -88.9], [55.7, -87.6], [67.4, -76.1], [68.7, -59.2], [68.7, -42.2], [68.7, -25.3], [68.7, -8.4]],
 };
 
-// `?handmap=classic` (headless: `HANDMAP=classic`) is the city as the generator made it.
-const CLASSIC = BIG_CITY || (typeof location !== 'undefined'
+// `?handmap=classic` (headless: `HANDMAP=classic`) is the city as the generator made it, and `trades` is that
+// with only the blocks that trade places: the native app's, which has the trade and not yet the rest.
+const HANDMAP = typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('handmap')
-  : globalThis.process?.env?.HANDMAP) === 'classic';
+  : globalThis.process?.env?.HANDMAP;
+const CLASSIC = BIG_CITY || HANDMAP === 'classic' || HANDMAP === 'trades';
+const UNTRADED = BIG_CITY || HANDMAP === 'classic';
 
 // A shape somebody is still trying out in Edit mode (game/mapshape.js), in place of the source's until it is
 // saved. `?dev` on the dev server only: a build never looks.
@@ -109,13 +124,46 @@ export const blockName = (block) => `${String.fromCharCode(65 + block.bi)}${bloc
 
 /** Mark the blocks of city `seed` that have a swap. Only an ordinary built block can take one. */
 export function planSwaps(blocks, seed) {
-  if (CLASSIC) return blocks;
+  if (CLASSIC) return planTrades(blocks, seed);
   for (const [name, swap] of Object.entries(BLOCK_SWAPS[seed] ?? {})) {
     const block = blocks.find((b) => blockName(b) === name);
     if (block?.type !== 'built') throw new Error(`block swap: ${name} is ${block?.type ?? 'not on the map'}, not a built block`);
     block.swap = swap;
   }
+  return planTrades(blocks, seed);
+}
+
+/** Mark the blocks of city `seed` that trade buildings, each with the other (`block.trade`), and the donut shop's. */
+export function planTrades(blocks, seed) {
+  if (UNTRADED) return blocks;
+  const shop = blocks.find((b) => blockName(b) === DONUT_BLOCKS[seed]);
+  if (shop) shop.donutHere = true;
+  for (const names of BLOCK_TRADES[seed] ?? []) {
+    const pair = names.map((name) => {
+      const block = blocks.find((b) => blockName(b) === name);
+      if (block?.type !== 'built' || block.swap || block.bent) throw new Error(`block trade: ${name} is not an ordinary built block`);
+      return block;
+    });
+    pair[0].trade = pair[1];
+    pair[1].trade = pair[0];
+  }
   return blocks;
+}
+
+/**
+ * Where a lot of `block` goes on the block it trades with: the same share of it, side for side, so a street
+ * side is still one. `block` in the answer is the other one with this one's `centrality`, which is what a
+ * tower's height is drawn from.
+ */
+export function tradedLot(lot, block) {
+  const from = block.lotBounds ?? block.bounds;
+  const to = block.trade.lotBounds ?? block.trade.bounds;
+  const x = (v) => to.x0 + ((v - from.x0) / (from.x1 - from.x0)) * (to.x1 - to.x0);
+  const z = (v) => to.z0 + ((v - from.z0) / (from.z1 - from.z0)) * (to.z1 - to.z0);
+  return {
+    lot: { x0: x(lot.x0), x1: x(lot.x1), z0: z(lot.z0), z1: z(lot.z1) },
+    block: { ...block.trade, centrality: block.centrality },
+  };
 }
 
 // How deep the row behind the structure is. The kits' 3.4 put its balconies through the church's bell tower

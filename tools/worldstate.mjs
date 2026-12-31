@@ -16,6 +16,7 @@ import { writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { createLayout } from '../src/city/layout.js';
+import { planTrades } from '../src/city/blockswaps.js';
 import * as grid from '../src/city/grid.js';
 import * as river from '../src/city/river.js';
 import { PALETTE } from '../src/palette.js';
@@ -38,7 +39,7 @@ const arg = (name, fallback) => {
 const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', 'native/RocketRides/Data/world.json');
 
-const layout = createLayout(makeRng(seed));
+const layout = planTrades(createLayout(makeRng(seed)), seed);
 const scene = new THREE.Scene();
 const drawbridge = createDrawbridge(scene, makeRng(seed + 66), { stunt: true });
 const ltrain = createLTrain(scene, makeRng(1), { lights: true, intro: false });

@@ -6,11 +6,12 @@
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
 import { createLayout } from '../../src/city/layout.js';
+import { planTrades } from '../../src/city/blockswaps.js';
 import { createLeaves } from '../../src/game/leaves.js';
 import { foliageCity } from '../ambientstate/foliagecity.js';
 
 export default function run(t) {
-  const layout = createLayout(makeRng(t.SEED));
+  const layout = planTrades(createLayout(makeRng(t.SEED)), t.SEED);
   const { parkCrowns, leafPlots } = foliageCity({ seed: t.SEED, layout });
   const cell = { on: false, x: 0, z: 0, r: 14, dirX: 0.8, dirZ: -0.6 };
   const squall = {

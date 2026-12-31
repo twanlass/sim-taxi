@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
 import { createLayout } from '../../src/city/layout.js';
+import { planTrades } from '../../src/city/blockswaps.js';
 import { createSkidMarks, createTyreTrail } from '../../src/game/skidmarks.js';
 import { createDust, DUST_ROAD_Y } from '../../src/game/dust.js';
 import { createSpray } from '../../src/game/spray.js';
@@ -42,7 +43,7 @@ function cut(from, to) {
 }
 
 export default function run(t) {
-  const layout = createLayout(makeRng(t.SEED));
+  const layout = planTrades(createLayout(makeRng(t.SEED)), t.SEED);
   createBuildings(makeRng(t.SEED + 22), layout);
   const props = createProps(makeRng(t.SEED + 33), layout);
   const scene = new THREE.Scene();

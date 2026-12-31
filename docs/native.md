@@ -3906,3 +3906,25 @@ is the same pool, and its outline is traced from the police pool. The kit's thre
 were rewritten in place (`kitgraft.mjs --swap ... --still`: a pool the traffic writes every frame has to be dumped with the
 frames stopped). Sim and Game compile on Linux; nothing was drawn on a device. The donut shop's parked cruiser is in `city.bin`
 and is still the old car until the next city bake.
+
+## The burger joint's smoke, the second storey and no clouds
+
+Four web changes of 2026-12-30, in the app the same night.
+
+- **The vent's smoke** is `VentSmoke` (`Game/ManholeSteam.swift`): the manholes' own `Effect.steam` on a mesh of its own,
+  `burger-smoke`, grafted into the kit (`tools/kitgraft.mjs --names burger-smoke`). Where its clock starts is
+  `signs.burger.smokeClock` in `ambient.json`. The vent is in `city.bin`.
+- **The crane's second storey** is in `city.bin` too. The crane on top is the kit's: `crane-slew` was lifted 2.4 in place,
+  with `crane.jibY` and `crane.roof` in `ambient.json`.
+- **The clouds are off** (`GameFx.cloudsFlown`). `-clouds classic` flies them, so they stay in the kit and in the bakes.
+- **The donut shop and the helipad's block trade places** (`BLOCK_TRADES`, city/blockswaps.js). This is the one part of the
+  hand-shaped map the app has: `NOT_PORTED` (tools/rrsc.mjs) bakes from `?handmap=trades`, and the headless bakes and
+  traces plan it themselves (`planTrades`). No road moves, so `sim.json` stands; everything read off the buildings was
+  re-baked, the helicopter's pad, the donut order's pickup and the parked cruiser's capsule among them.
+
+**The kit was not re-baked whole.** A full bake carries in web changes the app has no code for, so a scratch bake was made and
+only what the trade moves was copied over from it with `swapSubtree`: the lit windows, the lamps, the trash, the hydrants, the
+holiday lights and the snowy and holiday cities, with `litRuns` and `cityVariants`.
+
+**Not ported:** the jump truck stood half up on the pavement (`RIG_ROLL`, game/ramptruck.js). A fresh `game.json` has it
+there, so `rampTrucks`, its capsule and the collider's probes round it were kept as they were.
