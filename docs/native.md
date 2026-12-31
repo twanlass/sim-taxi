@@ -2069,6 +2069,7 @@ The web's default player is a landscape phone in Joystick mode, not in debug or 
 | Keyboard (WASD/arrows, Space/B/F pedals, M mute, Esc/P pause, the cards' keys) | Left: a desktop's input. No hardware keyboard on the phone |
 | Gamepad (gamepad.js) | Left: live only with a pad connected; a `GCController` port is its own slice |
 | Audio unlock on the first gesture, contextmenu and `touchstart` guards | Not applicable (AVAudio, UIKit) |
+| The map shaped by hand | On by default on the web and not ported: the river's bend, the curved street, the buildings put on by hand, the drawn fog line and the wall that follows it ([city.md](city.md#buildings-placed-by-hand)). The bakes turn it off (`NOT_PORTED`, tools/rrsc.mjs), so the app keeps the city as the generator made it |
 | Off by default on the web, so not ported: rider chips (`?chips=on`), the taxi finder (`?taxifinder=classic`), swipe steering, the route-band drag and its double-tap (`?drag=on`), the street tap (a no-op in Joystick mode), the bank job's skip, the lock beat. There are no long-presses on the default path. | — |
 
 ## TestFlight
@@ -3881,6 +3882,8 @@ Blade, Arrow and Prism ([gameplay.md](gameplay.md#robo-taxis)) are the app's rob
 - **Where the trucks stand** is baked, in `Data/game.json` `rampTrucks` (`tools/gamestate.mjs`). The web picks two spots
   off what its camera sees; the app has one city, so it has the same two every run. Each truck's collision capsule says
   whose it is (`rig`), and lined up behind it the taxi goes through.
+- **Not ported yet**: since 2026-12-30 the web's trucks stand half up on the pavement and lean by it (`RIG_ROLL`, game/ramptruck.js), and
+  traffic moves over less for them (`RIG_SKIRT`). The next bake of `game.json` and the city moves the trucks, so it wants the Swift side with it.
 - **The beacon on each cab** is the kit's `ramp-truck-beacon`, shown and hidden by `RampTrucks.lit`. After a change to
   the trucks' shape: `node tools/kitgraft.mjs --swap ramp-trucks --adapter swiftshader`.
 - **`Game/RampTrucks.swift`** has the cones and the beacon, `Game/FenceSmash.swift` the fences: every slat, post and rail an instance of

@@ -47,9 +47,10 @@ export async function openGame({ base, query, width = 852, height = 393, dpr = 1
 
 /**
  * What the app has not ported, which a bake leaves off the map: standing in the city it would be a fence that
- * is never hit, or a ramp that is not one.
+ * is never hit, or a ramp that is not one. The map shaped by hand (city/blockswaps.js) is off until the app has it:
+ * the tools that build the city headless leave it out too, and half a bake of each would be two different cities.
  */
-export const NOT_PORTED = '';
+export const NOT_PORTED = '&handmap=classic';
 
 /**
  * A standing park bench is part of the parks' own mesh on the web, folded out of it when the taxi hits it
