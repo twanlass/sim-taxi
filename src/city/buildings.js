@@ -55,9 +55,17 @@ const SILL = 0.55;        // sill height above the floor line
 // How far an opening stands off the wall it is punched into. Small enough not to read as a
 // pilaster from any angle, large enough to beat depth precision at DISTANCE = 400.
 const EPS = 0.03;
-// The ground-storey row on a building's blank sides: its floor line off the kerb, so the window
-// runs 0.75 to 2.15 up, under the string course at 2.34; and the least tier it is worth cutting into.
-const GROUND_ROW = 0.2;
+// A shopfront's glass, up from the kerb: 1.1 to 2.5, which puts the sill at the waist of the 3.3-unit
+// person walking past and the head a frame's width under the door's (2.95). It was 0.5 to 1.7, set
+// for the 2.4 storey, and the scale pass raised the storey, the door and the people round it and left
+// the glass at their shins ("windows on our generic buildings are drawn at ground level", Tyler,
+// 2026-12-30).
+const SHOP_SILL = SCALE2_CLASSIC ? 0.5 : 1.1;
+const SHOP_H = SCALE2_CLASSIC ? 1.2 : 1.4;
+// The ground-storey row on a building's blank sides: its floor line off the kerb, set so its sills
+// are on the shopfront's line round the corner (and, being WIN_H tall, its heads too), under the
+// string course at 3.34; and the least tier it is worth cutting into.
+const GROUND_ROW = SCALE2_CLASSIC ? 0.2 : SHOP_SILL - SILL;
 const GROUND_ROW_MIN = 2.5;
 // The window surrounds' colour against their wall (city/facade.js).
 const FRAME_TINT = 1.0;
@@ -746,8 +754,8 @@ function canRecess(w, d) {
  */
 function groundFloor(parts, cx, cz, w, d, streetSides, rng, body = null) {
   const base = KERB_H;
-  const glassH = Math.min(1.2, GROUND_H - 0.8);
-  const glassY = base + 0.5 + glassH / 2;
+  const glassH = SHOP_H;
+  const glassY = base + SHOP_SILL + glassH / 2;
 
   // One entrance, on one street side. A door per face would read as four doors on a building the
   // size of a bus, which at this scale is what most of them are. Decided before the shopfronts
