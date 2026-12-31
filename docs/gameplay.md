@@ -5348,12 +5348,12 @@ disc and the load, the same light whatever the hour, a top that clears the disc'
 - **A disc is one thing to drop off.** A lunch rush has five in a row ("render 5 orders here"), each coming up as its order
   flies in at the window, and the last in the row goes with each one handed over, so the rest stand still. 8px apart, and
   closer where the phone is too narrow to keep the row off the brake: they touch on a 667px one.
-- **The real mesh, turning** (`createCargo`), once round in 20 s with a bob under a pixel, each a bit round from the last. The
-  kerb's own copy goes round in 11.4 s, so this is visibly the calmer of the two. Under `prefers-reduced-motion` it is still.
-- **One WebGL context for all of them.** They are drawn into one strip and copied to a 2D canvas each, 30 times a second,
-  and every frame while one is getting in or out.
-- **It slides in the way the box left** (`flyIn`), facing the way the world's copy was facing; a load with nothing to come
-  from pops up as a rider does. Taps go through it to the city.
+- **Still, but for getting in and out** (Tyler, 2026-12-30: "it will be really noisy to see a bunch of animated burgers
+  moving diff directions"). Each kind is one picture (`drawLoads`), drawn from the real mesh as the page loads, and a hop
+  only moves it, so a load that is aboard costs nothing. The WebGL context that drew them is gone again after.
+- **The burger or the donut alone.** The order on the corner has a drink beside it; at 52px the two were one busy shape.
+- **It slides in the way the box left** (`flyIn`); a load with nothing to come from pops up as a rider does. Taps go through
+  it to the city.
 - **Raised by the hand-off, lowered by the delivery**, on the frame it pays.
 
 `?cargochip=classic` is the bare 42px box of before ([history](gameplay-history.md#the-bare-load-in-the-hud)).

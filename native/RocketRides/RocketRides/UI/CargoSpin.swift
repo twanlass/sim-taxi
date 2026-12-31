@@ -1,4 +1,4 @@
-// The bare load of `-cargochip classic`; the default is UI/LoadDiscs.swift, which takes its frames from here too.
+// The bare load of `-cargochip classic`; the default is UI/LoadDiscs.swift.
 //
 // game/cargochip.js's turn: the load aboard turning once every 20 s (SPIN_MS) and bobbing, a live
 // 42px WebGL render on the web. Here it is that render baked: `tools/uiassets.mjs` reads the chip's
@@ -23,8 +23,8 @@ enum CargoSpin {
 
     /// The sheet for a kind, cut into its frames once.
     private static var cache: [String: [UIImage]] = [:]
-    static func frames(_ kind: String?, sheet: String = "cargo-spin") -> [UIImage]? {
-        let name = kind == "food" || kind == "donut" ? "\(sheet)-\(kind!)" : sheet
+    static func frames(_ kind: String?) -> [UIImage]? {
+        let name = kind == "food" ? "cargo-spin-food" : kind == "donut" ? "cargo-spin-donut" : "cargo-spin"
         if let hit = cache[name] { return hit }
         guard let sheet = UIImage(named: name), let cg = sheet.cgImage else { return nil }
         let rows = (FRAMES + COLS - 1) / COLS

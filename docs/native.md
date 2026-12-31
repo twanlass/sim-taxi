@@ -3652,9 +3652,9 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
   web's front page in the same hundredths, with `UI/Fonts/Anton.ttf`; `-itempage classic` is the round button.
 
 - **What is in the back** is `LoadDiscsView` (`UI/LoadDiscs.swift`), beside the rider: a disc for each thing to drop off, as
-  the web's `game/loaddiscs.js`, whose numbers it repeats: change both. The load itself is the web's picture, 72 frames of
-  one turn to a sheet per kind (`load-disc*`, `node tools/uiassets.mjs --only discs` with a dev server up; bake again after
-  any change to the meshes, the sizes or the light), and the hop, the bob and the crop are SwiftUI's. `-uipreview cargo`,
+  the web's `game/loaddiscs.js`, whose numbers it repeats: change both. The load itself is the web's picture,
+  one a kind (`load-disc*`, `node tools/uiassets.mjs --only discs` with a dev server up; bake again after any change to
+  the meshes, `POSE` or the light), and the hop and the crop are SwiftUI's. `-uipreview cargo`,
   `cargofly` and `lunch` show it; `-cargochip classic` is `CargoDock`, the bare turning load.
 - **Who is aboard** is `RideChipView`, beside the load: a live portrait of the riders
   ([gameplay.md](gameplay.md#what-the-taxi-is-carrying)). `UI/RidePortrait.swift` poses their own figures and draws them with

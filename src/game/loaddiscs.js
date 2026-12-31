@@ -3,18 +3,21 @@
  *
  * Tyler, 2026-12-30, over the bare 42px load that stood there: "we should render boxes and food like our rider avatars;
  * create consistency", and for the lunch rush "render 5 orders here". So a load wears what a rider does: the disc in the
- * color its drop-off wears, the black line, light that never changes, a head over the disc's top edge, and the same way
- * out (`exitLift`, `exitDisc`). It is the real mesh (geometry/cargo.js) on the slow turn it always had. One disc is one
- * thing to drop off, and the last in the row is the one that goes, so the rest stand still.
+ * color its drop-off wears, the black line, light that never changes, a top over the disc's edge, and the same way in and
+ * out (`exitLift`, `exitDisc`). One disc is one thing to drop off, and the last in the row is the one that goes.
  *
- * All of them are drawn into one strip on one WebGL context, 30 times a second, and copied out: a context each would
- * be five. `?cargochip=classic` is the bare load.
+ * In between it stands still, and it is the burger or the donut alone, without the drink its order has on the corner
+ * (Tyler, same day: "animate them in / out, but keep them static in between (it will be really noisy to see a bunch of
+ * animated burgers moving diff directions"). So each kind is one picture, drawn once with the page from the real mesh, and
+ * a hop only moves it. `?cargochip=classic` is the bare load, turning.
  */
 import * as THREE from 'three';
 import { forWebGL } from '../util/gpu.js';
-import { unlitMaterial } from '../util/geo.js';
-import { getMsaa, getPixelRatioCap } from '../util/shot.js';
-import { createCargo, CARGO_CENTRE_Y, CARGO_SCALE } from '../geometry/cargo.js';
+import { propMaterial, unlitMaterial } from '../util/geo.js';
+import { getPixelRatioCap } from '../util/shot.js';
+import { createParcel } from '../geometry/parcel.js';
+import { burgerGeometry } from '../city/burgerjoint.js';
+import { donutGeometry } from '../city/donutshop.js';
 import { VIEW_DIR } from './camera.js';
 import { PARCEL_COLOR } from './urgency.js';
 import { over } from '../geometry/blockmoves.js';
@@ -22,84 +25,111 @@ import {
   DISC, RISE, SIDE, TALL, LINE_PX, ENTER, EXIT, exitDisc, exitLift, discCrop, addPortraitLights,
 } from './ridechip.js';
 
-/** One load's canvas, CSS px: the disc and the room either side of it, as a rider's. */
+/** One load's picture, CSS px: the disc and the room either side of it, as a rider's. */
 const WIDE = DISC + SIDE * 2;
-/** CSS px to a unit of the load: a package's lid, a drink's straw and a donut's rim all go over the disc's top edge. */
-const PX = 22.5 / CARGO_SCALE;
-const SIZE = { parcel: 1.15, food: 1.42, donut: 1.45 };
-/** How far the load's middle stands over the disc's, so its top breaks the line as a head does. */
-const LIFT_PX = { parcel: 4, food: 7, donut: 7 };
-const SPIN_MS = 20000;
-/** Each a bit round from the last, so a row of them is not one picture five times. */
-const STEP = 0.7;
-const BOB_MS = 4600;
-const BOB_PX = 0.8;
-const FRAME_MS = 1000 / 31;
+/** How each is posed: turned by `yaw` and tipped back by `lean`, `px` wide with the line, its middle `lift` over the disc's
+ *  so that its top breaks the edge as a head does. */
+const POSE = {
+  parcel: { yaw: 0.3, lean: 0, px: 50, lift: 4 },
+  food: { yaw: 0.4, lean: 0, px: 54, lift: 5 },
+  donut: { yaw: -Math.PI / 4 + 0.3, lean: 0.35, px: 50, lift: 5 },
+};
 /** The room between two discs, and between the last and the brake. Narrower than the row and they overlap instead. */
 const GAP = 8;
 const BOX = DISC + 4;
 
-export function createLoadDiscs(el, { flight: FLIGHT }) {
-  el.classList.add('is-discs');
-  const strip = document.createElement('canvas');
-  const renderer = new THREE.WebGLRenderer({ canvas: strip, antialias: getMsaa(), alpha: true });
-  const ratio = Math.min(window.devicePixelRatio, getPixelRatioCap());
+/** A picture of each kind, `WIDE` by `TALL` at `ratio`, by one small renderer that is gone again after (also baked for the
+ *  app: tools/uiassets.mjs). */
+export function drawLoads(ratio) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(ratio);
+  renderer.setSize(WIDE, TALL, false);
   renderer.setClearColor(0x000000, 0);
   renderer.autoClear = false;
-  const scene = new THREE.Scene();
-  addPortraitLights(scene);
-  const cargo = forWebGL(() => createCargo({ pickable: null }));
-  scene.add(cargo.group);
   const ink = forWebGL(() => unlitMaterial({ color: 0x000000, depthWrite: false, depthTest: false }));
+  const paint = forWebGL(() => propMaterial({ ao: false }));
+  const meshes = forWebGL(() => ({
+    parcel: createParcel({ pickable: null }).group,
+    food: new THREE.Mesh(burgerGeometry(), paint),
+    donut: new THREE.Mesh(donutGeometry(), paint),
+  }));
   // The city's own three-quarter view, from the side the fixed light is on.
-  const camera = new THREE.OrthographicCamera(-WIDE / 2 / PX, WIDE / 2 / PX, (TALL - DISC / 2) / PX, -DISC / 2 / PX, 0.1, 60);
-  camera.position.set(-VIEW_DIR.x, VIEW_DIR.y, VIEW_DIR.z).multiplyScalar(20);
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
+  camera.position.set(-VIEW_DIR.x, VIEW_DIR.y, VIEW_DIR.z).multiplyScalar(30);
   camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const pictures = {};
+  for (const [kind, { yaw, lean, px, lift }] of Object.entries(POSE)) {
+    const scene = new THREE.Scene();
+    addPortraitLights(scene);
+    const mesh = meshes[kind];
+    mesh.rotation.set(-lean, yaw, 0, 'YXZ');
+    scene.add(mesh);
+    scene.updateMatrixWorld(true);
+    // Framed by what it covers on the screen, whatever size and center its mesh was built at.
+    const seen = new THREE.Box3();
+    const v = new THREE.Vector3();
+    mesh.traverse((m) => {
+      const at = m.geometry?.attributes.position;
+      for (let i = 0; i < (at?.count ?? 0); i++) seen.expandByPoint(v.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld).applyMatrix4(camera.matrixWorldInverse));
+    });
+    const unit = (seen.max.x - seen.min.x) / (px - LINE_PX * 2);
+    const cx = (seen.min.x + seen.max.x) / 2;
+    const cy = (seen.min.y + seen.max.y) / 2 - lift * unit;
+    Object.assign(camera, { left: cx - (WIDE / 2) * unit, right: cx + (WIDE / 2) * unit, top: cy + (TALL - DISC / 2) * unit, bottom: cy - (DISC / 2) * unit });
+    renderer.clear();
+    scene.overrideMaterial = ink;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      camera.setViewOffset(WIDE, TALL, Math.cos(a) * LINE_PX, Math.sin(a) * LINE_PX, WIDE, TALL);
+      renderer.render(scene, camera);
+    }
+    scene.overrideMaterial = null;
+    camera.clearViewOffset();
+    renderer.clearDepth();
+    renderer.render(scene, camera);
+    const picture = document.createElement('canvas');
+    picture.width = renderer.domElement.width;
+    picture.height = renderer.domElement.height;
+    picture.getContext('2d').drawImage(renderer.domElement, 0, 0);
+    pictures[kind] = picture;
+  }
+  renderer.dispose();
+  renderer.forceContextLoss();
+  return pictures;
+}
+
+export function createLoadDiscs(el, { flight: FLIGHT }) {
+  el.classList.add('is-discs');
+  const pictures = drawLoads(Math.min(window.devicePixelRatio, Math.max(2, getPixelRatioCap())));
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   /** In the row, left to right. `left` is when it started out, or null. */
   let loads = [];
-  /** Put away for the next one: the canvases are kept, so a load coming aboard makes nothing. */
-  const spare = [];
-  let room = 0;
-  let drawn = 0;
 
-  function make() {
+  function add(kind) {
     const disc = document.createElement('div');
     disc.className = 'load-disc';
     disc.style.backgroundColor = `#${PARCEL_COLOR.getHexString()}`;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(WIDE * ratio);
-    canvas.height = Math.round(TALL * ratio);
-    Object.assign(canvas.style, { width: `${WIDE}px`, height: `${TALL}px`, left: `${-SIDE}px` });
-    disc.append(canvas);
-    return { disc, canvas, paper: canvas.getContext('2d') };
-  }
-  function grow(n) {
-    if (n <= room) return;
-    room = n;
-    renderer.setSize(WIDE * room, TALL, false);
-  }
-
-  function add(kind, yaw = 0) {
-    const load = Object.assign(spare.pop() ?? make(), { kind, yaw, since: performance.now(), left: null, flight: null });
-    load.disc.style.transform = '';
-    load.canvas.style.clipPath = discCrop(DISC, 0);
-    load.disc.classList.remove('is-flying');
+    const crop = document.createElement('div');
+    Object.assign(crop.style, { width: `${WIDE}px`, height: `${TALL}px`, left: `${-SIDE}px` });
+    const picture = document.createElement('canvas');
+    picture.width = pictures[kind].width;
+    picture.height = pictures[kind].height;
+    picture.getContext('2d').drawImage(pictures[kind], 0, 0);
+    crop.append(picture);
+    disc.append(crop);
+    const load = { disc, crop, picture, kind, since: performance.now(), left: null, flight: null, home: false };
     loads.push(load);
-    el.append(load.disc);
-    grow(loads.length);
+    el.append(disc);
     space();
-    drawn = 0;
+    pose(load, load.since);
     return load;
   }
   function drop(load) {
     load.flight?.cancel();
     load.disc.remove();
-    load.disc.style.marginLeft = load.disc.style.marginRight = '';
     loads = loads.filter((l) => l !== load);
-    spare.push(load);
   }
   /** A row too long for the phone closes up, and overlaps if it must, each over the one before. */
   let gap = GAP;
@@ -112,7 +142,7 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
   }
 
   /** `count` of `kind` aboard: more come up at the end of the row, and the last ones get out. */
-  function want(kind, count, yaw) {
+  function want(kind, count) {
     const now = performance.now();
     let have = 0;
     for (const l of loads) if (l.left === null && l.kind === kind) have += 1;
@@ -125,62 +155,32 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
       }
     }
     let last = null;
-    for (; have < count; have++) last = add(kind, yaw);
+    for (; have < count; have++) last = add(kind);
     el.classList.toggle('is-on', count > 0);
     el.setAttribute('aria-hidden', String(!count));
     if (count) el.setAttribute('aria-label', `${count > 1 ? `${count} ` : ''}${kind === 'parcel' ? 'package' : 'food order'}${count > 1 ? 's' : ''} aboard`);
     return last;
   }
 
-  const rise = new THREE.Vector3();
-  /** One load in the strip's place `k`, turned to `yaw`, its middle `px` over the disc's. */
-  function paint(k, kind, yaw, px) {
-    renderer.setViewport(k * WIDE, 0, WIDE, TALL);
-    renderer.setScissor(k * WIDE, 0, WIDE, TALL);
-    renderer.setScissorTest(true);
-    cargo.setKind(kind);
-    const size = SIZE[kind] ?? 1;
-    cargo.group.scale.setScalar(size);
-    cargo.group.rotation.y = yaw;
-    // Up the screen, not up the world, or the load comes nearer as it hops.
-    cargo.group.position.set(0, -CARGO_CENTRE_Y * size, 0).addScaledVector(rise.setFromMatrixColumn(camera.matrixWorld, 1), px / PX);
-    scene.overrideMaterial = ink;
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      camera.setViewOffset(WIDE, TALL, Math.cos(a) * LINE_PX, Math.sin(a) * LINE_PX, WIDE, TALL);
-      renderer.render(scene, camera);
+  /** Where the hop has got to: in as a rider gets in, still, and out as one gets out. */
+  function pose(l, now) {
+    const t = (now - l.since) / 1000;
+    const calm = still.matches || l.flight;
+    if (l.left === null) {
+      l.home = calm || t >= ENTER;
+      l.picture.style.transform = l.home ? '' : `translateY(${(1 - over(t / ENTER)) * (DISC + RISE)}px)`;
+      l.crop.style.clipPath = discCrop(DISC, 0);
+      return;
     }
-    scene.overrideMaterial = null;
-    camera.clearViewOffset();
-    renderer.clearDepth();
-    renderer.render(scene, camera);
+    const out = (now - l.left) / 1000;
+    const lift = exitLift(out) * (DISC + RISE);
+    const size = exitDisc(out);
+    l.picture.style.transform = `translateY(${-lift}px)`;
+    l.crop.style.clipPath = discCrop(DISC, Math.max(0, lift));
+    l.disc.style.transform = `scale(${size})`;
+    // The room it had goes with it, for whatever comes up behind.
+    l.disc.style.marginRight = `${-(BOX + gap) * Math.max(0, 1 - size)}px`;
   }
-  function wipe() {
-    renderer.setScissorTest(false);
-    renderer.clear();
-  }
-  function draw(now) {
-    wipe();
-    const calm = still.matches;
-    loads.forEach((l, k) => {
-      const t = now - l.since;
-      const up = calm || l.flight ? 1 : over(t / 1000 / ENTER);
-      const out = l.left === null || calm ? 0 : exitLift((now - l.left) / 1000);
-      const bob = calm ? 0 : Math.sin((t / BOB_MS) * Math.PI * 2) * BOB_PX;
-      paint(k, l.kind, l.yaw + k * STEP + (calm ? 0 : (t / SPIN_MS) * Math.PI * 2), LIFT_PX[l.kind] + bob + (up - 1 + out) * (DISC + RISE));
-    });
-    loads.forEach((l, k) => {
-      const { width: w, height: h } = l.canvas;
-      l.paper.clearRect(0, 0, w, h);
-      l.paper.drawImage(strip, Math.round(k * WIDE * ratio), 0, w, h, 0, 0, w, h);
-    });
-  }
-
-  // Once with the page, so the first pickup compiles nothing.
-  grow(1);
-  for (const kind of ['parcel', 'food', 'donut']) { want(kind, 1); draw(performance.now()); drop(loads[0]); }
-  el.classList.remove('is-on');
-  el.setAttribute('aria-hidden', 'true');
 
   return {
     /** `count` loads aboard, with no flight: a delivery takes them down one at a time. */
@@ -188,42 +188,28 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
       const aboard = loads.find((l) => l.left === null)?.kind;
       want(on ? kind : aboard ?? kind, on ? count : 0);
     },
-    /** One load, sliding in from where the city's copy faded: `x, y` in the viewport, `yaw` the way it was facing. */
-    flyIn({ x, y, yaw = 0, kind = 'parcel' }) {
+    /** One load, sliding in from where the city's copy faded: `x, y` in the viewport. */
+    flyIn({ x, y, kind = 'parcel' }) {
       const away = el.parentElement.getBoundingClientRect().top - el.parentElement.offsetTop > BOX;
-      // The view is the city's turned round, so the turn goes the other way.
-      const load = want(kind, 1, -yaw);
+      const load = want(kind, 1);
       const home = load?.disc.getBoundingClientRect();
       if (!home?.width || away || still.matches || !Number.isFinite(x) || !Number.isFinite(y)) return;
       load.disc.classList.add('is-flying');
       load.flight = FLIGHT(load.disc, x - home.left - home.width / 2, y - home.top - home.height / 2);
-      load.flight.onfinish = () => { load.flight?.cancel(); load.flight = null; };
+      load.flight.onfinish = () => { load.flight?.cancel(); };
+      pose(load, load.since);
     },
-    /** One at rest, turned to `yaw`: the strip it is in, `WIDE` by `TALL`, for the app's sheets (tools/uiassets.mjs). */
-    still(kind, yaw) {
-      wipe();
-      paint(0, kind, yaw, LIFT_PX[kind]);
-      return { strip, ratio, wide: WIDE, tall: TALL };
-    },
-    /** Wall time, as the rider's: it goes on through a pause. */
+    /** Wall time, as the rider's: it goes on through a pause. Nothing to do for one that is in. */
     render() {
-      if (!loads.length) return;
       const now = performance.now();
       for (const l of [...loads]) {
-        if (l.left === null) continue;
-        const out = (now - l.left) / 1000;
-        if (out >= EXIT || still.matches) { drop(l); space(); continue; }
-        const s = exitDisc(out);
-        l.disc.style.transform = `scale(${s})`;
-        l.canvas.style.clipPath = discCrop(DISC, Math.max(0, exitLift(out)) * (DISC + RISE));
-        // The room it had goes with it, for whatever comes up behind.
-        l.disc.style.marginRight = `${-(BOX + gap) * Math.max(0, 1 - s)}px`;
+        if (l.left === null) {
+          if (!l.home) pose(l, now);
+        } else if (still.matches || (now - l.left) / 1000 >= EXIT) {
+          drop(l);
+          space();
+        } else pose(l, now);
       }
-      // Every frame for a hop, which is a handful of them.
-      const quick = loads.some((l) => l.left !== null || now - l.since < 700);
-      if (!loads.length || (!quick && now - drawn < FRAME_MS)) return;
-      drawn = now;
-      draw(now);
     },
   };
 }

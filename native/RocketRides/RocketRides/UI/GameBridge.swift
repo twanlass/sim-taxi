@@ -237,8 +237,7 @@ extension GameUI {
                     self.model.put(\.cargoFlight, nil)
                 }
                 self.model.put(\.cargoKind, chip.carrying ? chip.kind : nil)
-                // The view is the city's turned round, so the turn goes the other way.
-                LoadDiscs.want(&self.model.loads, at?.cargo ?? kind, at == nil && kind == nil ? 0 : count, now: now / 1000, yaw: -(at?.yaw ?? 0), from: from)
+                LoadDiscs.want(&self.model.loads, at?.cargo ?? kind, at == nil && kind == nil ? 0 : count, now: now / 1000, from: from)
             default: break
             }
         }

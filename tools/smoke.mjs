@@ -1339,17 +1339,8 @@ try {
   await evaluate("window.__taxi.cargoChip?.setCarrying(true, 'parcel')");
   await sleep(900);
 
-  // ...and it is riding along rather than sitting there as a picture. The chip turns a full circle
-  // every 20s and bobs half a pixel, both driven from `render` off wall time — so the way this fails
-  // is not an exception, it is a chip that draws once and never changes again, which is precisely
-  // what a *correct* static icon looks like from the DOM and from any single screenshot.
-  //
-  // Two draws a second apart, differenced **per pixel**. Not by coverage and not by mean brightness:
-  // the box's footprint is square by design, so a turn barely moves the silhouette, and the two
-  // visible faces swing through the sun in opposite directions, so a mean over the whole box nets
-  // most of it out — 18° of turn moves the mean by 2 of 255 and moves individual pixels by ten times
-  // that. The first sample is stashed on the page rather than returned: the renderer does not
-  // preserve its drawing buffer, so each grab has to happen in the same task as its own draw.
+  // ...and it holds still once it is in: five burgers turning five ways was noise (game/loaddiscs.js). Two looks a second
+  // apart, at the picture and at where it has been put.
   const chipGrab = (stash) => evaluate(`(() => {
     const chip = window.__taxi.cargoChip;
     if (!chip) return JSON.stringify({ missing: true });
@@ -1374,11 +1365,9 @@ try {
   await chipGrab(true);
   await sleep(1000);
   const chipMoved = JSON.parse(await chipGrab(false));
-  // Measured on the bare box: 18.4 of 255 for a second of the real thing, 2.3 with the turn stopped and
-  // only the bob left running. The disc's canvas is two thirds empty, so the floor is 4.
-  check('and it turns while it rides', chipMoved.diff > 4,
-    chipMoved.missing ? 'no courier layer on this page'
-      : `${chipMoved.diff.toFixed(1)} of 255 mean pixel change over 1s`);
+  const chipAt = await evaluate("document.querySelector('#cargo-chip .load-disc:last-child canvas').style.transform");
+  check('and it stands still while it rides', chipMoved.diff === 0 && !chipAt,
+    chipMoved.missing ? 'no courier layer on this page' : `${chipMoved.diff.toFixed(1)} of 255 changed, moved by "${chipAt}"`);
 
   // --- Tapping a package: a detour with a rider aboard, a dispatch with the seat empty. See
   // src/game/parcels.js.
