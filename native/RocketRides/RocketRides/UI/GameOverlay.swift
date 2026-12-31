@@ -66,8 +66,8 @@ struct GameOverlay: View {
                     SirenGlowView(model: model)
                     RobberyGlowView(model: model)
                     HitCueView(live: model.hitCueLive, model: model)
-                    FarePointersView(model: model, layout: layout).away(model.stripsUp)
-                    TaxiMarkerView(model: model)
+                    FarePointersView(model: model, live: model.pointersLive, layout: layout).away(model.stripsUp)
+                    TaxiMarkerView(model: model, live: model.pinsLive)
                     SpotlightView(live: model.spotLive, model: model)
                     // 19, 20: the controls and the top bar.
                     #if os(iOS)

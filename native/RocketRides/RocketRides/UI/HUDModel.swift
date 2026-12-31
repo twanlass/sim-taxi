@@ -131,7 +131,12 @@ final class HUDModel: ObservableObject {
 
     /// taximarker.js: `project(taxi.x, 2.2, taxi.z)`, and `show` = no rider aboard (L10301). Hidden
     /// by the UI at the title, the run end and in the replay.
-    @Published var taxiMarker: CGPoint? = nil
+    /// It moves every frame the taxi does, so it is in `pinsLive`, which only the marker observes:
+    /// published here it re-ran the body of every view on this model, every frame.
+    var taxiMarker: CGPoint? {
+        get { pinsLive.taxiMarker }
+        set { pinsLive.taxiMarker = newValue }
+    }
     @Published var taxiMarkerOn = false
     /// main.js `taxiScreenPos()` (`project(taxi.x, 1.4, taxi.z)`): where labels rise from. Not
     /// published: it moves every frame and is only read when a label pops, and publishing it re-ran
@@ -160,7 +165,13 @@ final class HUDModel: ObservableObject {
         /// How far down the frame it has to stay, for what hangs under the shift bar (the letter hunt's word).
         var top = 0.0
     }
-    @Published var farePointers: [FarePointer] = []
+    /// In a live object of its own, for `taxiMarker`'s reason: each one's `screen` moves with the camera.
+    var farePointers: [FarePointer] {
+        get { pointersLive.pointers }
+        set { pointersLive.pointers = newValue }
+    }
+    let pinsLive = PinsLive()
+    let pointersLive = PointersLive()
     /// `.fare-pointer.is-held`: the pointer a finger is pressing (by `id`), dipped until it lifts or
     /// slides past TAP_SLOP. Published on the press and the release only.
     @Published var heldPointer: Int? = nil
@@ -651,6 +662,16 @@ final class NewMoveKeysLive: ObservableObject {
 final class SpotLive: ObservableObject {
     @Published var tutorial: HUDModel.Spotlight? = nil
     @Published var robber: HUDModel.Spotlight? = nil
+}
+
+/// The triangle over the taxi, observed by TaxiMarkerView alone.
+final class PinsLive: ObservableObject {
+    @Published var taxiMarker: CGPoint? = nil
+}
+
+/// The arrows on the frame's edge, observed by FarePointersView alone.
+final class PointersLive: ObservableObject {
+    @Published var pointers: [HUDModel.FarePointer] = []
 }
 
 /// Each bubble's tag, pinned to its talker, observed by the tags alone.
