@@ -1246,8 +1246,10 @@ feeds `fx.updateEarly` and the L train's beams (`max(runningLightsAt, dark)`), w
 `Render/WeatherRender.swift` (`WeatherLayers`) packs `WeatherU` and adds the passes:
 
 - **the mirror** (rain.js L315-455), only while `LookState.mirrorOn`: the frame's draws from
-  `Rain.mirrorCamera` into a half-size target, wet level 0, no sky, pools or route band. Skipped
-  while the wet map is dry everywhere in view (`Renderer.wetInView`), when nothing would read it;
+  `Rain.mirrorCamera` into a half-size target, wet level 0, no sky, pools or route band. It is
+  drawn even with no wet ground in view: leaving it out then was tried (2026-12-30) and saves nothing,
+  as a trail takes over four minutes to dry to 0 and from the second minute of a run some of one is
+  always in view;
 - **the layers**, in the main pass after the transparents, each gated on the CPU on what it would
   draw: streaks, splashes, the shafts (cover over 0.08), the squall's rays, the flakes, the bolt;
 - **the lens** (gpulens.js), only while `lensOn`: the composite lands in a target of the lens's own
