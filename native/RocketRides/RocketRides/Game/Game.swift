@@ -34,6 +34,8 @@ final class Game {
     private(set) var boats: Boats?
     private(set) var ltrain: LTrain?
     private(set) var streetProps: StreetProps?
+    /// The buildings the free drive stops on (main.js `freeBoxes`).
+    private var solidBoxes: [FreeBox] = []
     private(set) var hydrants: Hydrants?
     /// The wooden fences (FenceSmash.swift) and the parked ramp trucks' cones (RampTrucks.swift).
     private(set) var fences: FenceSmash?
@@ -300,6 +302,7 @@ final class Game {
             // The skate park the taxi rides (`groundAt`, main.js `SKATE_RIDE`): its ramps are the
             // wheels' ground, read from Data/people.json whether or not the riders are drawn.
             let park = Bundle.main.url(forResource: "people", withExtension: "json").flatMap { try? PeopleState.load($0).skatepark }
+            solidBoxes = g.boxes
             // main.js L2688.
             freeDrive = FreeDrive(
                 taxi: taxi,
@@ -321,7 +324,7 @@ final class Game {
             freeDrive?.tune.passAssist = GameSettings.shared.get().passAssist ? 1 : 0
             // The parked ramp trucks, that traffic goes round and the taxi goes up and off.
             freeDrive?.ramps = g.ramps
-            parkedRigs = g.ramps.map { ParkedRig(lane: $0.lane, s0: $0.s0, s1: $0.s1) }
+            parkedRigs = g.ramps.map { ParkedRig(lane: $0.lane, s0: $0.s0, s1: $0.s1, skirt: $0.skirt) }
             rampTrucks = RampTrucks(plan: g.ramps, rng: Rng(Int(runSeed) + 813))
             rampTrucks?.onKnock = { [unowned self] v in self.onSound?(.coneKnock(v: v)) }
             if let grave {
@@ -454,6 +457,20 @@ final class Game {
                 // L2817 `{ dust }`, and L3405-3414: the buzz and the crash of a box or a cart, its half
                 // step on the meter and its shake (Game/SmashPay.swift).
                 streetProps?.dust = { [unowned self] x, z, yaw, count, power in self.fx?.dust.burst(x, z, yaw, count, power) }
+                // main.js `solidAt`: not down on top of a building.
+                let solid = self.solidBoxes
+                streetProps?.solidAt = { x, z in solid.contains { abs(x - $0.cx) < $0.hx + 0.6 && abs(z - $0.cz) < $0.hz + 0.6 } }
+                streetProps?.dustCloud = { [unowned self] x, z, yaw, count, power, linger, size in
+                    self.fx?.dust.burst(x, z, yaw, count, power, linger: linger, startSize: size)
+                }
+                // main.js `streetProps.onLand`: the bump, and sparks off the steel boxes on both bounces.
+                streetProps?.onLand.append { [unowned self] e in
+                    if e.first { self.onSound?(.propLand(e.k)) }
+                    if e.kind != "mailbox" && e.kind != "newsbox" { return }
+                    let n = (e.first ? 22 : 10) * e.k, lift = e.first ? 2.4 : 1.6
+                    self.fx?.sparks.burst(e.x, e.y, e.z, e.yaw + Double.pi, Int(jsRound(n * 0.65)), 0, reach: 1.1, lift: lift)
+                    self.fx?.sparks.burst(e.x, e.y, e.z, e.yaw, Int(jsRound(n * 0.35)), 0, reach: 1.1, lift: lift)
+                }
                 streetProps?.onSmash.append { [unowned self] kind, _, _ in
                     self.onSound?(.propSmash(cart: kind == "cart"))
                     self.smashPay.propSmash(kind: kind)
@@ -465,6 +482,7 @@ final class Game {
                 hydrants?.onSmash.append { [unowned self] x, z, v in
                     self.smashPay.hydrantSmash(v: v)
                     self.neighbors?.startle(x, z, HYDRANT_SCARE)
+                    self.fx?.dust.burst(x, z, self.traffic.taxi.yaw, Int(jsRound(14 * hitForce(v))), 0.6)
                     self.onSound?(.hydrantSmash)
                 }
                 fences = FenceSmash(plan: w.fences, rng: Rng(Int(runSeed) + 963))
@@ -1058,6 +1076,7 @@ final class Game {
         var out = taxiMesh?.parts.patches(bake: bake) ?? []
         out += taxiMesh?.street?.patches(bake: bake) ?? []
         out += parts?.patches() ?? []
+        if let flag = fx?.flag.patch(bake: bake) { out.append(flag) }
         // What wore out over the shift, rusty in the garage.
         if garageMenu != nil, let room = garageRoom { out += room.fall.patches(bake: bake) }
         return out

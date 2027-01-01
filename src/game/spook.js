@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skipWhenEmpty } from '../util/emptypools.js';
 import { BODY_EULER_ORDER, propMaterial, unlitMaterial } from '../util/geo.js';
 import { CAR_BODY_TOP } from '../geometry/mirrors.js';
-import { SILL_Y, wheelAnchors, wheelGeometry } from '../geometry/wheels.js';
+import { CAR_SCALE, SILL_Y, wheelAnchors, wheelGeometry } from '../geometry/wheels.js';
 import { inkAs } from './inkclass.js';
 import { BILLBOARD } from './camera.js';
 import { createSparkles } from './sparkles.js';
@@ -328,9 +328,9 @@ export function createSpook({ scene, taxi, traffic, robbery, rng, fxRng = rng, i
       // ...and the nose, once it is on the roof, presses it flat: down by as much as there is room for,
       // and out at the sides, with a wobble while the taxi sits on it.
       const room = g.t < 0.2 ? Infinity : 0.3 + (UNDER + REAR) * Math.sin(chompPitch(g.t));
-      const tall = Math.min(1, room / CABIN_TOP);
+      const tall = Math.min(1, room / (CABIN_TOP * CAR_SCALE));
       const wide = 1 + 0.75 * (1 - tall) + (g.down ? 0.12 * Math.sin((g.t - CHOMP_SHUT) * 70) : 0);
-      size.set(wide, tall, wide);
+      size.set(wide, tall, wide).multiplyScalar(CAR_SCALE);
       pos.set(taxi.x + x * c + z * sn, ROAD_Y, taxi.z - x * sn + z * c);
       quat.setFromEuler(euler.set(g.down ? 0 : 0.12 * Math.sin(g.t * 60), taxi.yaw + g.yaw, 0));
       at.compose(pos, quat, size);

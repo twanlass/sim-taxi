@@ -14,6 +14,9 @@ func traceTreeSway(_ t: TraceOut) {
             sway.kick(x, z, cos(Double(frame) * 0.3) * 7, -sin(Double(frame) * 0.3) * 7, 0.35 + Double(frame % 17) / 16)
         }
         if frame == 900 { sway.kick(x, z, 1, 1, 5) }
+        if frame == 1000 { sway.shake(x, z, 9, -3, 1.25, 7.4) }
+        if frame == 1100 { sway.shake(x, z, -4, 6, 0.6, 3.1) }
+        if frame == 1200 { sway.shake(x, z, 1, 0, 0.35, 0.2) }
         sway.update(1.0 / 60)
         if frame % 5 == 0 {
             t.emit(frame, state: .o([

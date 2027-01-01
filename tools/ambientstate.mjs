@@ -19,7 +19,7 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { PALETTE } from '../src/palette.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createBuildings } from '../src/city/buildings.js';
 import { createProps } from '../src/city/props.js';
 
@@ -35,7 +35,7 @@ const out = arg('out', path.join(here, '../native/RocketRides/Data/ambient.json'
 // seed + 33). A section that needs more builds it itself, off main.js's own offset, AFTER reading
 // these; `createLayout` installs the road network globally, so nothing here calls it twice.
 const memo = (fn) => { let v; let done = false; return () => { if (!done) { v = fn(); done = true; } return v; }; };
-const layout = createLayout(makeRng(seed));
+const layout = nativeLayout(seed);
 const city = memo(() => createBuildings(makeRng(seed + 22), layout));
 const props = memo(() => { city(); return createProps(makeRng(seed + 33), layout); });
 const ctx = {

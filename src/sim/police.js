@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { propMaterial, BODY_EULER_ORDER, FINISH, countInEveryPass } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
-import { SILL_Y } from '../geometry/wheels.js';
+import { CAR_SCALE, SILL_Y } from '../geometry/wheels.js';
 import { inkAs } from '../game/inkclass.js';
 import { copCarGeometry, copWheelGeometry, copCarGloss, COP_CLASSIC } from '../geometry/copcar.js';
 import { outlineVehicle, VEHICLE_RIM, WHEEL_RIM } from '../geometry/ghostoutline.js';
@@ -190,6 +190,7 @@ function lightBar(shell, carrier, lamps) {
  */
 export function parkedCruiser({ kerbLock = 0 } = {}) {
   const group = new THREE.Group();
+  group.scale.setScalar(CAR_SCALE);
   const bodyGeometry = policeGeometry();
   const body = new THREE.Mesh(bodyGeometry, bodyMaterial(bodyGeometry));
   body.castShadow = true;
@@ -217,6 +218,7 @@ export function parkedCruiser({ kerbLock = 0 } = {}) {
  */
 export function createPolice(scene, { lamps = true, patrolLights = false } = {}) {
   const group = new THREE.Group();
+  group.scale.setScalar(CAR_SCALE);
   /**
    * Everything the cruiser *draws*, one level in from the group that carries it.
    *

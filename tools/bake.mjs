@@ -49,6 +49,8 @@ const MOVES_LATER = new Set(['truckBoxes', 'streetProps', 'hydrants', 'hydrant-w
   // The open and the camper bodies: a run whose traffic rolled none of a kind has it standing at nothing,
   // and a snowy or holiday city, which rolls its own, would then swap the live mesh for that (kit.mjs).
   'carConvertible', 'carConvertibleInterior', 'carWestfalia',
+  // The police station's yard: its flag flies (Game/CityFlag.swift), and its lamps and two parked cars go with it.
+  'police-station',
   // The police car, for the same reason: no cop is out when the city is baked.
   'carPolice', 'carPoliceWheels']);
 // ...and the same by the draw's own name, for a mover inside a landmark that otherwise stands: the gas

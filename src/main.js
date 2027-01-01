@@ -46,7 +46,7 @@ import { VJUNCTION_CLASSIC, YJUNCTION_CLASSIC } from './city/yjunction.js';
 import { createGround, KERB_H } from './city/ground.js';
 import { MATROAD_CLASSIC, patchProc, tagProcSets } from './city/procmat.js';
 import { createManholes } from './city/manholes.js';
-import { createManholeSteam } from './game/manholesteam.js';
+import { createManholeSteam, createVentSmoke } from './game/manholesteam.js';
 import { createAsphaltPatches } from './city/asphaltpatch.js';
 
 import { createRiver, bridgeLines, bridgeSpan, deckHeightAt, waterEdges } from './city/river.js';
@@ -64,14 +64,16 @@ import { createHarborShips } from './game/harborships.js';
 import { createBridge, jointParts, BRIDGE_NORMALS_CLASSIC } from './geometry/bridge.js';
 import { edgeLotsOf, fogLineOf, planSwaps, layByOf, riverBendOf, sweepsOf } from './city/blockswaps.js';
 import { createBuildings } from './city/buildings.js';
-import { planFences } from './city/fences.js';
+import { FENCES_MODE, planFences } from './city/fences.js';
+import { createPlacedProps, STREET_KINDS } from './city/placedprops.js';
 import { createFences } from './game/fencesmash.js';
-import { planHydrants } from './city/hydrants.js';
+import { HYDRANTS_MODE, planHydrants } from './city/hydrants.js';
 import { bankFloor, planRiverwalk } from './city/riverwalk.js';
 import { createHydrants } from './game/hydrants.js';
 import { createProps, parkPlots, setAutumn, setHoliday } from './city/props.js';
 import { createLeaves } from './game/leaves.js';
 import { createTreeSway, TREE_SWAY } from './game/treesway.js';
+import { BIG_HITS, hitForce } from './game/bighits.js';
 import { createGrass, lawnMask, lawnTest } from './city/grass.js';
 import { createCanopyFuzz } from './city/canopyfuzz.js';
 import { createGarage, LANDMARK as GARAGE_LANDMARK } from './city/garage.js';
@@ -166,10 +168,10 @@ import { pondKeepOut, pondDist, POND_WATER_Y } from './city/pond.js';
 import { createSkaters } from './game/skaters.js';
 import { createClassicSkaters } from './game/skatersclassic.js';
 import { skateRect, skateSolids, skateHeight } from './city/skatepark.js';
-import { createClouds } from './game/clouds.js';
+import { createClouds, CLOUDS_CLASSIC } from './game/clouds.js';
 import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
-import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, SQUARE_KINDS } from './game/streetprops.js';
+import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, SQUARE_KINDS, STREETPROPS_MODE } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import {
@@ -313,7 +315,7 @@ import { createRobberLine, ROBBER_LINES } from './game/robberline.js';
 import { createBankJob } from './game/bankjob.js';
 import { createCopLights } from './game/coplights.js';
 import { createCashTrail, TRAIL_SCALE } from './game/cashtrail.js';
-import { setCityOccluders, sightlineClear, buildHeightField, heightAt } from './game/sightline.js';
+import { setCityOccluders, sightlineClear, buildHeightField, fieldHeight, heightAt } from './game/sightline.js';
 import { createBootleg, COMBO_GAP_MS as BOOTLEG_GAP_MS } from './game/bootleg.js';
 import { createSteer, decisionLane } from './game/steer.js';
 import { createJoystick, KNOB_TRAVEL as STICK_TRAVEL, DEAD_ZONE as STICK_DEAD_ZONE, STICK_FEEL, STICK_MODES } from './game/joystick.js';
@@ -947,12 +949,14 @@ function renderFrame(cam = camera) {
 // Weather, ringing the island — see game/clouds.js. Scenery on the same terms as the aeroplane and
 // the flocks, and placed by where it lands **on screen** rather than by where it is in the world:
 // the one thing a cloud must never do under this camera is come over the city and sit on the taxi.
+// Off since 2026-12-30 (Tyler: "I think we can remove the geo 3d clouds from the map"): the fog of war is the
+// sky's edge now, and a solid cloud standing in it read as a second kind of cloud. `?clouds=classic` flies them.
 // Run seed, like the flyover: which way the sky is moving today is part of the situation.
 //
 // Built here, out of order with the rest of the scenery, because the clock below tints it: the
 // clouds are the one unlit thing in the sky and `daylight.apply()` is the only thing that moves
 // their colour over a day.
-const clouds = createClouds(scene, makeRng(runSeed + 277));
+const clouds = CLOUDS_CLASSIC ? createClouds(scene, makeRng(runSeed + 277)) : null;
 
 // The clock that drives the sky. Parked at golden hour for now — the cycle works, but the night
 // end of it needs more tuning before it earns its place, so it's off until the ⚙️ panel turns it
@@ -1351,7 +1355,9 @@ for (const mesh of [litPanes, lamps?.pools]) if (mesh) mesh.visible = false;
 // `?water=classic`, whose flat fan is still in `propsMesh`.
 if (props.pondMesh) scene.add(props.pondMesh);
 // The wooden fences behind the café and beside the court, which the taxi drives through.
-const fences = createFences(planFences(layout, props, city.mesh), { roadY: ROAD_Y, airborne: airborneHeight });
+// What was put down or taken away by hand (`PLACED_PROPS`), over what each of the planners says.
+const placedProps = createPlacedProps(seed, (x, z) => propFloor(x, z));
+const fences = createFences(placedProps.settle(['fence'], planFences(layout, props, city.mesh), FENCES_MODE === 'on'), { roadY: ROAD_Y, airborne: airborneHeight });
 scene.add(fences.group);
 
 // The graveyard — the third block `createLayout` took out of the tower generator's hands. Scenery
@@ -1559,7 +1565,7 @@ for (const board of billboards) {
 }
 // The construction crane: a mid-rise adding a storey, with a tower crane up through it swinging a
 // beam about (city/crane.js). Where is the city's; where the beam goes is the run's. Scenery only,
-// and left out of the sightline field: a lattice is see-through. Null on `?crane=classic` or a city
+// and its mast and jib are left out of the sightline field: a lattice is see-through. The storeys go in. Null on `?crane=classic` or a city
 // with no roof that fits.
 const crane = city.crane && !CRANE_CLASSIC ? createCrane(city.crane, makeRng(runSeed + 547)) : null;
 if (crane) {
@@ -1598,6 +1604,8 @@ const tubeMan = createTubeMan(scene, makeRng(runSeed + 331), roadside?.site.tube
 // Steam out of three of the manhole covers (game/manholesteam.js). Which covers is the city's (the
 // plan marks them); which way the wind leans the plumes is too, on a stream of its own.
 const manholeSteam = createManholeSteam(scene, manholes?.userData.spots, makeRng(seed + 194));
+// ...and the smoke off the burger joint's grill, out of the vent on its roof, on the same wind.
+const burgerSmoke = burger ? createVentSmoke(scene, burger.site.vent, { wind: manholeSteam.wind, clock: burger.entrySite.rand * 100 }) : null;
 
 // Which kerb corners this camera can see, settled once now that everything permanent is standing.
 // The board consults it when it places a marker — a rider, a drop-off ring or a courier pad on a
@@ -1610,6 +1618,7 @@ const occluders = setCityOccluders(
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
   ...(roadside?.sign ? [roadside.sign.shell] : []),
   ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => b.solids),
+  ...(crane ? [crane.solid] : []),
 );
 // The same field is what the cars' paint reflects (`propMaterial({ gloss })`, util/geo.js).
 setGlossCity(occluders, SKYLINE_CEILING);
@@ -3395,16 +3404,17 @@ const letterWord = letterHunt && document.getElementById('letter-word')
 // `?bridgewall=classic`: the river's walls at the bank streets' kerbs and each bridge's road edge, two
 // units inside the railings drawn on the walks and the footways (`RAIL_WALL` in game/freedrive.js).
 const BRIDGE_WALL = new URLSearchParams(window.location.search).get('bridgewall') !== 'classic';
+// One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
+const freeBoxes = steerFree && stick ? [
+  ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
+  ...(SKATE_WALL && !SKATE_RIDE && props.skatepark ? skateSolids(props.skatepark) : []),
+  ...(graveyard?.solids?.boxes ?? []),
+  ...(chainlink ? [chainlink.box] : []),
+] : [];
 const freeDrive = steerFree && stick ? createFreeDrive({
   drawbridge: () => freeBridge,
   groundAt: SKATE_RIDE && props.skatepark ? (x, z) => skateHeight(props.skatepark, x, z) : () => null,
-  // One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
-  boxes: [
-    ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
-    ...(SKATE_WALL && !SKATE_RIDE && props.skatepark ? skateSolids(props.skatepark) : []),
-    ...(graveyard?.solids?.boxes ?? []),
-    ...(chainlink ? [chainlink.box] : []),
-  ],
+  boxes: freeBoxes,
   posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
   // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);
   // `?ltrainposts=classic` drives through them as before.
@@ -3661,7 +3671,18 @@ const streetPropPlan = planStreetProps(makeRng(seed + 211), layout, [...lampSpot
   .filter((p) => !underRampTruck(rampTruckPlan, p.x, p.z, 0.8));
 // The square by the V's (café tables, newspaper boxes) and the riverwalk's go after the plan the native bake reads.
 const riverwalk = planRiverwalk();
-const streetProps = createStreetProps(scene, [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props, ...planParkBenches(props)], { dust, rng: makeRng(runSeed + 212) });
+// Edit mode can put down kinds this city has none of (game/propplace.js).
+const placingProps = Boolean(import.meta.env.DEV && devMode);
+const streetProps = createStreetProps(scene, placedProps.settle(STREET_KINDS,
+  [...streetPropPlan, ...planSquareProps(layout), ...riverwalk.props, ...planParkBenches(props)], STREETPROPS_MODE === 'on'),
+{
+  dust, rng: makeRng(runSeed + 212), live: placingProps,
+  // Not down on top of a building (`hit.slide` in game/streetprops.js).
+  solidAt: (x, z) => freeBoxes.some((b) => Math.abs(x - b.cx) < b.hx + 0.6 && Math.abs(z - b.cz) < b.hz + 0.6),
+});
+// A park's bench is in the parks' own mesh: one taken away by hand is folded out of it.
+for (const p of placedProps.dropped) p.plan.standIn?.(false);
+const standingBenches = props.benches.filter((b) => !placedProps.took('bench', b.x, b.z));
 
 // Bags piled on the kerb at street corners, and the garbage truck that drives round collecting them
 // — see game/garbage.js. City seed for where the piles stand (clear of the lamps and the street
@@ -3812,7 +3833,7 @@ const NEIGHBOR_POINTS = [
   ...garbage.piles.map((p) => ({ x: p.x, z: p.z, r: 1 })),
   ...(props.statue ? [{ x: props.statue.x, z: props.statue.z, r: 3 }] : []),
   ...(props.boombox ? [{ x: props.boombox.x, z: props.boombox.z, r: 0.8 }] : []),
-  ...props.benches.map((p) => ({ x: p.x, z: p.z, r: 0.9 })),
+  ...standingBenches.map((p) => ({ x: p.x, z: p.z, r: 0.9 })),
   ...rampTruckPlan.flatMap(({ capsule: c }) => [0, 0.2, 0.4, 0.6, 0.8, 1].map((u) => (
     { x: c.ax + (c.bx - c.ax) * u, z: c.az + (c.bz - c.az) * u, r: c.r }))),
 ];
@@ -3839,11 +3860,14 @@ const hydrantPlan = planHydrants(makeRng(seed + 827), layout, (x, z, r) => neigh
   && !streetPropPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 2.5)
   && !rampTruckPlan.some((p) => Math.hypot(p.x - x, p.z - z) < 7) && !underRampTruck(rampTruckPlan, x, z, 0.8));
 NEIGHBOR_POINTS.push(...hydrantPlan.map((p) => ({ x: p.x, z: p.z, r: 0.45 })));
-const hydrants = createHydrants(scene, [...hydrantPlan, ...riverwalk.hydrants], { rng: makeRng(runSeed + 829), airborne: airborneHeight });
+// Off the end of the list on purpose: a hydrant put down by hand moves none of the ones above.
+NEIGHBOR_POINTS.push(...placedProps.points());
+const hydrants = createHydrants(scene, placedProps.settle(['hydrant'], [...hydrantPlan, ...riverwalk.hydrants], HYDRANTS_MODE === 'on'),
+  { rng: makeRng(runSeed + 829), airborne: airborneHeight, live: placingProps });
 const NEIGHBOR_DOORS = NEIGHBORS_CLASSIC ? [] : entrances(cityFaces);   // the shop doors, for the lines
 const neighborRng = makeRng(runSeed + 941);
 const neighbors = NEIGHBORS_CLASSIC ? null : createNeighbors(scene, neighborRng, planNeighbors(neighborRng, {
-  blocks: layout, benches: props.benches, clear: neighborClear,
+  blocks: layout, benches: standingBenches, clear: neighborClear,
   doors: NEIGHBOR_DOORS,
 }), {
   watch: scatterWatch, clear: neighborClear, dancingAt, benchUp: streetProps.benchUp,
@@ -3874,7 +3898,7 @@ const cityEntry = createCityEntry({
   // The two things in the city the wave's vertex shader cannot reach, because they turn: the
   // depot's sign and the burger over the drive-through. See the `objects` note in
   // game/cityentry.js.
-  objects: [...(garage ? [garage.entryObject] : []), ...(burger ? [burger.entryObject] : []),
+  objects: [...(garage ? [garage.entryObject] : []), ...(burger ? [burger.entryObject, { ...burger.entryObject, object: burgerSmoke.mesh }] : []),
     ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(policeYard?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []),
     ...(graveyard ? [graveyard.entryObject] : []),
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
@@ -3971,8 +3995,8 @@ const airTrails = new URLSearchParams(window.location.search).get('airtrails') =
 // The street racer's Loco Mode (Tyler: "racer should use loco, show flames out tailpipe"). Its pace is
 // its own (`RIVAL_CHASE`, a lifted cruise ceiling), so what it shows is when it is spending it: lit
 // above RACER_FLAME_SPEED, out as it brakes for a corner, the way the player's thumb goes on and off
-// the pill. Off an ordinary car body, so the pipe is at the back of CAR_LEN rather than the taxi's.
-const racerFlame = tagFx(scene, () => createLocoFlame(scene, { back: CAR_LEN / 2 + 0.05, name: 'racer-flame' }));
+// the pill. Off an ordinary car body, so the pipe is at the back of its bumper rather than the taxi's.
+const racerFlame = tagFx(scene, () => createLocoFlame(scene, { back: (CAR_LEN / 2 + 0.05) * TAXI_SCALE, name: 'racer-flame' }));
 // 1.5× ordinary cruise (8.5): well clear of anything traffic does, and reached a second or so off
 // every corner on the racer's 21.7 ceiling.
 const RACER_FLAME_SPEED = 12.75;
@@ -4059,7 +4083,7 @@ const replay = tape && createCrashReplay({
   // The bang again on each cut, a little under the live one: it is the same crash being shown,
   // and at full gain each cut reads as another collision.
   onImpact: () => sfx?.play('crash', { gain: 0.75 }),
-  hide: [clouds.group, airTrails?.mesh].filter(Boolean),
+  hide: [clouds?.group, airTrails?.mesh].filter(Boolean),
   scrub: [ejection, windshield, struckGlass],
   lastHold: irisClassic ? null : (IRIS_HOLD_MS + IRIS_SHUT_MS + IRIS_BLACK_MS) / 1000,
 });
@@ -4254,6 +4278,32 @@ const FOLIAGE_MIN_V = 1.5;
 const FOLIAGE_GROUND_Y = KERB_H + 0.09;
 const bloomTint = new THREE.Color();
 
+// A big hit (game/bighits.js) on a tree or a bed. Every tree swings, the street's as well as the parks': the
+// bed at a median tree's foot shares its anchor, and at bed height the bend is a fiftieth of the crown's.
+// The leaves come in two lots, the shower the car tears off and the ones the crown shakes loose after it
+// has gone. The dust is off the ground at the foot, where the wheels went.
+function bigFoliageHit(f, speed, vx, vz) {
+  const k = hitForce(speed);
+  const opts = { vx, vz, groundY: FOLIAGE_GROUND_Y };
+  if (f.kind === 'tree') {
+    // Bigger crowns have more to lose: a park tree's lobe is about 1.2 across, a median tree's 0.7.
+    const size = Math.min(1.2, Math.max(0.6, f.r / 1.1));
+    treeSway?.shake(f.x, f.z, vx, vz, k, f.y + f.r);
+    leaves.burst(f.x, f.y, f.z, f.r, f.color, Math.round(56 * k * size), { ...opts, power: 1 + 0.7 * k });
+    leaves.shake(f.x, f.y, f.z, f.r, f.color, Math.round(24 * k * size), 1.3, { ...opts, vx: vx * 0.2, vz: vz * 0.2 });
+    dust.burst(f.x, f.z, traffic.taxi.yaw, Math.round(7 * k), 0.3 + 0.2 * k);
+    controller.kickShake(0.35 * k * size);
+    return;
+  }
+  // A bed is leaves and petals: half its own green, half off its blooms' palette.
+  const n = Math.round(14 * k);
+  leaves.burst(f.x, f.y, f.z, f.r, f.color, n, { ...opts, power: 0.8 + 0.6 * k });
+  for (let i = 0; i < n; i++) {
+    bloomTint.set(PALETTE.bloom[(i + Math.floor(Math.abs(f.x * 7 + f.z * 13))) % PALETTE.bloom.length]);
+    leaves.burst(f.x, f.y, f.z, f.r, bloomTint, 1, { ...opts, power: 0.8 + 0.6 * k });
+  }
+}
+
 function driveThroughFoliage() {
   if (!leaves || !foliageHits.length || !freeDrive?.active()) return;
   const car = traffic.taxi;
@@ -4273,6 +4323,10 @@ function driveThroughFoliage() {
     if (f.inside || d > reach) continue;
     f.inside = true;
     if (car.staged || speed < FOLIAGE_MIN_V) continue;
+    if (BIG_HITS) {
+      bigFoliageHit(f, speed, vx, vz);
+      continue;
+    }
     if (f.kind === 'tree') {
       // A park tree bends away along the car's travel, harder the faster it went through: a third
       // at a crawl, full at 16 u/s (the gas top), and on up to `STRENGTH_MAX` at the Loco top (18.7).
@@ -4422,7 +4476,8 @@ roadwork.onSmash(({ x, z, exit }) => {
   sfx?.play('crash', { gain: 0.5, rate: 1.25 });
   // A proper burst. Two ordinary puffs was what a boosting taxi lays down in two frames, so the
   // impact read as exhaust rather than as hitting something. See `dust.burst`.
-  dust.burst(x, z, traffic.taxi.yaw);
+  if (BIG_HITS) dust.burst(x, z, traffic.taxi.yaw, 34, 1.15);
+  else dust.burst(x, z, traffic.taxi.yaw);
 });
 // Rubble and the sawhorses round the hole: the taxi's body bounces (game/roadwork.js), and this
 // is the sound and the nudge of camera that go with it — a kerb's worth, not a barricade's.
@@ -4446,8 +4501,20 @@ streetProps.onSmash(({ kind }) => {
   // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
   if (!fares.state.gameOver && !again && kind !== 'bench') landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
   haptic('drift-kick');
-  controller.kickShake(0.7);
-  sfx?.play('crash', { gain: 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
+  controller.kickShake(BIG_HITS ? 1 : 0.7);
+  sfx?.play('crash', { gain: BIG_HITS ? 0.42 : 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
+});
+// ...and coming down again, for one that was sent flying. The steel boxes strike sparks off the pavement on both
+// bounces (Tyler, 2026-12-31: "when the metal boxes hit the ground, we could throw some sparks"): most of
+// them on ahead the way the box is skidding, the rest back, and higher than a wheel's so they clear the dust.
+const STEEL_PROPS = ['mailbox', 'newsbox'];
+streetProps.onLand(({ kind, x, y, z, yaw, k, first }) => {
+  if (first) sfx?.play('bump', { gain: 0.3 * k, rate: 1.3 });
+  if (!STEEL_PROPS.includes(kind)) return;
+  const n = (first ? 22 : 10) * k;
+  const spray = { reach: 1.1, lift: first ? 2.4 : 1.6 };
+  sparks.burst(x, y, z, yaw + Math.PI, Math.round(n * 0.65), 0, spray);
+  sparks.burst(x, y, z, yaw, Math.round(n * 0.35), 0, spray);
 });
 // Touchdown, off whichever ramp — the roadworks barricade or the crest of an arched bridge under
 // Loco Mode. One handler for both, because it is one event: `traffic.onTaxiLand` fires on the frame
@@ -5377,7 +5444,7 @@ const reel = reelOn ? createReel({
   },
   // The board as the run left it (pins, the route band) and the clouds, which are placed by
   // where they land on the screen of the fixed view.
-  hide: () => [clouds.group, routeLine.mesh, rivalLine?.mesh,
+  hide: () => [clouds?.group, routeLine.mesh, rivalLine?.mesh,
     ...scene.children.filter((o) => /^(fareMarker|parcel|squawk|paparazzi-flash)/.test(o.name)),
     // Aboard, a rider's pie rides under their own slot rather than the scene.
     ...fareSlots.flatMap((o) => [o.getObjectByName('fareDestination'), o.getObjectByName('fareMarker')])],
@@ -5644,7 +5711,7 @@ const oil = createOilSlick({
   },
 });
 // Rubber along each tire of whatever is going round, a squeal, and dust where it stops.
-const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x, w.z, w.front ? 0.6 : 1]);
+const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x * TAXI_SCALE, w.z * TAXI_SCALE, w.front ? 0.6 : 1]);
 const oilTrails = new Map();
 oil.listen('fire', () => { startItem('oil'); haptic('pick'); });
 oil.listen('spent', () => useItem('oil'));
@@ -6061,7 +6128,6 @@ function newTaxi() {
   controller.kickShake(0.5);
   sfx?.play('land', { gain: 0.6 });
   haptic('perfect');
-  popLabel('New taxi!');
 }
 
 collisions.onImpact(({ x, z, speed, closing, other }) => {
@@ -6155,7 +6221,7 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
     keepWreck(closing);
   }
   // Its glass, out of the side the taxi came into: from its own centre (so `ahead` 0), a little
-  // lower than the taxi's screen because an ambient car is not scaled up, and carried shorter —
+  // lower than the taxi's screen because its cabin is lower, and carried shorter —
   // shoved rather than thrown. Shards that reach a pavement stay there; nothing walks this track
   // the way ejection.js walks the driver's, because a 0.3-unit plate on a kerb reads as glass.
   struckGlass.fire({ x: other.x, z: other.z, yaw, scale: 0.6, ahead: 0, drop: 0.15 });
@@ -6233,6 +6299,20 @@ if (wallRubble) scene.add(wallRubble.group);
 const rubbleGround = (x, z) => (freeDrive?.collider.onRoad(x, z) ? ROAD_Y : KERB_H + 0.01);
 // ...and without a stick there is no collider, so the hydrants ask the blocks themselves.
 const hydrantGround = (x, z) => bankFloor(x, z) ?? (onBlock(x, z) ? KERB_H + 0.01 : ROAD_Y);
+/** Water at (x, z): the river past its bank, or a park's pond. */
+const inWater = (x, z) => (bankFloor(x, z) ?? 1) < 0 || overRiver(x, z) || Boolean(props.pond && pondDist(props.pond, x, z) < 0);
+/** The ground under what flies off a prop put down by hand: it goes under in water, as the riverwalk's do. */
+function propFloor(x, z) {
+  if (inWater(x, z)) return Math.min(bankFloor(x, z) ?? 0, 0) - 0.6;
+  return freeDrive ? rubbleGround(x, z) : hydrantGround(x, z);
+}
+/** What is in the way of putting something down at (x, z), for Edit mode, or null (game/propplace.js). */
+function propBlocked(x, z) {
+  if (inWater(x, z)) return 'water';
+  if (freeDrive ? freeDrive.collider.onRoad(x, z) : !onBlock(x, z)) return 'road';
+  if (fieldHeight(freeSolid, x, z) > FREE_SOLID_H) return 'wall';
+  return null;
+}
 
 // The headstones, the statue and the two gates go over under the car like a post box — dust, stone, a thump, and
 // nothing off its speed or its HP (Tyler, 2026-12-22). Off the drawn taxi's box, streetprops' own
@@ -6255,7 +6335,8 @@ function knockGraveMarkers() {
       dx: fx, dz: fz, v, foot: s.floor, h: s.height, w: Math.min(s.r * 2, 1.6),
       colour: paletteColor(colour), count: statue ? 6 : 3,
     });
-    dust.burst(s.x, s.z, taxi.yaw, statue ? 16 : 9, statue ? 0.8 : 0.55);
+    if (BIG_HITS) dust.burst(s.x, s.z, taxi.yaw, Math.round((statue ? 28 : 16) * hitForce(v)), statue ? 1 : 0.7);
+    else dust.burst(s.x, s.z, taxi.yaw, statue ? 16 : 9, statue ? 0.8 : 0.55);
     haptic('drift-kick');
     controller.kickShake(statue ? 0.9 : 0.5);
     sfx?.play('crash', { gain: statue ? 0.45 : 0.3, rate: statue ? 0.9 : 1.2 });
@@ -6268,7 +6349,8 @@ fences.onSmash(({ first, boards, dx, dz, v, x, z }) => {
   if (first && !fares.state.gameOver) landCombo('fence');
   if (!boards) return;
   const k = Math.min(1, boards / 4);
-  dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round(4 + 6 * k), 0.5);
+  if (BIG_HITS) dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round((8 + 14 * k) * hitForce(v)), 0.7);
+  else dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round(4 + 6 * k), 0.5);
   haptic('drift-kick');
   controller.kickShake(0.3 + 0.5 * k + Math.min(v, 20) * 0.01);
   sfx?.play('crash', { gain: 0.2 + 0.2 * k, rate: 1.45 });
@@ -6279,6 +6361,7 @@ const HYDRANT_SCARE = 4.5;
 hydrants.onSmash(({ x, z, v }) => {
   if (!fares.state.gameOver) landCombo('hydrant');
   neighbors?.startle(x, z, HYDRANT_SCARE);
+  if (BIG_HITS) dust.burst(x, z, traffic.taxi.yaw, Math.round(14 * hitForce(v)), 0.6);
   haptic('drift-kick');
   controller.kickShake(0.7 + Math.min(v, 20) * 0.015);
   // The crash, pitched up to a casting going. The water has no sound: there is no recording of one yet.
@@ -6309,8 +6392,11 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
     wreckOnWall({ x: cx, z: cz, speed: v, closing: into });
     return { wrecked: true };
   }
-  hitCue?.hit({ damage, hp: taxi.hp, taxi });
-  taxiDamage.hit(cx, cz);
+  // A new taxi still flashing in goes through the wall without a mark on it.
+  if (!taxi.untouchable) {
+    hitCue?.hit({ damage, hp: taxi.hp, taxi });
+    taxiDamage.hit(cx, cz);
+  }
   haptic('bump');
   controller.kickShake(BUMP_SHAKE + into * BUMP_SHAKE_PER_UNIT * 1.4);
   // The crash, lower and heavier than a pole going (the drawbridge arm's `rate` 1.45), with the bump
@@ -6321,8 +6407,8 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   // as cartoon (Tyler, 2026-12-22). The rubble and the dust are the hit.
   // Stone dust: a puff thrown on through the hole, and one hanging where the wall was.
   const yaw = Math.atan2(-dz, dx);
-  dust.burst(cx, cz, yaw, 14, 0.9, { linger: 1.2 });
-  dust.burst(cx, cz, yaw + Math.PI, 6, 0.5, { linger: 1.6 });
+  dust.burst(cx, cz, yaw, BIG_HITS ? 24 : 14, BIG_HITS ? 1.1 : 0.9, { linger: 1.2 });
+  dust.burst(cx, cz, yaw + Math.PI, BIG_HITS ? 10 : 6, BIG_HITS ? 0.7 : 0.5, { linger: 1.6 });
   return {};
 }
 
@@ -10795,26 +10881,26 @@ function driveThruSpeaker() {
 // speed, their own overtake, and the swing into a roadblock. The rule is `copLaysRubber` in
 // sim/traffic.js; this is only the pools. Rear wheels off the anchors the ambient body is built
 // at, and per car, so spacing and the once-per-slide squeal each follow their own car.
-const COP_REAR = wheelAnchors(CAR_LEN, CAR_W).find((w) => !w.front && w.z > 0);
+const COP_REAR = wheelAnchors(CAR_LEN, CAR_W).filter((w) => !w.front && w.z > 0)
+  .map(({ x, z }) => ({ x: x * TAXI_SCALE, z: z * TAXI_SCALE }))[0];
 const copSkidAt = new WeakMap();
 const copWasSliding = new WeakSet();
 /**
  * Rubber off the street race's loser as it skids in beside the winner — the cop's stamp (`copRubber`)
- * off its two back wheels, scaled up for the taxi, whose drawn body is TAXI_SCALE longer.
+ * off its two back wheels as drawn.
  */
 function raceRubber() {
   const car = raceSkid;
   if (!car || car.v < 0.5) { raceSkidAt = -Infinity; return; }
   if (car.travelled - raceSkidAt < 0.42) return;
   raceSkidAt = car.travelled;
-  const k = car.isTaxi ? TAXI_SCALE : 1;
   const fx = Math.cos(car.yaw);
   const fz = -Math.sin(car.yaw);
   const rx = Math.sin(car.yaw);
   const rz = Math.cos(car.yaw);
   for (const side of [-1, 1]) {
-    skids.add(car.x + (fx * COP_REAR.x + rx * side * COP_REAR.z) * k,
-      car.z + (fz * COP_REAR.x + rz * side * COP_REAR.z) * k, car.yaw);
+    skids.add(car.x + fx * COP_REAR.x + rx * side * COP_REAR.z,
+      car.z + fz * COP_REAR.x + rz * side * COP_REAR.z, car.yaw);
   }
 }
 
@@ -12170,7 +12256,7 @@ function tick() {
   // Night, for the searchlight: off the sun's own power, which the day/night keys run 0 to 3.85.
   policeHeli?.update(dt, heliTarget(dt), { dark: 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6) });
   if (!holds.heli) chopper.update(dt, { hold: Boolean(policeHeli?.busy()) });
-  clouds.update(dt);
+  clouds?.update(dt);
   rain.update(dt, camera);
   applyWeather(dt);
   if (taxiHeadlights) taxiHeadlights.group.visible = !traffic.taxi.crashed;
@@ -12210,6 +12296,7 @@ function tick() {
   policeYard?.update(dt);
   crane?.update(dt);
   manholeSteam.update(dt, traffic.taxi, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
+  burgerSmoke?.update(dt, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
   // And the sign on the depot's roof, on the same terms — see DEPOT_SPIN in city/garage.js.
   garage?.update(dt);
   // The graveyard's ground mist, thicker after dark — the same night measure as the searchlight's.
@@ -13890,7 +13977,7 @@ if (shot) {
   if (wreckStep) window.__wreckStep = (frames = 1) => { wreckStep(frames); renderFrame(); };
   // A still cannot say whether steam billows, and shot mode never draws a second frame: this steps
   // the plumes on and redraws, for filming them (shots `steam` and `steam-far`).
-  window.__steamStep = (dt = 1 / 30) => { manholeSteam.update(dt, null); renderFrame(); };
+  window.__steamStep = (dt = 1 / 30) => { manholeSteam.update(dt, null); burgerSmoke?.update(dt); renderFrame(); };
   // The skater the same way, for filming a trick or a push (shots `skatepark` and `skatepark-far`).
   // The spark pool steps with it, or a grind's sparks hang frozen where they were thrown.
   window.__skateStep = (dt = 1 / 30) => { skaters.update(dt); sparks.update(dt); renderFrame(); };
@@ -14202,6 +14289,11 @@ if (!shot && wantsDebugPanel) {
       mapShape: createMapShape({
         inspect, controller, canvas: renderer.domElement, aspect, seed,
         ready: () => !document.documentElement.classList.contains('booting') && !cityEntry.running?.(),
+        // ...and the things to smash (game/propplace.js).
+        smash: {
+          placed: placedProps, blocks: layout, blocked: propBlocked, seen: (x, z) => sightlineClear(x, 0.7, z),
+          sets: { hydrant: hydrants, fence: fences, street: streetProps },
+        },
       }),
       inspect, matEdit, citySeed: seed,
       crt, bloom, loco, daylight, sun, hemi, shadows: splitShadow, ao, gpu: Boolean(GPU),
@@ -14255,6 +14347,8 @@ window.__taxi = {
   } : null,
   /** The wooden fences (game/fencesmash.js): `runs`, each with its two ends, its `pieces` and whether it has been `hit`. */
   fences,
+  /** The street furniture (game/streetprops.js): `props`, and `smash(prop, taxi)` by hand. */
+  streetProps,
   /** The fire hydrants (game/hydrants.js): `list`, each `up`, `air`, `down` or `gone`, `t` seconds since it went. */
   hydrants,
   /** The park trees' shake (game/treesway.js), null off Joystick mode or under `?treesway=classic`;
@@ -14404,7 +14498,7 @@ window.__taxi = {
   taxiFinder,
   flyover,
   chopper,
-  /** The weather ringing the island — `clouds.state` is where the band is, `clouds.clouds` the sky. */
+  /** The weather ringing the island, null without `?clouds=classic` — `clouds.state` is where the band is, `clouds.clouds` the sky. */
   clouds,
   /**
    * The taxi's depot and the vignette that comes out of it, or null on a city with nowhere to put

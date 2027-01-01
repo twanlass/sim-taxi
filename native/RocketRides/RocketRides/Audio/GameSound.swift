@@ -103,6 +103,7 @@ final class GameSound {
             sound.event(.roadworkSmash)
         case .roadworkBump(let amp): sound.event(.roadworkBump(amp: amp))
         case .propSmash(let cart): sound.event(.propSmash(cart: cart))
+        case .propLand(let k): sound.event(.propLand(k))
         case .hydrantSmash: sound.event(.hydrantSmash)
         case .fenceSmash(let boards): sound.event(.fenceSmash(boards: boards))
         case .coneKnock(let v): sound.event(.coneKnock(v: v))

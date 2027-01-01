@@ -36,6 +36,7 @@ func traceMain(_ ctx: TraceContext) {
         trace.line(step, "D", "dust", x, z, yaw, count, power)
     }
     streetProps.dust = dust
+    streetProps.dustCloud = { x, z, yaw, count, power, _, _ in dust(x, z, yaw, count, power) }
     let combo = ComboMeter(scope: "meter")
     let boost = Boost()
     let timers = Timers()

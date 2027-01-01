@@ -1,18 +1,22 @@
 /**
  * One command for the whole headless suite.
  *
- * The point is round trips, not compute: the four tools below total well under a second, but
- * running them separately costs four exchanges. This runs them together and prints one compact
- * summary, so a change can be made and verified in a single step.
+ * The point is round trips: this runs every tool and prints one compact summary, so a change can be
+ * made and verified in a single step. The tools are processes of their own that share nothing, so they
+ * run side by side, one a core. One after another they took 19 minutes on a four-core cloud box
+ * (2026-12-31), and the longest alone is the probe at five.
  *
- *   npm run check
+ *   npm run check                    everything
+ *   npm run check -- probe fares     only these, by the name in the first column: what to re-run after a red
+ *   CHECK_JOBS=2 npm run check       fewer at once, on a machine that is doing something else
  */
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 
 // Boot the browser-only modules in node before anything else. They construct fine outside a
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
-const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/game/mapshape.js', '../src/game/fogline.js', '../src/game/fogshape.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shoppage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
+const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/game/mapshape.js', '../src/game/fogline.js', '../src/game/fogshape.js', '../src/game/propplace.js', '../src/city/placedprops.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shoppage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
   '../src/game/faremarker.js', '../src/geometry/person.js', '../src/geometry/people.js', '../src/geometry/blockperson.js', '../src/geometry/blockmoves.js', '../src/game/neighbors.js', '../src/game/routeline.js',
   '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
@@ -57,23 +61,29 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/util/platform.js', '../src/util/haptics.js',
   '../src/lab/labroad.js'];
 
+/**
+ * `slow` is the tool's seconds on its own, on a four-core cloud box (2026-12-31): what starts first. Left out, it
+ * is under ten. Nothing here may lean on another having run: they all run at once.
+ */
 const TOOLS = [
-  // Runs first: it is the control on every later step. If the road network stops describing the
-  // same city as the grid, the traffic and routing numbers below stop meaning anything.
+  // The control on every other step: read it first when several are red. If the road network stops describing
+  // the same city as the grid, the traffic and routing numbers below stop meaning anything.
   // On the plain grid: it holds the network to the grid's own arithmetic at 1e-9, and the Y and
   // V intersections are the places the two are meant to differ.
   { name: 'roadnet', args: ['tools/roadnet.mjs'],      env: { YJUNCTION: 'classic' }, pick: /(\d+\/\d+) checks passed/ },
   // The two junctions that are not the grid's (city/yjunction.js), which `roadnet` above leaves out.
-  { name: 'yjunction', args: ['tools/yjunction.mjs'],  pick: /(\d+\/\d+) checks passed/ },
+  { name: 'yjunction', slow: 38, args: ['tools/yjunction.mjs'],  pick: /(\d+\/\d+) checks passed/ },
   // The wooden fences the taxi drives through: where they stand, and that they come down and go back.
   { name: 'fences',  args: ['tools/fences.mjs'],       pick: /(\d+\/\d+) checks passed/ },
   // The fire hydrants: where they stand, the hit, the water coming on and going off.
   { name: 'hydrants', args: ['tools/hydrants.mjs'],    pick: /(\d+\/\d+) checks passed/ },
-  { name: 'probe',   args: ['tools/probe.mjs'],        pick: /(\d+\/\d+) checks passed/ },
+  // What Edit mode's Destructibles tool put down or took away, over the planners' answers.
+  { name: 'placed',  args: ['tools/placed.mjs'],       pick: /(\d+\/\d+) checks passed/ },
+  { name: 'probe',   slow: 314, args: ['tools/probe.mjs'],        pick: /(\d+\/\d+) checks passed/ },
   { name: 'routing', args: ['tools/taxi.mjs', '30'],   pick: /arrived (\S+)/ },
   // Pac-Man steering (game/steer.js): swipes read right, a steered taxi arrives, hands off it goes
   // straight on and waits at a dead end.
-  { name: 'steer',   args: ['tools/steer.mjs', '20'],  pick: /(\d+\/\d+) checks passed/ },
+  { name: 'steer',   slow: 37, args: ['tools/steer.mjs', '20'],  pick: /(\d+\/\d+) checks passed/ },
   // Pure logic against a fake `localStorage`, so it costs nothing and covers the half of the score
   // table a browser on this machine never reaches: a store that throws, and a corrupt payload.
   { name: 'scores',  args: ['tools/scores.mjs'],       pick: /(\d+\/\d+) checks passed/ },
@@ -81,24 +91,23 @@ const TOOLS = [
   // against the real files in memory: every target still exists, every leaf reads back.
   { name: 'tunesave', args: ['tools/tunesave.mjs'],   pick: /(\d+\/\d+) checks passed/ },
   // Every fare's deadline is budgeted from `estimateSeconds`, so its error is a difficulty knob
-  // whether or not anyone tuned it. Runs before the soak: if the estimator has drifted, the soak's
-  // numbers are measuring the drift.
-  { name: 'eta',     args: ['tools/eta.mjs', '40', '3'],
+  // whether or not anyone tuned it. If this is red, the soak's numbers are measuring the drift.
+  { name: 'eta',     slow: 15, args: ['tools/eta.mjs', '40', '3'],
     pick: /shipped.*->\s+(MAE \S+\s+bias \S+)/ },
   // Nine seeds, not one. A single soak run is trip-length luck more than it is difficulty, so a
   // one-seed gate went red or green on which junction the spawner happened to pick.
-  { name: 'fares',   args: ['tools/soak.mjs', '25', '4', '9'],
+  { name: 'fares',   slow: 207, args: ['tools/soak.mjs', '25', '4', '9'],
     pick: /delivered over \d+ runs: (p10 \d+ · median \d+ · p90 \d+)/ },
   // Special riders (game/specialriders.js): the glyphs' winding, the spawn policy, and timed shifts
   // played with each kind forced — a group counts its party, a thrill seeker's drop-off stays hidden.
-  { name: 'specials', args: ['tools/specials.mjs'],   pick: /(\d+\/\d+) checks passed/ },
+  { name: 'specials', slow: 90, args: ['tools/specials.mjs'],   pick: /(\d+\/\d+) checks passed/ },
   // `info` means the number printed is a metric to watch, not a threshold to fail on. The tool
   // still has to *run*: it used to be excused from its exit status entirely, which meant an import
   // error printed `ok signals ?` and the suite stayed green with a whole tool dead.
   { name: 'signals', args: ['tools/signals.mjs'],      pick: /throughput\s+: (\S+)/, info: true },
   // The passing lab at /lab/. Nothing else imports `src/lab/`, so without this the one page in
   // the project whose entire job is to be looked at could stop working silently.
-  { name: 'lab',     args: ['tools/lab.mjs'],          pick: /(\d+\/\d+) checks passed/ },
+  { name: 'lab',     slow: 13, args: ['tools/lab.mjs'],          pick: /(\d+\/\d+) checks passed/ },
   // The snowstorm's tyre tracks are a CPU map: asked directly whether a driven street has a tread
   // under each wheel and none between, and whether the snow fills it back in (game/snow.js).
   { name: 'snow',    args: ['tools/snow.mjs'],         pick: /(\d+\/\d+) checks passed/ },
@@ -107,23 +116,23 @@ const TOOLS = [
   { name: 'lightning', args: ['tools/lightning.mjs'],   pick: /(\d+\/\d+) checks passed/ },
   // The park's people get out of the taxi's way (game/scatter.js): driven through at every speed,
   // heading, drift and Big Air, nobody is ever drawn under it, and they all go back to play.
-  { name: 'scatter', args: ['tools/scatter.mjs'],     pick: /(\d+\/\d+) checks passed/ },
+  { name: 'scatter', slow: 14, args: ['tools/scatter.mjs'],     pick: /(\d+\/\d+) checks passed/ },
   // The people who are only passing (game/neighbors.js): out of the road, out of the walls, hands
   // down, and never under the taxi.
-  { name: 'neighbors', args: ['tools/neighbors.mjs'], pick: /(\d+\/\d+) checks passed/ },
+  { name: 'neighbors', slow: 22, args: ['tools/neighbors.mjs'], pick: /(\d+\/\d+) checks passed/ },
   // The skate park ridden (`skateHeight`): in, through and out from every side, never stranded.
-  { name: 'skate',   args: ['tools/skatesweep.mjs', '--check'], pick: /(\d+\/\d+) checks passed/ },
-  { name: 'bends',   args: ['tools/bendsweep.mjs', '--check'], pick: /(\d+\/\d+) checks passed/ },
+  { name: 'skate',   slow: 73, args: ['tools/skatesweep.mjs', '--check'], pick: /(\d+\/\d+) checks passed/ },
+  { name: 'bends',   slow: 32, args: ['tools/bendsweep.mjs', '--check'], pick: /(\d+\/\d+) checks passed/ },
   // The model workshop at /workshop/, for the same reason: every model on its bench is built, so a
   // builder whose signature moved fails here rather than on the one model someone opened it for.
   { name: 'workshop', args: ['tools/workshop.mjs'],    pick: /(\d+\/\d+) checks passed/ },
   // Z-fighting: every surface pair on one plane over one patch of ground, in the built city and in
   // every model on the workshop's bench. Every tie shipped so far was reported from a phone and
   // fixed with a probe of its own; this is the general version of those probes.
-  { name: 'zfight',  args: ['tools/zfight.mjs'],       pick: /(\d+\/\d+) checks passed/ },
+  { name: 'zfight',  slow: 19, args: ['tools/zfight.mjs'],       pick: /(\d+\/\d+) checks passed/ },
   // The parked ramp trucks: two in every city, traffic round them without touching, and the taxi up
   // the ramp and down in its own lane past the junction at every speed.
-  { name: 'ramptruck', args: ['tools/ramptruck.mjs'],   pick: /(\d+\/\d+) checks passed/ },
+  { name: 'ramptruck', slow: 14, args: ['tools/ramptruck.mjs'],   pick: /(\d+\/\d+) checks passed/ },
   // The title's words (game/titlespots.js): most cities have room for them on every shape of screen,
   // and with traffic running nothing drives through a letter. 1 to 40 passed when it was written.
   { name: 'titlespots', args: ['tools/titlespots.mjs', '--count', '6', '--quiet'], pick: /(\d+ cities: no room .*)/ },
@@ -132,24 +141,36 @@ const TOOLS = [
   { name: 'docs',    args: ['tools/docs.mjs'],         pick: /(\d+\/\d+) checks passed/ },
   // The native app's city.bin and kit.bin still describe the same city, whichever was baked last.
   { name: 'nativedata', args: ['tools/nativedata.mjs'], pick: /(\d+\/\d+) checks passed/ },
+  // Whether that city is still the one the source builds. Says so in a note, and never fails.
+  { name: 'nativestale', args: ['tools/nativestale.mjs'], pick: /iPhone data (.*)/, slow: 6 },
   // Every kind of vehicle crashed into and played back through the replay: the struck car has to be
   // drawn on every frame across the hit. Each skinned car (cruiser, racer, fire engine) popped in
   // with its own fireball in turn, because the tape had not been told about it.
   { name: 'wreckreplay', args: ['tools/wreckreplay.mjs'], pick: /(\d+\/\d+) checks passed/ },
   // The New Move card's U-turn is a recording of the sim (game/uturnreel-<width>.js); this films it again
   // and fails if the game's U-turn has moved on without it.
-  { name: 'uturn',   args: ['tools/uturnreel.mjs'],    pick: /(\d+\/\d+) checks passed/ },
+  { name: 'uturn',   slow: 13, args: ['tools/uturnreel.mjs'],    pick: /(\d+\/\d+) checks passed/ },
   // ...and the drift's card the same (game/driftreel-<width>.js).
-  { name: 'drift',   args: ['tools/driftreel.mjs'],    pick: /(\d+\/\d+) checks passed/ },
+  { name: 'drift',   slow: 15, args: ['tools/driftreel.mjs'],    pick: /(\d+\/\d+) checks passed/ },
   // ...and the overtake's (game/overtakereel-<width>.js).
-  { name: 'overtake', args: ['tools/overtakereel.mjs'], pick: /(\d+\/\d+) checks passed/ },
+  { name: 'overtake', slow: 198, args: ['tools/overtakereel.mjs'], pick: /(\d+\/\d+) checks passed/ },
 ];
 
-let failed = 0;
+const failures = [];
+const notes = [];
 const started = Date.now();
+const asked = process.argv.slice(2);
+const wanted = (name) => !asked.length || asked.includes(name);
+{
+  const unknown = asked.filter((name) => name !== 'modules' && !TOOLS.some((tool) => tool.name === name));
+  if (unknown.length) {
+    console.log(`no check called ${unknown.join(', ')}. There are: modules ${TOOLS.map((tool) => tool.name).join(' ')}`);
+    process.exit(1);
+  }
+}
 
 // scene.js actually builds its lights and sky here, which is what catches an undefined reference.
-try {
+if (wanted('modules')) try {
   const { createScene, sinkShadowCaster, SHADOW_SINK } = await import('../src/game/scene.js');
   const { createDaylight, DAY_SECONDS } = await import('../src/game/daylight.js');
   const world = createScene();
@@ -948,25 +969,45 @@ try {
   }
   console.log(`ok    modules  all import and construct · sun ${midnight.toFixed(2)}→${noon.toFixed(2)}`);
 } catch (error) {
-  failed += 1;
+  failures.push('modules');
   console.log(`FAIL  modules  ${error.message}`);
 }
 
-for (const tool of TOOLS) {
-  const run = spawnSync('node', tool.args, { encoding: 'utf8', env: { ...process.env, ...tool.env } });
-  const out = `${run.stdout}${run.stderr}`;
-  const summary = out.match(tool.pick)?.[1] ?? '?';
-  const ok = run.status === 0;
-  if (!ok) failed += 1;
-
-  console.log(`${ok ? 'ok  ' : 'FAIL'}  ${tool.name.padEnd(8)} ${summary}`);
-
-  // On failure, surface just the failing assertions rather than the whole log.
-  if (!ok) {
-    out.split('\n').filter((l) => /FAIL|ENDED|Error|MISS/.test(l)).slice(0, 8)
-      .forEach((l) => console.log(`        ${l.trim()}`));
-  }
+/** One tool in a process of its own: how it ended, what it said and how long it took. */
+function runTool(tool) {
+  return new Promise((resolve) => {
+    const from = Date.now();
+    const child = spawn('node', tool.args, { env: { ...process.env, ...tool.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const said = [];
+    child.stdout.on('data', (d) => said.push(d));
+    child.stderr.on('data', (d) => said.push(d));
+    child.on('error', (e) => said.push(Buffer.from(`Error: ${e.message}`)));
+    child.on('close', (status) => resolve({ status, out: Buffer.concat(said).toString(), seconds: (Date.now() - from) / 1000 }));
+  });
 }
 
-console.log(`\n${failed ? `${failed} tool(s) failing` : 'all green'} · ${((Date.now() - started) / 1000).toFixed(1)}s`);
-process.exit(failed ? 1 : 0);
+// The long ones start first: a long one left for last runs by itself with every other core idle.
+const queue = TOOLS.filter((tool) => wanted(tool.name)).sort((a, b) => (b.slow ?? 0) - (a.slow ?? 0));
+const jobs = Math.max(1, Number(process.env.CHECK_JOBS) || availableParallelism());
+await Promise.all(Array.from({ length: jobs }, async () => {
+  for (let tool = queue.shift(); tool; tool = queue.shift()) {
+    const { status, out, seconds } = await runTool(tool);
+    const summary = out.match(tool.pick)?.[1] ?? '?';
+    const ok = status === 0;
+    if (!ok) failures.push(tool.name);
+
+    console.log(`${ok ? 'ok  ' : 'FAIL'}  ${tool.name.padEnd(11)} ${`${seconds.toFixed(0)}s`.padStart(4)}  ${summary}`);
+
+    // On failure, surface just the failing assertions rather than the whole log.
+    if (!ok) {
+      out.split('\n').filter((l) => /FAIL|ENDED|Error|MISS/.test(l)).slice(0, 8)
+        .forEach((l) => console.log(`        ${l.trim()}`));
+    }
+    // A note is not a failure: something to do before the app ships, say, that a web change is free to leave.
+    out.split('\n').filter((l) => l.startsWith('NOTE ')).forEach((l) => notes.push(l.slice(5)));
+  }
+}));
+
+for (const note of notes) console.log(`\nNOTE  ${note}`);
+console.log(`\n${failures.length ? `${failures.length} tool(s) failing: npm run check -- ${failures.join(' ')}` : asked.length ? 'green, of what was asked' : 'all green'} · ${((Date.now() - started) / 1000).toFixed(1)}s`);
+process.exit(failures.length ? 1 : 0);

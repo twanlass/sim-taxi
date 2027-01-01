@@ -117,15 +117,18 @@ private let STOPPED_V = 0.3
 let NUDGE_LOOK = 6.0
 let NUDGE_MARGIN = 0.05
 /// Half the taxi's drawn width, the body's radius for the columns only.
-let NUDGE_BODY = 1.0
+let NUDGE_BODY = 1.2
 /// The same on the shop's monster wheels, which stand out past the body.
-let NUDGE_BODY_MONSTER = 1.56
+let NUDGE_BODY_MONSTER = 1.44
 /// The parked ramp truck's ramp: caught from `RAMP_REACH` short of the toe and `RAMP_CATCH` off its middle;
 /// how far back a taxi lined up on it stops seeing the truck as a wall; how much of the climb it takes to
 /// get to the middle of the deck; and how far to either side a push down its street is one for the ramp
 /// (game/freedrive.js `RAMP_ASK`).
 private let RAMP_REACH = 2.4
 private let RAMP_CATCH = 2.0
+/// ...or this far past its lane's own centre, 2 or more off a truck half up on the pavement.
+private let RAMP_LANE_CATCH = 0.75
+private func rampCatches(_ r: RampLaunch, _ side: Double) -> Bool { side <= RAMP_CATCH && side >= -max(RAMP_CATCH, r.laneOff + RAMP_LANE_CATCH) }
 private let RAMP_FUNNEL = 14.0
 private let RAMP_CENTRE = 0.45
 private let RAMP_ASK = 14.0
@@ -2260,7 +2263,7 @@ final class FreeDrive {
         for ramp in ramps {
             let a = (x - ramp.x) * ramp.dx + (z - ramp.z) * ramp.dz
             let side = (x - ramp.x) * -ramp.dz + (z - ramp.z) * ramp.dx
-            let open = v >= HOP_MIN_V && a > -RAMP_FUNNEL && a <= 0.6 && abs(side) <= RAMP_CATCH
+            let open = v >= HOP_MIN_V && a > -RAMP_FUNNEL && a <= 0.6 && rampCatches(ramp, side)
                 && jsCos(yaw) * ramp.dx - jsSin(yaw) * ramp.dz >= jsCos(ARCH_ALIGN_SLIDE)
             if open { collider.openRigs.insert(ramp.rig) } else { collider.openRigs.remove(ramp.rig) }
         }
@@ -2270,7 +2273,7 @@ final class FreeDrive {
                 let rx = x - ramp.x, rz = z - ramp.z
                 let a = rx * ramp.dx + rz * ramp.dz
                 let side = rx * -ramp.dz + rz * ramp.dx
-                if a < -RAMP_REACH || a > 0.6 || abs(side) > RAMP_CATCH { continue }
+                if a < -RAMP_REACH || a > 0.6 || !rampCatches(ramp, side) { continue }
                 if hx * ramp.dx + hz * ramp.dz < jsCos(ARCH_ALIGN_SLIDE) { continue }
                 // A slide far enough round to pay is paid at the toe, as the arch does.
                 if drifting && tune.driftKick != 0 && taxi.stun == 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 { payDrift() }
@@ -2285,7 +2288,7 @@ final class FreeDrive {
                 slip = 0
                 archV = v
                 climbing = (ramp, side, a)
-                launchRamp(taxi, v: v, run: ramp.lip - a, lip: ramp.lip, y0: ramp.y0, th: ramp.th, window: ramp.window, spin: spinWay)
+                launchRamp(taxi, v: v, run: ramp.lip - a, lip: ramp.lip, y0: ramp.y0, th: ramp.th, window: ramp.window, spin: spinWay, roll: ramp.roll)
                 break
             }
         }

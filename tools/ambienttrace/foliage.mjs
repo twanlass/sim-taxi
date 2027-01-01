@@ -11,9 +11,10 @@ import * as THREE from 'three';
 import { makeRng } from '../../src/util/rng.js';
 import { PALETTE } from '../../src/palette.js';
 import { KERB_H } from '../../src/city/ground.js';
-import { createLayout } from '../../src/city/layout.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { createLeaves } from '../../src/game/leaves.js';
 import { createTreeSway } from '../../src/game/treesway.js';
+import { BIG_HITS, hitForce } from '../../src/game/bighits.js';
 import { FREE_TUNING } from '../../src/game/freedrive.js';
 import { foliageCity } from '../ambientstate/foliagecity.js';
 
@@ -21,7 +22,7 @@ import { foliageCity } from '../ambientstate/foliagecity.js';
 const BIG_TREE_R = 0.9;
 
 export default function run(t) {
-  const layout = createLayout(makeRng(t.SEED));
+  const layout = nativeLayout(t.SEED);
   const { foliageHits } = foliageCity({ seed: t.SEED, layout });
   for (const f of foliageHits) f.inside = false;
   const scene = new THREE.Scene();
@@ -38,6 +39,9 @@ export default function run(t) {
   const freeDrive = { active: () => active, tune: { bodyR: FREE_TUNING.bodyR } };
   const traffic = { taxi: car };
 
+  // The dust and the camera's kick a hit asks for, since the last emit.
+  let hits = [];
+
   // ---- main.js's own text: its constants and `driveThroughFoliage`, evaluated over the stand-ins above ----
   const main = readFileSync(fileURLToPath(new URL('../../src/main.js', import.meta.url)), 'utf8');
   const from = main.indexOf('\nconst FOLIAGE_REACH = 0.55;');
@@ -47,6 +51,8 @@ export default function run(t) {
   // eslint-disable-next-line no-new-func
   const driveThroughFoliage = new Function('deps', `with (deps) {${main.slice(from, to)}\nreturn driveThroughFoliage;\n}`)({
     THREE, Math, PALETTE, KERB_H, BIG_TREE_R, leaves, foliageHits, freeDrive, traffic, treeSway,
+    BIG_HITS, hitForce,
+    dust: { burst: (...a) => hits.push(['dust', ...a]) }, controller: { kickShake: (k) => hits.push(['shake', k]) },
     // The span now carries the gas station's sign (#966); it is not foliage, so it stays out.
     SIGN_SWAY: false, roadside: null,
   });
@@ -73,12 +79,12 @@ export default function run(t) {
   pass(big[1], -1.1, 4);
   pass(big[2], 2.0, 9);
   pass(big[3 % big.length], 0.8, 16);          // the gas top: full strength
-  pass(big[4 % big.length], -2.4, 18.7);       // the Loco top: STRENGTH_MAX
-  pass(big[5 % big.length], 1.2, 31);          // past it: the count caps at 25
+  pass(big[4 % big.length], -2.4, 18.7);       // the Loco top
+  pass(big[5 % big.length], 1.2, 31);          // past it: `hitForce` caps
   pass(big[6 % big.length], 0.5, -6);          // in reverse
   pass(big[7 % big.length], 0.1, 12, { staged: true });
   pass(big[8 % big.length], 0.1, 12, { on: false });
-  pass(small[0], 0.9, 8);                      // a small tree: leaves, no sway
+  pass(small[0], 0.9, 8);                      // a small tree: it swings too
   pass(small[1 % small.length], -0.4, 14);
   pass(beds[0], 0, 2);                         // along a median: several beds a pass
   pass(beds[0], 0, 7, { from: 9, to: 30 });
@@ -105,11 +111,12 @@ export default function run(t) {
     if (frame % 15 === 0 || frame === steps.length + 239) {
       const at = leaves.positions();
       t.emit(frame, {
-        ...leaves.stats(), inside: foliageHits.map((f) => (f.inside ? 1 : 0)),
+        ...leaves.stats(), hits, inside: foliageHits.map((f) => (f.inside ? 1 : 0)),
         slots: at.map((p) => p.slot), down: at.map((p) => (p.lying ? 1 : 0)), at: at.map((p) => [p.x, p.y, p.z]),
         swayLive: treeSway.live(), time: u.uTreeSwayTime.value,
         sway: u.uTreeSway.value.map((w) => [w.x, w.y, w.z, w.w]), dir: u.uTreeSwayDir.value.map((d) => [d.x, d.y]),
       }, { leaves: t.pool(leaves.mesh) });
+      hits = [];
     }
   }
 }

@@ -390,8 +390,8 @@ them, and the fare loop is held for the whole of it — see [the board waits](#t
 
 Its nose sits `NOSE_BEHIND` = 0.25 units back from the shut curtain, and the number that matters is
 what that is measured from: **`TAXI_TAILPIPE_BACK`, half the *drawn* car**. The taxi group wears
-`TAXI_SCALE` = 1.18, so the body on screen is 4.01 units long where `CAR_LEN` says 3.4 — and parking
-it by half of `CAR_LEN` put the nose a third of a unit *through* the closed door, as a yellow
+`TAXI_SCALE` = 1.09, so the body on screen is 3.71 units long where `CAR_LEN` says 3.4 — and parking
+it by half of `CAR_LEN` put the nose *through* the closed door, as a yellow
 rectangle stamped across the middle of the shutter. The bay is sized off the same number: 5.2 deep,
 which is the car plus the recess plus somewhere for the back bumper. The probe asserts both ends.
 
@@ -1942,7 +1942,7 @@ puts back the dark blurred well and the NES B and A discs.
   its ends instead of wedging beside it (`capsules` in `createCollider`, `?copwall=classic`). Trees
   are driven through: a park tree the car goes into bends away along its travel, with a smaller quicker
   swing across it so the crown loops and dips, and rings down over about two seconds: the crown
-  swings 2 units at a 16 u/s hit and 2.7 at the Loco top (game/treesway.js — a vertex shader on
+  swings 3.6 units at a 16 u/s hit and 4.5 at the Loco top (game/bighits.js; 2 and 2.7 under `?bighits=classic`; game/treesway.js — a vertex shader on
   the props and leaf-card meshes, matching each vertex's entrance anchor `aEntry` to the trunk;
   up to four trees at once). Tyler had the trunks as posts for an afternoon and took them out:
   "it doesn't feel good to like run into little poles". `?treesway=classic` puts the posts back
@@ -2014,9 +2014,11 @@ puts back the dark blurred well and the NES B and A discs.
   nothing clear it keeps its own lane (or the line it is already threading) and the dodge is the
   player's. `?pilotgap=classic` flies its own lane whatever is in it.
   The median's small trees, the flower beds and the lamp posts are driven through
-  too, without shaking: a tree or a median bed the car drives into (body radius plus 0.55 of the
-  crown's, or up against a big tree's trunk under the classic posts) throws 6
-  to 20 of its own leaves up out of it, and a bed half leaves and half petals, through the squall's
+  too, and the small trees swing as far for their size as the big ones (`shake`). A tree or a median bed the car drives into (body radius plus 0.55 of the
+  crown's, or up against a big tree's trunk under the classic posts) throws
+  its own leaves up out of it, about 56 off a big crown at 16 u/s and 24 more shaken loose over the next
+  1.3s, with a puff of dust at the foot and a small camera shake; a bed throws 14 leaves and 14 petals. All of it
+  scales with speed (`hitForce`), and goes through the squall's
   leaf pool (`burst` in game/leaves.js, main.js `driveThroughFoliage`; `?foliagefx=classic` for
   none). The duck pond is driven into and splashes: a plume off all four wheels going in, then off
   the rear pair every 0.6 units or so while in, and wet tracks up the bank after (main.js
@@ -6079,7 +6081,9 @@ whatever is highest on its roof. On the street the taxi does not wear it: it hun
 - **The new taxi is whole**: full HP, stopped where the old one was hit, facing the same way, wearing everything else
   that was bought. It flashes white for 2.2 s, faster and faster until it
   stops on its own paint (`flashAt`), and nothing can hurt, wreck or bust it until that is over
-  (`taxi.untouchable`). It can be driven from the first frame.
+  (`taxi.untouchable`). It can be driven from the first frame. The graveyard's wall leaves no dent in it, a cop
+  against it has not begun to pin it, and a car it is still touching as the flash ends is not a fresh hit. No words go
+  up with it: the flash says it (Tyler, 2026-12-31: "cut the 'new taxi' text").
 - **Whoever is aboard stays aboard**, and every fare clock is held while there is no taxi. The shift's clock is not.
 - The car it hit is consumed by its explosion, or the new taxi would appear inside it.
 - Being caught by the police is not a wreck, and it does not help there.

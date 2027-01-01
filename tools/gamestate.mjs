@@ -34,7 +34,7 @@
 import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createBuildings } from '../src/city/buildings.js';
 import { cityNetwork } from '../src/city/roadnet.js';
 import { createCollider, pieces, EDGE_REACH } from '../src/game/freedrive.js';
@@ -69,9 +69,9 @@ function copCapsule(r) {
     : { ax: cx, az: cz - half, bx: cx, bz: cz + half, r: COP_CAPSULE_R };
 }
 
-const layout = createLayout(makeRng(seed));
+const layout = nativeLayout(seed);
 const city = createBuildings(makeRng(seed + 22), layout);
-createLayout(makeRng(seed));   // not pure: put this city's network back (CLAUDE.md)
+nativeLayout(seed);   // not pure: put this city's network back (CLAUDE.md)
 const net = cityNetwork();
 const capsule = copCapsule(city.donut?.carRect);
 
@@ -85,6 +85,19 @@ const drawbridge = bridge ? {
   window: bridge.stunt.window,
   hinges: bridge.laneIds.map((id) => { const h = bridge.stunt.hingeFor(id); return { z: h.z, dir: h.dir }; }),
 } : null;
+
+const nudgePosts = (() => {
+  const plan = planLTrain();
+  return plan ? plan.columns.map((a) => plan.world(a)).map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [];
+})();
+// One corridor a street, and a chain of short ones down an arc of the Y or the V.
+const edges = net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
+  { ax: p.x, az: p.z, bx: q.x, bz: q.z, halfWidth: e.halfWidth })));
+// What needs no page, alone: what tools/nativestale.mjs holds against the committed file.
+if (process.argv.includes('--headless')) {
+  writeFileSync(out, JSON.stringify({ seed, nudgePosts, edges, drawbridge, edge: { SLAB_MARGIN, EDGE_FADE, EDGE_REACH } }));
+  process.exit(0);
+}
 
 // The scatter the probes are taken at: a lattice over the island and its fog reach, off the round
 // numbers so that few of them sit exactly on a seam.
@@ -163,15 +176,10 @@ const state = {
   seed,
   boxes: web.boxes,
   posts: [],
-  nudgePosts: (() => {
-    const plan = planLTrain();
-    return plan ? plan.columns.map((a) => plan.world(a)).map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [];
-  })(),
+  nudgePosts,
   capsules,
   rampTrucks,
-  // One corridor a street, and a chain of short ones down an arc of the Y or the V.
-  edges: net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
-    { ax: p.x, az: p.z, bx: q.x, bz: q.z, halfWidth: e.halfWidth }))),
+  edges,
   drawbridge,
   edge: { SLAB_MARGIN, EDGE_FADE, EDGE_REACH, edgeReach: web.edgeReach },
   probes: web.probes,

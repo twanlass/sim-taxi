@@ -24,7 +24,7 @@ import { blockBounds, HALF_ROAD } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
 import { createTaxiMesh } from '../geometry/taxi.js';
 import { createTaxiHeadlights, switchedLights } from '../game/citylights.js';
-import { wheelAnchors, wheelGeometry, SILL_Y } from '../geometry/wheels.js';
+import { CAR_SCALE, wheelAnchors, wheelGeometry, SILL_Y } from '../geometry/wheels.js';
 import {
   carGeometry, truckCabGeometry, truckBoxGeometry, CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W,
 } from '../sim/traffic.js';
@@ -88,6 +88,7 @@ function frontWheels(group, len, width, material) {
  */
 function fleetCar(geometry, paint, len = CAR_LEN, width = CAR_W) {
   const group = new THREE.Group();
+  group.scale.setScalar(CAR_SCALE);
   const body = glossy(geometry);
   if (paint) body.material.color.set(paint);
   group.add(body);

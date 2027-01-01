@@ -12,12 +12,14 @@
 import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { cityNetwork } from '../src/city/roadnet.js';
 import {
   GRID_I, GRID_J, isSegmentClosed, isArterialX, isArterialZ, riverRow, PITCH, ROAD_W, LANE,
-  isYJunction, isParkwayMid, isCornerBent, isBentSegment, bendNode, nodeX, nodeZ,
+  isYJunction, isParkwayMid, isCornerBent, isBentSegment, bendNode, nodeX, nodeZ, layBy,
 } from '../src/city/grid.js';
+import { planShore } from '../src/city/sandbar.js';
+import { fogLineOf } from '../src/city/blockswaps.js';
 import * as river from '../src/city/river.js';
 import * as THREE from 'three';
 import {
@@ -35,7 +37,7 @@ const arg = (name, fallback) => {
 const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', 'native/RocketRides/Data/sim.json');
 
-createLayout(makeRng(seed));
+nativeLayout(seed);
 const net = cityNetwork();
 
 // References become ids; curves become their parameters.
@@ -110,15 +112,16 @@ const rig = {
   // The stop bars' paint (sim/traffic.js `barMesh`): green, yellow, red.
   barColors: [PALETTE.lightGreen, PALETTE.lightYellow, PALETTE.lightRed].map(linear),
 };
-const layout = createLayout(makeRng(seed));   // createTraffic is no more pure than createLayout: put this city's network back
+const layout = nativeLayout(seed);   // createTraffic is no more pure than createLayout: put this city's network back
 
 // The Y and the V (city/yjunction.js, `setBends` in city/grid.js): the junctions that stand off their
 // lattice points, the streets that are arcs, and what each asks of the code that thinks in squares.
-const bends = { nodes: [], arms: [], pinless: [], forks: [], mouths: layout.bends.flatMap((b) => b.mouths) };
+const bends = { nodes: [], arms: [], pinless: [], forks: [], tight: [], mouths: layout.bends.flatMap((b) => b.mouths) };
 for (let i = 0; i <= GRID_I; i++) for (let j = 0; j <= GRID_J; j++) {
   if (isYJunction(i, j)) bends.nodes.push({ i, j, x: nodeX(i, j), z: nodeZ(i, j), mid: isParkwayMid(i, j) });
   if (isCornerBent(i, j)) bends.pinless.push([i, j]);
   if (bendNode(i, j)?.fork) bends.forks.push([i, j]);
+  if (bendNode(i, j)?.tight) bends.tight.push([i, j, ...bendNode(i, j).tight]);
   for (let d = 0; d < 4; d++) if (isBentSegment(i, j, d)) bends.arms.push([i, j, d]);
 }
 
@@ -126,6 +129,10 @@ const state = {
   seed, GRID_I, GRID_J, PITCH, ROAD_W, LANE,
   rig,
   closed, arterialX, arterialZ, bends, riverRow: riverRow(),
+  // What a hand put at the edge of the map (city/blockswaps.js): the river's bend as city/sandbar.js worked it out,
+  // the loading bay, and the loop of points the fog of war and the wall behind it keep to.
+  riverBend: planShore()?.bend ? { ...own(planShore().bend), tables: undefined } : null,
+  layBy: layBy(), fogLine: fogLineOf(seed) ?? null,
   crossings: Array.from({ length: GRID_I + 1 }, (_, i) => river.riverCrossing(i)),
   net: {
     signal: plain(net.signal),

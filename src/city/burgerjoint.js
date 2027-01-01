@@ -208,6 +208,16 @@ const CANOPY_POST = 1.35;
 /** The order stand's offset from the lane centre, on the kerb side: past `LANE_HALF` (1.7), short of the kerb (3). */
 const ORDER_OFF = 2.05;
 
+/**
+ * The kitchen's vent (Tyler, 2026-12-30: "burger shop needs a little metal vent shaft w/ some burger smoke
+ * coming out the top"): a duct along the roof from the kitchen to the back corner, and a square shaft up out
+ * of it. Drawn 0.8 across, 6px at play zoom. The shaft tops out under the sign, so it reads as plant.
+ */
+const VENT_W = 0.8;
+const VENT_H = 2.5;              // the shaft, deck to its mouth
+const VENT_RUN = 1.7;            // the duct, out of the shaft's +X side, stopping short of the AC
+const VENT_IN = 0.95;            // the shaft's middle, in from the building's -X and -Z walls
+
 const POLE_H = 3.6;              // parapet to the middle of the burger
 /**
  * The burger's radius, and **the only size this sign has**: every thickness in `burgerGeometry` is
@@ -488,7 +498,31 @@ export function burgerSite(block) {
       z: wall.z1 - 1.5,
       y: ROOF_Y + POLE_H,
     },
+    // The kitchen vent's mouth, where the smoke comes out (game/manholesteam.js, `createVentSmoke`).
+    vent: { x: wall.x0 + VENT_IN, y: ROOF_Y - DECK_DROP + VENT_H, z: wall.z0 + VENT_IN },
   };
+}
+
+/** The kitchen's vent, about `site.vent`: the duct, the shaft, and a dark mouth in a collar at the top. */
+function ventParts({ x, y, z }, deck) {
+  const steel = color('burgerVent');
+  const seam = color('burgerVentSeam');
+  const half = VENT_W / 2;
+  const ductTop = deck + 0.14 + VENT_W * 0.8;
+  const out = x + half + VENT_RUN;
+  return [
+    span(x - half, x + half, deck, y - 0.1, z - half, z + half, steel),
+    // The duct, on two feet, and the hood it comes up out of the kitchen by.
+    span(x + half - 0.02, out, deck + 0.14, ductTop, z - half + 0.06, z + half - 0.06, steel),
+    span(out - 0.02, out + 0.5, deck, ductTop - 0.12, z - half + 0.02, z + half - 0.02, seam),
+    span(x + half + 0.9, x + half + 1.05, deck, deck + 0.16, z - half + 0.1, z + half - 0.1, seam),
+    // Flanges where the lengths are bolted together, each proud of the metal it goes round.
+    span(x + half + 1.15, x + half + 1.27, deck + 0.1, ductTop + 0.05, z - half + 0.01, z + half - 0.01, seam),
+    span(x - half - 0.05, x + half + 0.05, deck + 1.35, deck + 1.47, z - half - 0.05, z + half + 0.05, seam),
+    // The collar, and the hole in it: a dark plate a hair over the steel.
+    span(x - half - 0.08, x + half + 0.08, y - 0.24, y, z - half - 0.08, z + half + 0.08, seam),
+    span(x - half + 0.06, x + half - 0.06, y - 0.1, y + 0.02, z - half + 0.06, z + half - 0.06, color('burgerVentMouth')),
+  ];
 }
 
 function box(dx, dy, dz, x, base, z, col) {
@@ -954,6 +988,7 @@ export function createBurgerJoint(block, rng, { driveway = 'paved' } = {}) {
     // the front (`signAt`).
     box(1.3, 0.5, 0.9, wall.x1 - 1.8, deck, wall.z0 + 1.5, color('rooftop')),
     box(0.8, 0.36, 0.8, wall.x1 - 1.8, deck, wall.z0 + 3.1, color('rooftopIron')),
+    ...ventParts(site.vent, deck),
 
     // The two dropped kerbs the lane comes in and goes out over.
 

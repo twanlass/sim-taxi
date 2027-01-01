@@ -1974,7 +1974,7 @@ const onGrass = (city, i, j) => {
 // paid once, standing still while it is paid?
 if (GAS_MODE !== 'classic') {
   let noLane = 0, throughIsland = 0, offBlock = 0, shortMerge = 0, stopOnTurn = 0, worstClear = Infinity;
-  const halfCar = (CAR_W * 1.18) / 2;
+  const halfCar = (CAR_W * TAXI_SCALE_TOP) / 2;
   let tripSite = null;
   for (let s = 0; s < 30; s++) {
     const blocks = createLayout(makeRng(s));
@@ -1987,7 +1987,7 @@ if (GAS_MODE !== 'classic') {
     // The drawn car's footprint, swept along the whole lane, against the island and its two
     // bollards (0.25 past each end, 0.11 round): no obstacle corner inside the car, and the car's
     // outline at least 0.25 from every obstacle.
-    const halfLen = (CAR_LEN * 1.18) / 2;
+    const halfLen = (CAR_LEN * TAXI_SCALE_TOP) / 2;
     const obst = [{ x0: isl.x - 0.35, x1: isl.x + 0.35, z0: isl.z - isl.l / 2, z1: isl.z + isl.l / 2 }];
     for (const e of [-1, 1]) {
       const bz = isl.z + e * (isl.l / 2 + 0.25);
@@ -7789,7 +7789,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       car.up > 1.5 && car.over < 0 && car.landed >= 2 && car.down && car.lateral > 4 && truck.up < 1.2 && truck.down,
       `car ${car.up.toFixed(2)} up, leaning to ${car.over.toFixed(2)}, ${car.lateral.toFixed(2)} away, ${car.landed} knocks on the road; truck ${truck.up.toFixed(2)} up`);
     // Two standing nose to tail, off the lane model: the glove reads nothing but where they are.
-    const taxi = { x: 0, z: 0, yaw: 0, v: 14, isTaxi: true };
+    // At 16 u/s: at 14 the thrown car clears the next one or not by a tenth of a unit in where they stand.
+    const taxi = { x: 0, z: 0, yaw: 0, v: 16, isTaxi: true };
     const queue = [9, 14].map((x) => ({ x, home: x, z: 0, yaw: 0, v: 0, stun: 9 }));
     const glove = createGlove({ cars: [taxi, ...queue], taxi, fitted: () => true });
     let punched = 0;
@@ -10940,6 +10941,39 @@ function rideToPickup() {
   const spared = ram(true);
   check('nothing can wreck a taxi that has just come back', hurt.wrecks === 1 && spared.wrecks === 0 && spared.hp === 5 && !spared.crashed && !spared.other,
     `without: ${hurt.wrecks} wreck; flashing: ${spared.wrecks} wrecks, ${spared.hp} HP`);
+
+  // Still against the car on the frame the flash ends, and a cop alongside all the while.
+  const after = (flashed) => {
+    const lTraffic = createTraffic(makeRng(seed + 45), new THREE.Scene(), CARS_DEFAULT);
+    const cab = lTraffic.taxi;
+    const hits = createCollisions(lTraffic.cars, cab, { bumpStop: true, hitType: true });
+    lTraffic.warmup(3);
+    const target = lTraffic.cars.find((o) => !o.isTaxi && !o.isTruck && o.state === 'drive');
+    const against = () => Object.assign(cab, {
+      yaw: target.yaw, v: 19, boost: true,
+      x: target.x - Math.cos(target.yaw) * 2, z: target.z + Math.sin(target.yaw) * 2,
+    });
+    cab.hp = 100;
+    if (flashed) { cab.untouchable = true; against(); hits.update(1 / 60); }
+    cab.untouchable = false;
+    against();
+    hits.update(1 / 60);
+    return cab.hp;
+  };
+  check('a car touched during the flash is not charged for as it ends', after(true) === 100 && after(false) < 100,
+    `${after(true)} HP, ${after(false)} without the flash`);
+
+  const pinned = { x: 0, z: 0, yaw: 0, v: 0, untouchable: true };
+  const cop = { x: 0, z: 1, yaw: 0, v: 0 };
+  const pin = createPin(pinned);
+  let arrests = 0;
+  for (let t = 0; t < FLASH; t += 1 / 60) if (pin.update(1 / 60, [cop])) arrests++;
+  const heldOver = pin.held;
+  pinned.untouchable = false;
+  let wait = 0;
+  while (wait < 5 && !pin.update(1 / 60, [cop])) wait += 1 / 60;
+  check('a cop cannot start to pin the new taxi until it stops flashing', arrests === 0 && heldOver === 0 && wait > 0.7 && wait < 0.8,
+    `${arrests} arrests while flashing, then ${wait.toFixed(2)} s`);
 }
 
 // --- The bump stop: a hit the taxi delivers parks it until the next press --------
@@ -18307,7 +18341,8 @@ let chopperOrder; // likewise
   // would do at the overdrive top) leaves the frame on a close shot, and debris that outlives the
   // zone is a prop nobody cleared away.
   check('a smash flips cones into the air rather than sliding them along the road',
-    flights.every((f) => f.peakCone > 1.2 && f.peakCone < 4),
+    // The ceiling is `CONE_VY_MAX`: 5.6 for the big hits (game/bighits.js), 3.25 under `BIGHITS=classic`.
+    flights.every((f) => f.peakCone > 1.2 && f.peakCone < 6),
     flights.map((f) => `${f.boosting ? 'boost' : 'cruise'} peak ${f.peakCone.toFixed(2)}`).join(', '));
 
   check('and blows splinters off the barricade, which land flat on the road',
@@ -21404,7 +21439,7 @@ let chopperOrder; // likewise
       const box = new THREE.Box3().setFromObject(shell);
       const centre = box.getCenter(new THREE.Vector3());
       check('a wrecked patrol is a whole car, where the patrol was',
-        Math.abs(scale.x - 1) < 1e-6 && Math.abs(scale.y - 1) < 1e-6 && Math.abs(scale.z - 1) < 1e-6
+        [scale.x, scale.y, scale.z].every((k) => Math.abs(k - TAXI_SCALE_TOP) < 1e-6)
           && Math.hypot(centre.x - cop.x, centre.z - cop.z) < 1,
         `scale ${scale.x.toFixed(2)}, ${Math.hypot(centre.x - cop.x, centre.z - cop.z).toFixed(2)} off the car`);
       check('...with its bar on the roof', box.max.y > CABIN_TOP + 0.1,

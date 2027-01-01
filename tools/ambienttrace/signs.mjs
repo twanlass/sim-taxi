@@ -3,7 +3,7 @@
 // twice over the run), and the graveyard's mist under a `dark` that swings day to night and back.
 // Four minutes. The roadside business at this seed is the gas station, whose `update` is empty.
 import { makeRng } from '../../src/util/rng.js';
-import { createLayout } from '../../src/city/layout.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { createBuildings } from '../../src/city/buildings.js';
 import { createBurgerJoint, SIGN_SPIN } from '../../src/city/burgerjoint.js';
 import { createVetClinic } from '../../src/city/vetclinic.js';
@@ -12,7 +12,7 @@ import { createGraveyard } from '../../src/city/graveyard.js';
 import { GARAGE_OPTIONS } from '../ambientstate/signs.mjs';
 
 export default function run(t) {
-  const layout = createLayout(makeRng(t.SEED));
+  const layout = nativeLayout(t.SEED);
   const city = createBuildings(makeRng(t.SEED + 22), layout);
   const graveyard = createGraveyard(layout.graveyardBlock, makeRng(t.SEED + 131));
   const garage = createGarage(layout.garageBlock, makeRng(t.SEED + 99), GARAGE_OPTIONS);

@@ -87,7 +87,7 @@ globalThis.window = { location: { search: '' }, addEventListener() {}, removeEve
 
 const THREE = await import('three');
 const { makeRng } = await import('../src/util/rng.js');
-const { createLayout } = await import('../src/city/layout.js');
+const { nativeLayout } = await import('./nativelayout.mjs');
 const { createGarage } = await import('../src/city/garage.js');
 const { burgerSite } = await import('../src/city/burgerjoint.js');
 const { gasStationSite } = await import('../src/city/gasstation.js');
@@ -129,7 +129,7 @@ const steerToScreen = (dx, dz) => ({ x: (dx - dz) * INV_ROOT2 * PPU, y: (dx + dz
 
 // --- The run --------------------------------------------------------------------------------------
 function run({ pilot = null, steps = [], summary = false } = {}) {
-  const layout = createLayout(makeRng(SEED));
+  const layout = nativeLayout(SEED);
   {
     const raw = Buffer.from(fares0.field.heights, 'base64');
     setHeightField({ ...fares0.field, heights: new Float32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4) });

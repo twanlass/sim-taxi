@@ -3327,9 +3327,9 @@ Emitted whenever the taxi is boosting *and moving* — not only in corners like 
 point is to make speed itself read.
 
 **Two plumes, one per rear tyre.** Each spawns at the contact patch that wheel actually stands on:
-`TAXI_REAR_AXLE_BACK` (1.20) behind the origin and `TAXI_REAR_TRACK` (0.83) out to its own side,
+`TAXI_REAR_AXLE_BACK` (1.11) behind the origin and `TAXI_REAR_TRACK` (0.76) out to its own side,
 both exported from `geometry/taxi.js` and read off the same `wheelAnchors` the wheels are *built*
-at, through the group's 1.18 scale — so resizing a wheel or rescaling the car takes the dust with
+at, through the group's 1.09 scale — so resizing a wheel or rescaling the car takes the dust with
 it. Off the tyres, the pair separates on a straight and
 swings apart through a corner, because the outside wheel travels further than the inside one. They
 still merge behind the car — a puff swells to `END_SIZE` 2.3 against a 1.65 track — so the wide shot
@@ -3753,7 +3753,7 @@ slow-mo, a full-speed frame and a shot-mode frame stepped by hand at 1/60 are al
   for the numbers.
 - **The crumple**, a non-uniform scale in the *body* frame — 0.86 along its own long axis, 1.07
   across and 0.9 tall, plus a lean and a nose-down settle. This is the whole of what says wrecked
-  rather than parked: a drawn car is 4.01 units long, 55 pixels at the wreck's zoom of 26, so 0.86
+  rather than parked: a drawn car is 3.71 units long, 51 pixels at the wreck's zoom of 26, so 0.86
   takes nearly eight pixels out of its silhouette. The wheels are inside the same group and squash
   with it; that is a pixel and a half on an 11-pixel black disc, which is cheaper than carrying a
   list of which children are bodywork through two very different hierarchies.
@@ -4095,6 +4095,10 @@ Four draw calls while one is up — airframe, blade, prop disc, streamers — an
 of the time. `?shot=13` stages one; see [testing.md](testing.md#screenshots).
 
 ### Clouds — `game/clouds.js`, `geometry/cloud.js`
+
+**Off by default since 2026-12-30** (Tyler: "I think we can remove the geo 3d clouds from the map"): the sky past the
+island is the fog of war's. `?clouds=classic` flies them, the ⚙️ panel's Clouds section comes with them, and the native
+app still has them. The rest of this section is what they are with it on.
 
 Low-poly cumulus drifting past the city on one wind. Scenery on the same terms as the flyover and
 the flocks — nothing routes around them, nothing collides with them, nothing can be tapped — with
@@ -4624,7 +4628,7 @@ second object butted against the car; a hard end at the destination reads as a w
 road. But a fade alone still starts *under* the car, and paint emerging from under the bumper reads
 as something the taxi is dragging rather than something it is about to drive over — so nothing is
 drawn for the first `HEAD_GAP` = 4 units, then it fades up over 6. The taxi's nose is
-`(CAR_LEN / 2) * TAXI_SCALE` ≈ 2.0 units ahead of the point the path measures from, so that leaves
+`(CAR_LEN / 2) * TAXI_SCALE` ≈ 1.85 units ahead of the point the path measures from, so that leaves
 a clear couple of units of bare road in front of the car. Tail fade is 10 — half a block.
 
 On a hop shorter than the gap and the two fades together (one block is 20 units, they total 20)
@@ -4835,8 +4839,8 @@ Four things here that the taxi's own outline never had to answer:
   leaves it stamping the stencil every frame regardless. The pool drops its instance counts to zero
   instead, which is also what makes it free for the majority of a run.
 
-Rim thickness is 0.35, not the taxi's 0.3: that 0.3 is applied *before* `TAXI_SCALE = 1.18` on the
-taxi group, so 0.35 unscaled is what matches the taxi's ≈2.7px trace. A truck takes the same 0.35
+Rim thickness is 0.35 against the taxi's 0.3, both before `CAR_SCALE`: the traces are 2.9px and 2.5px
+at play zoom, from when the taxi alone was scaled and the two matched. A truck takes the same 0.35
 rather than a rim scaled to the vehicle — the line is a signal to the player, and a signal reads at
 one weight.
 

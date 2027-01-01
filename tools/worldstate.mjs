@@ -15,7 +15,7 @@ import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import * as grid from '../src/city/grid.js';
 import * as river from '../src/city/river.js';
 import { PALETTE } from '../src/palette.js';
@@ -29,6 +29,7 @@ import { planSquareProps } from '../src/game/streetprops.js';
 import { createProps } from '../src/city/props.js';
 import { createBuildings } from '../src/city/buildings.js';
 import { planFences } from '../src/city/fences.js';
+import { createPlacedProps } from '../src/city/placedprops.js';
 import { readFileSync } from 'node:fs';
 
 const arg = (name, fallback) => {
@@ -38,7 +39,7 @@ const arg = (name, fallback) => {
 const seed = Number(arg('seed', NATIVE_CITY));
 const out = arg('out', 'native/RocketRides/Data/world.json');
 
-const layout = createLayout(makeRng(seed));
+const layout = nativeLayout(seed);
 const scene = new THREE.Scene();
 const drawbridge = createDrawbridge(scene, makeRng(seed + 66), { stunt: true });
 const ltrain = createLTrain(scene, makeRng(1), { lights: true, intro: false });
@@ -163,7 +164,8 @@ const state = {
     mailbox: MAILBOX_HALF, cart: CART_HALF, cafe: CAFE_HALF, sandwich: SANDWICH_HALF, newsbox: NEWSBOX_HALF, bench: BENCH_HALF } },
   hydrants: hydrantPlan(kitPath),
   // The wooden fences (city/fences.js) need nothing a headless city lacks.
-  fences: planFences(layout, createProps(makeRng(seed + 33), layout), createBuildings(makeRng(seed + 22), layout).mesh),
+  fences: createPlacedProps(seed).settle(['fence'], planFences(layout, createProps(makeRng(seed + 33), layout), createBuildings(makeRng(seed + 22), layout).mesh))
+    .map(({ row, ...f }) => f),
   ltrain: {
     route: ltrain.plan.route, line: ltrain.plan.line, x: ltrain.plan.x, z: ltrain.plan.z,
     from: ltrain.plan.from, to: ltrain.plan.to, columns: ltrain.plan.columns, laneOff: ltrain.plan.laneOff,

@@ -5,13 +5,12 @@
  * turntable and its nozzle sit on the engine (geometry/firetruck.js), in doubles. Nothing here is
  * read from the running game: the sites themselves are found at run time from the sightline field.
  */
-import { makeRng } from '../../src/util/rng.js';
-import { createLayout } from '../../src/city/layout.js';
+import { nativeLayout } from '../nativelayout.mjs';
 import { color } from '../../src/palette.js';
 import { createFireTruckMesh, NOZZLE_LOCAL } from '../../src/geometry/firetruck.js';
 
 export function state({ seed }) {
-  const layout = createLayout(makeRng(seed));
+  const layout = nativeLayout(seed);
   const engine = createFireTruckMesh();
   const rgb = (name) => { const c = color(name); return [c.r, c.g, c.b]; };
   return {

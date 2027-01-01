@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { bakeColor, hash01, propMaterial } from '../util/geo.js';
 import { color as paletteColor } from '../palette.js';
-import { markOccluder } from './ssao.js';
+import { markOccluder, unmarkOccluder } from './ssao.js';
+import { BIG_HITS } from './bighits.js';
 
 // The wooden fences the taxi drives through (city/fences.js says where they stand and why).
 //
@@ -57,6 +58,20 @@ const FADE = 0.7;
 // The wrenched boards' spring: under-damped, so they shudder and settle.
 const LEAN_K = 160;
 const LEAN_C = 9;
+
+// How boards, frame and splinters go up. The big hits (game/bighits.js) put them over the car rather than
+// round it: 16 u/s against `GRAVITY` is 5.3 units. As many pieces as before, thrown harder.
+const THROWS = BIG_HITS ? {
+  ahead: { carry: [1.1, 1.5], up: [9, 16], out: [0.5, 4], spin: [9, 20] },
+  aside: { carry: [0.3, 0.8], up: [7, 13], out: [5, 11], spin: [9, 20] },
+  frame: { carry: [0.5, 1], up: [4, 9], side: 3, spin: [5, 12] },
+  splinter: { carry: [0.15, 0.9], up: [6, 16], side: 7, spin: [10, 22] },
+} : {
+  ahead: { carry: [1.1, 1.4], up: [6, 11], out: [0.5, 3], spin: [6, 15] },
+  aside: { carry: [0.3, 0.8], up: [4, 9], out: [4, 8], spin: [6, 15] },
+  frame: { carry: [0.4, 0.8], up: [2, 5], side: 1.8, spin: [3, 8] },
+  splinter: { carry: [0.15, 0.8], up: [3, 10], side: 5, spin: [10, 22] },
+};
 
 const between = (a, b) => a + Math.random() * (b - a);
 
@@ -210,7 +225,7 @@ export function createFences(plan, { roadY = 0, airborne = () => 0 } = {}) {
       p.size.set(between(0.07, 0.13), between(0.25, 0.55), 0.06);
       p.pos.copy(from.home).setY(between(0.3, 1.1));
       p.q.setFromEuler(euler.set(between(0, 6), between(0, 6), between(0, 6), 'XYZ'));
-      throwPiece(run, p, travel, { carry: [0.15, 0.8], up: [3, 10], side: 5, spin: [10, 22], life: SPLINTER_LIFE + Math.random() });
+      throwPiece(run, p, travel, { ...THROWS.splinter, life: SPLINTER_LIFE + Math.random() });
     }
   }
 
@@ -245,12 +260,11 @@ export function createFences(plan, { roadY = 0, airborne = () => 0 } = {}) {
         // car's own speed they hung about its doors, passing through the body all the way across.
         const off = (p.home.x - dx) * -travel.dz + (p.home.z - dz) * travel.dx;
         const out = Math.sign(off) || 1;
-        throwPiece(run, p, travel, Math.random() < 0.5
-          ? { carry: [1.1, 1.4], up: [6, 11], side: [out * 0.5, out * 3], spin: [6, 15] }
-          : { carry: [0.3, 0.8], up: [4, 9], side: [out * 4, out * 8], spin: [6, 15] });
+        const way = Math.random() < 0.5 ? THROWS.ahead : THROWS.aside;
+        throwPiece(run, p, travel, { ...way, side: [out * way.out[0], out * way.out[1]] });
       } else {
         // The frame is heavier and stays lower, so the boards are what you see go up.
-        throwPiece(run, p, travel, { carry: [0.4, 0.8], up: [2, 5], side: 1.8, spin: [3, 8] });
+        throwPiece(run, p, travel, THROWS.frame);
       }
     }
     // And what is left standing either side of it is pulled over after the car.
@@ -363,5 +377,11 @@ export function createFences(plan, { roadY = 0, airborne = () => 0 } = {}) {
       }
     },
     restore() { for (const run of runs) rebuild(run); },
+    /** Edit mode's (game/propplace.js): a new run from a plan's entry, and one taken away or put back. */
+    add(f) { const run = build(f); markOccluder(run.holder); runs.push(run); return run; },
+    take(run) { runs.splice(runs.indexOf(run), 1); unmarkOccluder(run.holder); run.holder.removeFromParent(); },
+    put(run) { runs.push(run); group.add(run.holder); markOccluder(run.holder); },
+    /** For one that is not coming back: its boards are its own. */
+    drop(run) { run.mesh.geometry.dispose(); run.mesh.dispose(); },
   };
 }

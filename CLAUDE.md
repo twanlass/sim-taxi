@@ -43,17 +43,19 @@ about to change.
 
 ```bash
 npm run dev        # http://localhost:5173 — the passing lab at /lab/, the model workshop at /workshop/
-npm run check      # the whole headless suite, ~1.8s — run this before reporting anything
+npm run check      # the whole headless suite, about 6 min on four cores — run this once before reporting anything
+npm run check -- probe fares  # only these tools: re-run what was red, not the whole suite
 npm run build      # production bundle into dist/ (two pages: the game and /lab/)
 npm run build:ios  # the same bundle, minus /lab/, copied into the iOS app — see docs/ios.md
 npm run push:ios   # build:ios, then sign and install to a paired iPhone over Wi-Fi (or /push-ios)
+npm run bake:native  # the iPhone app's data, after a change to the map (~2 min) — see docs/native.md#re-baking
 npm run preview    # serve dist/ — rebuild first, it will happily serve a stale one
 ```
 
 ## Working conventions
 
-**Verify with `npm run check`, not with screenshots.** The assertion suite takes ~1s; a rendered
-screenshot takes ~2s each and cannot make the assertions that matter (does the routed taxi
+**Verify with `npm run check`, not with screenshots.** A rendered
+screenshot takes ~2s and cannot make the assertions that matter (does the routed taxi
 actually arrive? does it still stop at every red?). Screenshots are for *looking at* the game.
 Don't run a render-review loop unless asked.
 
@@ -76,7 +78,7 @@ from. Don't hand-build a tree, and don't wire crowns to the fuzz by hand. The pr
 same-facing, overlapping, different colours, visible from the game's view and not buried in a solid.
 Stand a part proud by 0.01 or stop it short; a decal that really must lie flush declares
 `polygonOffset`, and a deliberate exception sets `userData.zfight = false` with its reason beside it.
-A new static builder in `main.js` needs a line in that tool's `buildCity` to be checked;
+A new static builder in `main.js` needs a line in `buildCity` (`tools/staticcity.mjs`) to be checked;
 `__taxi.zfight()` scans the live scene, which is how to find one that was missed.
 
 **Every body of water wears the one water shader (city/riverwater.js).** The river, the sea, the
@@ -345,12 +347,12 @@ Omit the whole section if there's nothing to note.
   that gesture lands on the origin element, so the event's target tells you nothing about what is
   under the finger — hit-test coordinates against rectangles, and measure those rectangles *before*
   the press, because both buttons scale while held.
-- **The drawn taxi is not `CAR_LEN` long.** `createTaxiMesh` puts `TAXI_SCALE = 1.18` on the group,
-  so the body on screen is 4.01 units where the simulation's constant says 3.4 — and every sim
-  number (following distance, the collision envelope, `MIN_GAP`) is in the 3.4 space, which is why
-  the discrepancy never surfaces there. It surfaces the moment anything *places* the taxi against
-  scenery: parking it in the garage by half of `CAR_LEN` put its nose a third of a unit through a
-  shut door. The drawn half-length is already exported as `TAXI_TAILPIPE_BACK`.
+- **No drawn car is `CAR_LEN` long.** Every car, the taxi included, is drawn at `CAR_SCALE = 1.09`
+  (geometry/wheels.js; `TAXI_SCALE` is the same number), so the body on screen is 3.71
+  units where the simulation's constant says 3.4 — and every sim number (following distance, the
+  collision envelope, `MIN_GAP`) is in the 3.4 space, which is why the discrepancy never surfaces
+  there. It surfaces the moment anything *places* a car against scenery: parking the taxi in the
+  garage by half of `CAR_LEN` put its nose through a shut door. The drawn half-length is already exported as `TAXI_TAILPIPE_BACK`.
 - **A face pointing at the camera is not the same as a face the camera can see.** The view is a
   fixed diagonal, so the sightline off any surface climbs 0.92 of a unit for every unit it travels
   in *both* x and z — which means it leaves the block it started on diagonally and can end up

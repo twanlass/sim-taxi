@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial, setFinish, FINISH, SMOOTH_BODY, bodyBox, softenNormals } from '../util/geo.js';
 import { color } from '../palette.js';
 import {
+  CAR_SCALE,
   wheelGeometries, wheelGeometry, wheelAnchors, archedBodyGeometries, archOutlines, extrudeOutlines,
   WHEEL_R, ARCH_R, CHASSIS_LIFT, SILL_Y,
 } from './wheels.js';
@@ -62,7 +63,7 @@ const CAR_W = 1.7;
 const ARCH_LIP = 0.035;
 const STRIPE_LOW = WHEEL_R + ARCH_R + ARCH_LIP;
 const STRIPE_TOP = 1.18 + CHASSIS_LIFT + 0.02;
-export const TAXI_SCALE = 1.18;
+export const TAXI_SCALE = CAR_SCALE;
 
 // `?taxiroof=classic` puts back the all-glass cabin; otherwise the roof is painted (see shellParts).
 const CLASSIC_ROOF = typeof location !== 'undefined'

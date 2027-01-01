@@ -414,6 +414,8 @@ function asphaltFade(shape, x0, x1, d, radius) {
   const notch = bendNotch();
   const onCut = banks
     ? outline.map((p) => near(-p.y, banks.z0) || near(-p.y, banks.z1) || (notch && near(-p.y, notch.z))
+      // The loading bay's corners too: its edges stand between the river and the bay's own kerb, not on the coast.
+      || (notch && notch.steps.some(([x, z]) => near(p.x, x) && near(-p.y, z)))
       || p.x >= coastArcStart(-p.y > 0 ? 1 : -1) - 1e-6
       // And the south shore, which is a wall standing in the sea like the seawall it continues.
       || onShoreline(p.x, -p.y))

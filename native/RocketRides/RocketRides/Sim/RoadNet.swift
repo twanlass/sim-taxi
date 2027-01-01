@@ -140,6 +140,10 @@ final class RoadNet {
         Grid.bentSegments = Set((bends["arms"] as? [Any] ?? []).map(at))
         Grid.squareless = Set((bends["pinless"] as? [Any] ?? []).map(at))
         Grid.forks = Set((bends["forks"] as? [Any] ?? []).map(at))
+        Grid.tight = Dictionary(uniqueKeysWithValues: (bends["tight"] as? [[Int]] ?? []).map { (Grid.key($0[0], $0[1], 0), ($0[2], $0[3])) })
+        RiverBend.current = (root["riverBend"] as? [String: Any]).map(RiverBend.init)
+        LayBy.plan = (root["layBy"] as? [String: Any]).map { (z0: d($0["z0"]), z1: d($0["z1"]), depth: d($0["depth"]), flare: d($0["flare"])) }
+        FogLine.points = (root["fogLine"] as? [[Any]] ?? []).map { SIMD2(d($0[0]), d($0[1])) }
         Grid.mouths = Dictionary(uniqueKeysWithValues: (bends["mouths"] as? [[Any]] ?? []).map { m in
             let a = (m[0] as! String).split(separator: ",").map { Int($0)! }
             return (Grid.key(a[0], a[1], a[2]), d(m[1]))

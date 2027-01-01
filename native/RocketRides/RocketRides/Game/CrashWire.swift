@@ -564,7 +564,6 @@ final class CrashWire {
         // The landing's take at 0.6, until there is a recording of a taxi appearing.
         game.onCrashCue?(.ejectionLand(hard: 0.78))
         game.onSound?(.haptic("perfect"))
-        game.onFlow?(.popLabel("New taxi!"))
     }
 
     /// `traffic.wreckShell(car)` for a struck car: its instances collapse and a shell stands in.
@@ -573,6 +572,8 @@ final class CrashWire {
         let node = CrNode("wreck-shell")
         node.position = ws.position
         node.quaternion = ws.quaternion
+        // As drawn. A guest truck (fire engine, garbage truck, snowplow) is built to its own size.
+        if ws.guest == nil || !car.isTruck { node.scale = CV3(repeating: CAR_SCALE) }
         if !scorched.contains(where: { $0 === car }) { scorched.append(car) }
         let shell = Shell(car: car, node: node)
         shell.guest = ws.guest
