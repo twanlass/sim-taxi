@@ -13704,6 +13704,9 @@ function rideToPickup() {
   }
   clearCityOccluders();
   nativeLayout(seed);   // createLayout installs the network it builds — put ours back
+  // ...and our own buildings to see round: left cleared, the police in every check below saw straight
+  // through the city, and on the map with the north row fanned one car round the robber, not two.
+  setCityOccluders(buildings.mesh, props);
   const n = (list, how) => list.filter((r) => r === how).length;
   check('a lane end to end is never out of sight of itself', laneBlocked === 0,
     `${laneBlocked} of ${laneSamples} lanes blocked`);
