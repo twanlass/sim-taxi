@@ -12,6 +12,7 @@ import { BIG_CITY, edgeLots } from './grid.js';
 import { YJUNCTION_CLASSIC } from './yjunction.js';
 import { BASE, KITS, rowBlock } from './lots/kits.js';
 import { STRUCTURES } from './lots/structures.js';
+import { hospitalParts, hospitalWingParts } from './hospital.js';
 import { policeStationParts } from './policestation.js';
 
 export const BLOCK_SWAPS = {
@@ -195,7 +196,7 @@ const tidy = (parts) => {
   return parts;
 };
 
-const ON_LOTS = { ...STRUCTURES, police: policeStationParts };
+const ON_LOTS = { ...STRUCTURES, police: policeStationParts, hospital: hospitalParts, hospitalWing: hospitalWingParts };
 
 /** What stands on the lots across the ring road, one `{ parts, x, z, r }` a building. */
 export function edgeLotParts() {

@@ -637,6 +637,17 @@ export const PALETTE = {
   policeDoor: '#3D8BFF',
   policeRoof: '#9AA3A8',
   policeNavy: '#22386B',
+  // The hospital (city/hospital.js): white, with one coral accent on both halves. Its crosses are teal because a red
+  // one is a protected emblem.
+  hospitalWhite: '#F2F0EA',
+  hospitalFrame: '#C9CCCB',
+  hospitalGlass: '#3F7F92',
+  hospitalCoral: '#E4674A',
+  hospitalTeal: '#2F8F86',
+  hospitalRoof: '#9AA3A8',
+  hospitalRed: '#D9433B',
+  hospitalPad: '#4A5059',
+  hospitalPadRing: '#F0C23B',
   // The city's flag (city/cityflag.js).
   cityFlagSky: '#2E8FE6',
   cityFlagGold: '#F7C52B',
