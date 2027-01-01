@@ -355,6 +355,15 @@ const scriptsSource = {
       { t: 7, aim: null, pedal: null },
     ],
   },
+  // ...and across its south-west corner, whose pier ends two walls and opens both.
+  gravewallcorner: {
+    seconds: 4,
+    start: { x: 11.5, z: -53.6, yaw: Math.PI / 4 },
+    steps: [
+      { t: 0, aim: 45, pedal: 'gas' },
+      { t: 3, aim: null, pedal: null },
+    ],
+  },
   // ...and the stick alone, creeping, which the wall stops like a building.
   gravewallslow: {
     seconds: 6,

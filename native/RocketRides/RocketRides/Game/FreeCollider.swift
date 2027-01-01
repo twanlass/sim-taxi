@@ -106,7 +106,7 @@ private func polyDistance(_ x: Double, _ z: Double, _ poly: [SIMD2<Double>]) -> 
     }
     return inside ? -d : d
 }
-private func boxDistance(_ x: Double, _ z: Double, _ b: FreeBox) -> Double {
+func boxDistance(_ x: Double, _ z: Double, _ b: FreeBox) -> Double {
     if !b.poly.isEmpty { return polyDistance(x, z, b.poly) }
     let qx = abs(x - b.cx) - b.hx
     let qz = abs(z - b.cz) - b.hz

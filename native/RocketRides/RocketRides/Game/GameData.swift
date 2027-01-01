@@ -75,7 +75,7 @@ struct WallDims { var foot = 0.0, wallH = 0.0, copeH = 0.0, thick = 0.0, copeW =
 struct GraveWallData {
     struct Chunk {
         var cx: Double, cz: Double, hx: Double, hz: Double
-        var alongX: Bool, nx: Double, nz: Double, pier: Bool
+        var alongX: Bool, nx: Double, nz: Double, pier: Bool, corner: Bool
         var wallRange: (Int, Int), copeRange: (Int, Int)
     }
     struct Marker { var x: Double, z: Double, r: Double, floor: Double, height: Double, kind: String, range: (Int, Int); var glowRange: (Int, Int)? = nil }
@@ -95,7 +95,7 @@ struct GraveWallData {
         var g = GraveWallData()
         g.chunks = (root["chunks"] as? [[String: Any]] ?? []).map {
             Chunk(cx: d($0["cx"]), cz: d($0["cz"]), hx: d($0["hx"]), hz: d($0["hz"]), alongX: $0["alongX"] as? Bool ?? false,
-                  nx: d($0["nx"]), nz: d($0["nz"]), pier: $0["pier"] as? Bool ?? false,
+                  nx: d($0["nx"]), nz: d($0["nz"]), pier: $0["pier"] as? Bool ?? false, corner: $0["corner"] as? Bool ?? false,
                   wallRange: r($0["wallRange"]), copeRange: r($0["copeRange"]))
         }
         g.markers = (root["markers"] as? [[String: Any]] ?? []).map {

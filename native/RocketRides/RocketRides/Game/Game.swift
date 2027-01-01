@@ -460,7 +460,7 @@ final class Game {
                 streetProps?.dust = { [unowned self] x, z, yaw, count, power in self.fx?.dust.burst(x, z, yaw, count, power) }
                 // main.js `solidAt`: not down on top of a building.
                 let solid = self.solidBoxes
-                streetProps?.solidAt = { x, z in solid.contains { abs(x - $0.cx) < $0.hx + 0.6 && abs(z - $0.cz) < $0.hz + 0.6 } }
+                streetProps?.solidAt = { x, z in solid.contains { boxDistance(x, z, $0) < 0.6 } }
                 streetProps?.dustCloud = { [unowned self] x, z, yaw, count, power, linger, size in
                     self.fx?.dust.burst(x, z, yaw, count, power, linger: linger, startSize: size)
                 }

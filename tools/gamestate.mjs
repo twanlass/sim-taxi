@@ -132,7 +132,7 @@ const web = await page.evaluate((points) => {
       const sites = graffiti?.userData.sites ?? [];
       return {
         chunks: g.chunks.map((c) => ({ cx: c.cx, cz: c.cz, hx: c.hx, hz: c.hz, alongX: c.alongX, nx: c.nx, nz: c.nz,
-          pier: Boolean(c.pier), wallRange: c.wallRange, copeRange: c.copeRange })),
+          pier: Boolean(c.pier), corner: Boolean(c.corner), wallRange: c.wallRange, copeRange: c.copeRange })),
         markers: g.markers.map((s) => ({ x: s.x, z: s.z, r: s.r, floor: s.floor, height: s.height, kind: s.kind, range: s.range,
           glowRange: s.glowRange ?? null })),
         graffiti: sites.map((s, k) => ({ s, k })).filter(({ s }) => s.kind === 'grave').map(({ s, k }) => ({
