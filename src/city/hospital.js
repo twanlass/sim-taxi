@@ -59,7 +59,7 @@ export function hospitalParts() {
   // The front: a coral band between the two strips of glass (`hospitalGlass`), over a lobby under a deep canopy.
   const mid = x - 0.35;
   parts.push(...onZ([B(w - 1.2, 2.5, 0.2, 0, 0, 0.1, INK), ...[-1, 1].map((s) => B(0.2, 2.5, 0.28, s * (w - 1.2) / 6, 0, 0.14, WHITE)),
-    B(w - 0.1, 0.4, 2.1, 0, 2.6, 1.05, CORAL), ...[-1, 1].map((s) => CY(0.14, 0.14, 2.6, s * (w / 2 - 0.5), 0, 1.75, WHITE, 10))], mid, MAIN_Z));
+    B(w - 0.1, 0.4, 1.75, 0, 2.6, 0.875, CORAL), ...[-1, 1].map((s) => CY(0.14, 0.14, 2.6, s * (w / 2 - 0.5), 0, 1.45, WHITE, 10))], mid, MAIN_Z));
   // Emergency, on the street under the bridge.
   parts.push(...onX([B(3.5, 2.75, 0.14, 0, 0, 0.07, FRAME), ...[-1, 1].map((s) => B(1.55, 2.6, 0.2, s * 0.82, 0, 0.1, INK)),
     B(4.2, 0.95, 0.4, 0, ER.y, 0.2, RED)], STREET_X, ER.z));
