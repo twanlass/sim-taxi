@@ -1119,6 +1119,7 @@ final class Game {
         h.irisStart = { [unowned self] in self.nearMissIris(); self.crash?.irisStart() }
         h.modeChosen = { [unowned self] in self.fitSavedParts() }
         h.offDutyLabel = { [unowned self] in self.offDuty?.label() }
+        h.offDutyClock = { [unowned self] in self.offDuty?.seconds() }
         h.irisTick = { [unowned self] in self.crash?.irisTick() }
         let stills = ["still", "steps", "pickup", "drive"].contains { UserDefaults.standard.object(forKey: $0) != nil }
         // The stills aids stand in for the web's shot mode, which is unranked: no Game Center score.

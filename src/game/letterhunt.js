@@ -130,7 +130,7 @@ export const huntSeconds = (from, spots) => Math.ceil((huntBlocks(from, spots) *
 /** How long the shift bar's clock rings on once the time is out, in seconds. */
 export const BUZZ_SECS = 1.15;
 /** How long the finished hunt's time and count are kept for the bar: past the longest beat before the next shift. */
-const KEPT_SECS = 6;
+export const KEPT_SECS = 6;
 
 export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUNT_WORD }) {
   const group = new THREE.Group();
@@ -341,8 +341,9 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
       const spent = state.phase !== 'run' && (done === letters.length || since >= BUZZ_SECS);
       return { name: 'Letters', left: state.clock, done, goal: letters.length, mark: word[0], spent };
     },
-    /** The old bars' words while it runs. */
-    label: () => (state.phase === 'run' ? `Grab the letters · ${Math.ceil(state.clock)}` : null),
+    /** The old bars' words and clock while it runs. */
+    label: () => (state.phase === 'run' ? 'Grab the letters' : null),
+    seconds: () => (state.phase === 'run' ? Math.ceil(state.clock) : null),
     reset() {
       update(0, null, { over: true });
       for (const l of letters) { l.phase = 'gone'; l.mesh.visible = false; }

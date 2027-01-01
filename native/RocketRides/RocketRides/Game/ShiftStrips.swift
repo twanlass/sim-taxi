@@ -68,7 +68,7 @@ enum Fresh: CaseIterable, Equatable {
 }
 
 struct StripNews: Equatable {
-    /// `event`: an off-duty event out of time, the red pair small in the middle, until a tap.
+    /// `event`: an off-duty event over, the pair small in the middle, red or (`good`) green, until a tap.
     enum Kind: Equatable { case next, done, failed, event }
     var kind: Kind
     var shift: Int
@@ -81,10 +81,10 @@ struct StripNews: Equatable {
     /// What a next shift brings for the first time, in place of "Ready?".
     var fresh: Fresh? = nil
     /// An event's own headline and line.
-    var said = "", under = ""
+    var said = "", under = "", good = false
 
-    static func event(_ said: String, _ under: String) -> StripNews {
-        StripNews(kind: .event, shift: 0, need: 0, said: said, under: under)
+    static func event(_ said: String, _ under: String, good: Bool = false) -> StripNews {
+        StripNews(kind: .event, shift: 0, need: 0, said: said, under: under, good: good)
     }
     var title: String {
         switch kind {
@@ -94,7 +94,7 @@ struct StripNews: Equatable {
         case .event: return said
         }
     }
-    var edition: String { kind == .next ? "Morning edition" : kind == .done ? "Good news edition" : "Bad news edition" }
+    var edition: String { kind == .next ? "Morning edition" : kind == .done || good ? "Good news edition" : "Bad news edition" }
     private func riders(_ n: Int) -> String { "\(n) \(n == 1 ? "rider" : "riders")" }
     var line: String {
         switch kind {

@@ -242,18 +242,20 @@ private struct SmallPair: View {
     /// The second piece's corner is from the first's.
     private static let A = CGSize(width: 320, height: 74), B = CGRect(x: 196, y: 50, width: 158, height: 36)
     private static let SEED: UInt32 = 47
+    /// shiftstrips.js `LONG`: a longer headline has the whole width, and the second piece hangs lower, clear of it.
+    private static let LONG = (from: 13, y: CGFloat(62), font: CGFloat(35))
 
     var body: some View {
         let s = PressStage(layout.size), k = s.k
         let still = UIAccessibility.isReduceMotionEnabled
         let ms = still ? 1e6 : card.ms, out = still || !card.leaving ? -1 : card.ms - card.leftAt
-        let a = SmallPair.A, b = SmallPair.B
+        let a = SmallPair.A, b = SmallPair.B.offsetBy(dx: 0, dy: long ? SmallPair.LONG.y - SmallPair.B.minY : 0)
         let x = (s.w - b.maxX) / 2, y = (s.h - b.maxY) / 2
         ZStack(alignment: .topLeading) {
             Color.clear
-            piece(headline(card.news.title, k), CGRect(origin: CGPoint(x: x, y: y), size: a), Press.red, SmallPair.SEED, dots: true, s,
+            piece(headline(card.news.title, k), CGRect(origin: CGPoint(x: x, y: y), size: a), card.news.good ? Press.green : Press.red, SmallPair.SEED, dots: true, s,
                   ShiftStripsView.move(ms, out, down: true, s))
-                .foregroundColor(Color(hex: Press.torn))
+                .foregroundColor(Color(hex: card.news.good ? Press.ink : Press.torn))
             piece(PressLine(card.news.line, .name, 19 * k, b.height * k).frame(width: b.width * k), b.offsetBy(dx: x, dy: y), Press.paper, SmallPair.SEED + 7, dots: false, s,
                   ShiftStripsView.move(ms - 350, out < 0 ? -1 : out - 100, down: false, s))
                 .foregroundColor(Color(hex: Press.ink))
@@ -266,6 +268,8 @@ private struct SmallPair: View {
         .accessibilityLabel(card.news.label)
     }
 
+    private var long: Bool { card.news.title.count >= SmallPair.LONG.from }
+
     private func headline(_ title: String, _ k: CGFloat) -> some View {
         let inner = (SmallPair.A.width - 36) * k
         return ZStack(alignment: .topLeading) {
@@ -273,13 +277,13 @@ private struct SmallPair: View {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     PressLine("The Daily Fare", .name, 12 * k, 15 * k)
                     Spacer(minLength: 0)
-                    Text("Bad news edition").font(.game(10 * k, 600)).lineLimit(1).fixedSize()
+                    Text(card.news.edition).font(.game(10 * k, 600)).lineLimit(1).fixedSize()
                 }
                 Rectangle().frame(height: 1.5 * k)
             }
             .frame(width: inner)
             .offset(x: 18 * k, y: 6 * k)
-            PressLine(title, .headline, Press.fit(title, 42 * k, width: (SmallPair.B.minX - 22) * k), 50 * k)
+            PressLine(title, .headline, Press.fit(title, (long ? SmallPair.LONG.font : 42) * k, width: long ? inner : (SmallPair.B.minX - 22) * k), 50 * k)
                 .offset(x: 18 * k, y: 20 * k)
         }
     }

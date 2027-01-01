@@ -4,7 +4,11 @@ import { createCargo, CARGO_CENTRE_Y, CARGO_SCALE } from '../geometry/cargo.js';
 import { mirrorSceneLights } from './avatarlights.js';
 import { VIEW_DIR } from './camera.js';
 import { getMsaa, getPixelRatioCap } from '../util/shot.js';
+import { createLoadDiscs } from './loaddiscs.js';
 
+// **The default is a disc per load, drawn as the riders are (game/loaddiscs.js).** What is here is how a load comes in
+// from the city, which both use, and the bare 42px load of `?cargochip=classic`.
+//
 // The courier load: the box the taxi collected, flown out of the city and parked in the corner of the
 // HUD for as long as it is aboard.
 //
@@ -140,6 +144,27 @@ const DRIFT_MAX = 120;
 // part of the arriving — and small enough that "it got bigger" is the thing you notice.
 const START_SCALE = 0.45;
 
+/** Bring `el` in from the direction of a box `dx, dy` px away. */
+function slideIn(el, dx, dy) {
+  // A fraction of the way toward the box, capped — see DRIFT_FRACTION. Scaled along the line
+  // rather than clamped per axis, so the cap shortens the slide without bending it off the
+  // direction the box actually left in.
+  const reach = Math.min(DRIFT_FRACTION, DRIFT_MAX / (Math.hypot(dx, dy) || 1));
+  const ox = dx * reach;
+  const oy = dy * reach;
+  return el.animate([
+    { transform: `translate(${ox}px, ${oy}px) scale(${START_SCALE})`, opacity: 0 },
+    // Opaque well before it lands, so the *arrival* is the growth settling rather than a fade
+    // finishing — and so the overlap with the world box is a genuine cross-fade rather than two
+    // faint objects. Transform is left out of this frame deliberately: a keyframe that names only
+    // one property interpolates the others straight through it.
+    { opacity: 1, offset: 0.45 },
+    { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
+    // A hair of overshoot on the way in (the 1.12 in the curve), which is the same "this arrived"
+    // punctuation the money counter's bump makes.
+  ], { duration: FLY_MS, easing: 'cubic-bezier(0.22, 1.12, 0.36, 1)', fill: 'both' });
+}
+
 /**
  * @param sun   the city's key light, read rather than re-parented (an Object3D has one parent)
  * @param hemi  the city's hemisphere fill, same deal
@@ -147,6 +172,7 @@ const START_SCALE = 0.45;
 export function createCargoChip({ sun, hemi }) {
   const el = document.getElementById('cargo-chip');
   if (!el) return { setCarrying: () => {}, flyIn: () => {}, render: () => {} };
+  if (new URLSearchParams(window.location.search).get('cargochip') !== 'classic') return createLoadDiscs(el, { flight: slideIn });
 
   const canvas = document.createElement('canvas');
   canvas.width = SIZE;
@@ -254,26 +280,7 @@ export function createCargoChip({ sun, hemi }) {
       el.classList.add('is-on');
       if (!canFly) return;
 
-      // A fraction of the way toward the box, capped — see DRIFT_FRACTION. Scaled along the line
-      // rather than clamped per axis, so the cap shortens the slide without bending it off the
-      // direction the box actually left in.
-      const dx = x - (home.left + home.width / 2);
-      const dy = y - (home.top + home.height / 2);
-      const reach = Math.min(DRIFT_FRACTION, DRIFT_MAX / (Math.hypot(dx, dy) || 1));
-      const ox = dx * reach;
-      const oy = dy * reach;
-
-      flight = el.animate([
-        { transform: `translate(${ox}px, ${oy}px) scale(${START_SCALE})`, opacity: 0 },
-        // Opaque well before it lands, so the *arrival* is the growth settling rather than a fade
-        // finishing — and so the overlap with the world box is a genuine cross-fade rather than two
-        // faint objects. Transform is left out of this frame deliberately: a keyframe that names only
-        // one property interpolates the others straight through it.
-        { opacity: 1, offset: 0.45 },
-        { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
-        // A hair of overshoot on the way in (the 1.12 in the curve), which is the same "this arrived"
-        // punctuation the money counter's bump makes.
-      ], { duration: FLY_MS, easing: 'cubic-bezier(0.22, 1.12, 0.36, 1)', fill: 'both' });
+      flight = slideIn(el, x - (home.left + home.width / 2), y - (home.top + home.height / 2));
 
       // The spin the world copy was still turning at, eased out over the slide — so the box that fades
       // up in the corner is mid-turn like the one fading out across the map, rather than sitting dead

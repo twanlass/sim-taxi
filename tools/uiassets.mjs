@@ -6,6 +6,9 @@
 //   cargo-chip       the load beside the pedals: a spinning 3D model on the web (game/cargochip.js),
 //                    one still of each kind here (cargo-chip for the parcel, cargo-chip-food,
 //                    cargo-chip-donut: the chip is told the kind, `flyIn`), off its own canvas
+//                    (all under `?cargochip=classic`: `-cargochip classic` draws them)
+//   load-disc        the load as it stands in its disc (game/loaddiscs.js), outline and all: one turn, 72
+//                    frames to a sheet per kind (load-disc, load-disc-food, load-disc-donut). `--only discs`
 //   cargo-spin       the same chip's whole turn, 72 frames to a sheet per kind (cargo-spin,
 //                    cargo-spin-food, cargo-spin-donut), which the app plays as the web's turn
 //   bill-sheet       the printed banknote (game/billart.js), which the cash pile is made of: 1.25 times
@@ -62,11 +65,44 @@ const { chromium } = require('playwright');
 // The inline icon is drawn 1.3em tall in a 15.5px line (20px), and the file is 72px tall: a 3x image.
 imageset('inline-robotaxi', { '3x': fs.readFileSync('assets/hud/inline-robotaxi.png') });
 
-const browser = await chromium.launch({ args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const angle = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']
+  : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+
+// The loads in their discs (`createLoadDrawer`), from the module itself on a page with nothing else on it. A frame is
+// the bottom LOAD_TALL of the picture, which is all a load at rest reaches; the app does the hop and the crop
+// (UI/LoadDiscs.swift).
+const SPIN_FRAMES = 72;
+const SPIN_COLS = 12;
+const LOAD_TALL = 70;
+{
+  const bare = await chromium.launch({ args: angle });
+  const page = await bare.newPage();
+  await page.route((u) => u.pathname === '/load-discs', (r) => r.fulfill({ contentType: 'text/html', body: '' }));
+  await page.goto(`${base}/load-discs`);
+  const sheets = await page.evaluate(async ({ frames, cols, tall }) => {
+    const { createLoadDrawer } = await import('/src/game/loaddiscs.js');
+    const draw = createLoadDrawer(3);
+    return ['parcel', 'food', 'donut'].map((kind) => {
+      const t = document.createElement('canvas');
+      const h = tall * 3;
+      for (let f = 0; f < frames; f++) {
+        const c = draw(kind, (f / frames) * Math.PI * 2);
+        if (!f) { t.width = c.width * cols; t.height = h * Math.ceil(frames / cols); }
+        t.getContext('2d').drawImage(c, 0, c.height - h, c.width, h, (f % cols) * c.width, Math.floor(f / cols) * h, c.width, h);
+      }
+      return [kind, t.toDataURL('image/png').split(',')[1]];
+    });
+  }, { frames: SPIN_FRAMES, cols: SPIN_COLS, tall: LOAD_TALL });
+  await bare.close();
+  for (const [kind, png] of sheets) imageset(kind === 'parcel' ? 'load-disc' : `load-disc-${kind}`, { '3x': Buffer.from(png, 'base64') });
+  if (flag('only') === 'discs') process.exit(0);
+}
+
+const browser = await chromium.launch({ args: angle });
 const ctx = await browser.newContext({ viewport: { width: 874, height: 402 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
 const page = await ctx.newPage();
 await page.addInitScript(() => { window.__native = true; });
-await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic&title=off&intro=classic&tutorial=off&holiday=off&people=classic`);
+await page.goto(`${base}/?renderer=classic&seed=7&run=1&splash=classic&title=off&intro=classic&tutorial=off&holiday=off&people=classic&cargochip=classic`);
 await page.waitForFunction('document.body.classList.contains("hud-ready")', null, { timeout: 180000 });
 await page.waitForTimeout(1500);
 // Read off the chip's own canvas, in the same task as a `render()`: the frame loop on this page is
@@ -102,8 +138,6 @@ for (const kind of ['parcel', 'food', 'donut']) {
 // (UI/CargoSpin.swift), cross-fading neighbours. The bob (BOB_MS, 4.6 s) rides in the frames as the
 // web drew it; it does not divide the turn, so the sheet's loop steps it by under a device pixel
 // once every 20 s, where the web's would have carried on.
-const SPIN_FRAMES = 72;
-const SPIN_COLS = 12;
 const SPIN_MS = 20000;
 for (const kind of ['parcel', 'food', 'donut']) {
   const sheet = await page.evaluate(({ k, frames, cols, spinMs }) => {

@@ -3608,8 +3608,13 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   `offDutyCorner`), each waving on a cyan pad under the burger they are waiting for. Driving past throws them
   theirs, they dance, and it pays $20 (`BAG_PAY`); all five add $40 (`CLEAR_BONUS`). One clock covers the load:
   3.5 s a block of the shortest way round everybody plus 10 (`lunchSeconds`), from the moment the lot lets the
-  taxi go, and people lose patience under 45% of it. The shift bar reads "Lunch rush · 2 bags · 31" and the
-  big edge arrow points at the nearest pad. Out of time, the rest are binned at no cost. No packages are up from the
+  taxi go, and people lose patience under 45% of it. That clock stands where a shift's does, and the
+  orders delivered where its fares do, beside a burger: "1:09 | 1/5" (`timer` in game/shiftpaper.js; Santa's counts the
+  presents picked up, beside a present). Tyler, 2026-12-31: "when you're in an event the timer needs to be about that ... time
+  first (like an active shift) and goal second". Red from 20 s, the 3D clock from 10, sprung open at nought. The orders still aboard stand in a row by the stick
+  ([the load](#the-load-is-carried-into-the-hud)), and the big edge arrow points at the nearest pad. Out of time, the rest are binned at no cost. It ends on the
+  event's newspaper in the middle of the screen until a tap (`updateEventPaper`): red "Lunch went cold!", or green "Lunch is served!" 0.9 s
+  after the last order, each over "3 of 5 delivered". No packages are up from the
   offer to the last bag (`lunchHasBoard`): one already aboard waits, and its pad comes back after. Cities
   with no burger joint never offer it; `?lunchrush=classic` leaves it out, and `?lunchdrive=classic` is the
   first build (three orders on the corner, to three bare pads two to five blocks out, on a flat 60 s).
@@ -3623,7 +3628,8 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   three blocks away under the "!". Driving through a present picks it up; it is paid for when it is
   handed back to Santa (Tyler: "help return presents to santa!"), $10 each (`PRESENT_PAY`), in as many
   trips as you like. Whatever is still in the road or the cab after 40 s (`COLLECT_SECONDS`) sinks
-  into the snow, unpaid. The shift bar reads "Presents · 4 aboard · 22" and the edge arrow points at
+  into the snow, unpaid. The shift bar reads "0:22 | 4/12" with a present for the rider, and once it is over counts the ones
+  Santa got back. It ends on the lunch rush's newspaper, "Presents saved!" or "Santa's gone!". The edge arrow points at
   the nearest present, then at Santa. `?santaevent=classic` leaves it out.
 - **The letter hunt** (game/letterhunt.js; Tyler, 2026-12-30: "collect letters in the street to spell a word
   Tony hawk style"; then DRIFT, "smaller and white only", "a slow rotation on the Y axis"). The D of DRIFT stands in a street 1.4 to 3.2 blocks from the taxi under the "!". Driving
@@ -3644,7 +3650,7 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   red pair made small, in the middle of the screen, with "Tap to continue" at the bottom as on a shift's (`event` in game/shiftstrips.js; Tyler, 2026-12-31:
   "almost like a mini new shift newspaper ui", and of a first cut that flew by under the timer while he drove,
   "should be centered on the screen and have a tap to continue below it"). It stops the game until the tap, with the
-  timer left up (`body.event-strips`), and the next shift's strips come as it goes (`HUNT_BEAT`).
+  timer left up (`body.event-strips`), and the next shift's strips come as it goes (`PAPER_BEAT`).
   `?shiftstrips=classic` keeps the outlined words.
   The edge arrow points at the nearest one.
   `?letterhunt=classic` leaves it out.
@@ -5335,7 +5341,7 @@ hands over. Details in [rendering.md](rendering.md#the-parcel--geometryparceljs)
    the box's screen point to the dock's resting centre (`towardCargoDock` in main.js), so a box near
    the bottom of the screen goes up and then swoops down into it. The rise eases *out* (a thing being
    picked up); the drift eases *in*, accelerating away (a thing leaving).
-2. **In the HUD** (`cargochip.js`, wall time): near the end of that — 78% along, with the world box
+2. **In the HUD** (`loaddiscs.js`, wall time): near the end of that — 78% along, with the world box
    down to ~a third opacity and still moving — `'loaded'` fires carrying the point the box had reached.
    The chip grows and fades in with a **short slide out of that direction**, capped at 120px, and
    inherits the spin the world copy was still turning at.
@@ -5364,71 +5370,29 @@ trip; two discs switching state in one frame was two events.
 
 ### The load is carried into the HUD
 
-`src/game/cargochip.js` — the box itself at 42px under the cash total, up for exactly as
-long as a package is aboard, and **flown there from the corner it was standing on**.
+`src/game/loaddiscs.js`: the package or the food, right of the stick for as long as it is aboard, and **flown there from
+the corner it was standing on**. A parcel on the car's deck was about four pixels at play zoom, and the pad across town
+says *where* and not *what*.
 
-A deck parcel is the honest answer to "does the car have one", and at play zoom it is **about four
-pixels**, on a car the player is mostly not looking at because they are reading the road ahead of it.
-The cyan drop pad lighting up across town says *where*; nothing legible said *what*. This chip was
-added beside the deck box to fix that, which left the board carrying two versions of one fact — so the
-deck box went and the collected package comes *here* instead. That is also what lets the pickup be one
-unbroken move: with nothing to arrive at on the car, the box has one destination rather than two.
+It is drawn as [the rider aboard](#what-the-taxi-is-carrying) is (Tyler, 2026-12-30: "we should render boxes and food like
+our rider avatars; create consistency"): the same 52px disc in the color its drop-off wears, the same black line round the
+disc and the load, the same light whatever the hour, a top that clears the disc's edge, and the same way in and out.
 
-- **The real mesh, not an icon.** `createParcel` in its own small WebGL context, lit by the city's own
-  sun through `mirrorSceneLights` — the same rig as the [tutorial avatar](#the-opening-tutorial) and the
-  [rider-finder chips](#finding-the-next-rider), so the box in the corner cannot drift out of
-  step when the box on the road is restyled.
-- **Three-quarter view, at the game camera's own elevation, with the azimuth mirrored** so that both
-  visible faces are lit ones — see [rendering.md](rendering.md#the-parcel--geometryparceljs) for the
-  angle and the framing.
-- **It sits with the money, not where the rider chips were.** The bottom-left row is the reach zone and
-  everything in it is a control; a chip parked at the end of it would be the one that does nothing when
-  pressed. That got sharper rather than weaker once [the box on the road became
-  tappable](#two-gestures-ask-for-the-same-bend): a second box on the glass that answers nothing is now
-  a box the player has every reason to press.
-  Up beside the cash total it is unambiguously a readout, and it inherits `#hud`'s `pointer-events: none`
-  so a thumb that lands on it goes straight through to the city.
-- **The box and nothing else** — no disc behind it, no rim around it. A rider chip needs its disc
-  because the ring around it is a clock, and a clock needs a dial to be read against. A package has
-  none, which is the whole of [why it has no diamond](#a-package-has-no-clock-and-so-has-no-diamond),
-  so there was never anything for a ring here to say — and with the ring gone the disc is a plate under
-  an object that does not need one. Bare, it reads like the rest of the HUD: the cash total and the ⏸
-  are marks on the sky too. The only thing between the box and a pale road is `#hud`'s own drop shadow,
-  which is what holds the digits up there as well.
-- **It turns, slowly, the whole time it is aboard** — a 360° every 20 seconds, with a bob of 0.03
-  world units (about half a pixel at 42px) on a 4.6s period. It used to land square and sit dead
-  still, on the argument that the kerb box's spin *means* "this is a thing to pick up" and repeating
-  it on a readout asks for a second pickup. What that actually bought was a live mesh in its own lit
-  context posed to look exactly like a static icon. The distinction survives in the **rate**: the
-  kerb box comes round every 11.4s and bobs 0.07, so this one is visibly the slower, calmer of the
-  two — and a package cannot be selected at all, so there is no gesture for the misreading to cost.
-  Under `prefers-reduced-motion` it parks square and level, checked per frame.
-- **The arrival hands over to that turn.** It *inherits* the spin the world copy was still turning at
-  and eases the excess away over the same 460ms — a box sitting dead square while the other one is
-  visibly still moving reads as a different object — leaving it on the idle turn rather than stopping
-  it. The residual is folded to the **nearest quarter turn**, which is at most 45° of travel: the
-  box's footprint is square by design, so a quarter turn from square is the same picture, and landing
-  the raw angle instead crams up to half a turn into the slide and reads as a flourish rather than as
-  the same spin running down.
-- **Raised by the hand-off, lowered by the delivery.** `flyIn` is what a `'loaded'` does to it and is
-  what raises it; `setCarrying(false)` is what a `'delivered'` does. It opens small (0.45) and fully
-  transparent, is opaque by 45% of the way in — so the *arrival* is the growth settling rather than a
-  fade finishing — and lands with a hair of overshoot, the same punctuation the money counter's bump
-  makes. Under `prefers-reduced-motion` it hands over to the plain pop.
-- **Checked in `tools/smoke.mjs`, not in the node suite**: a WebGL context inside a DOM node, carried by
-  a Web Animation, has no headless equivalent. Three assertions matter. The **share of the canvas actually
-  drawn** — the frustum is computed from the box's own dimensions, so the failure mode is a correct
-  element with the box framed off the side of it, which reads as a pass in the DOM. That it **keeps
-  turning**: two draws a second apart, differenced per pixel, because a chip that draws once and never
-  again is what a correct static icon looks like from the DOM and from any screenshot. That one is read
-  per pixel rather than as a mean over the box — the two visible faces swing through the sun in opposite
-  directions, so a mean nets most of the turn out (2 of 255 against 18) — and its floor of 8 is set above
-  the **2.3** the bob alone reads, so a chip that wobbles without turning still fails it. And that the arrival
-  **starts away from its slot, small and transparent, in the box's own quadrant, and ends square in the
-  slot at full size**: an identity transform is a chip appearing in the corner while the box vanishes
-  across town, and a sign error is one sliding in from the opposite side. The smoke run pins
-  `prefers-reduced-motion: no-preference` through CDP for that check, or a headless build answering
-  `reduce` would quietly be asserting the fallback.
+- **A disc is one thing to drop off.** A lunch rush has five in a row ("render 5 orders here"), each coming up as its order
+  flies in at the window, and the last in the row goes with each one handed over, so the rest stand still. 8px apart, and
+  closer where the phone is too narrow to keep the row off the brake: they touch on a 667px one.
+- **One slow turn, in step**: once round in 20 s, everything aboard facing the same way. Five burgers each turning their own
+  way was noise (Tyler, 2026-12-30: "have them all animate slowly in the same direction", which he picked over standing
+  still). In step they are one picture, so one small WebGL drawing (`createLoadDrawer`, from the real mesh) 30 times a second
+  does for the row, and a hop only moves it. Under `prefers-reduced-motion` they are still.
+- **The burger breaks the circle**: 59 px wide with its middle 11 px over the disc's, and smooth (36 sides here, the
+  drive-through sign keeps its 12). Tyler, 2026-12-30: "burger isn't breaking the silhouette of the circle frame enough".
+- **The burger or the donut alone.** The order on the corner has a drink beside it; at 52px the two were one busy shape.
+- **It slides in the way the box left** (`flyIn`); a load with nothing to come from pops up as a rider does. Taps go through
+  it to the city.
+- **Raised by the hand-off, lowered by the delivery**, on the frame it pays.
+
+`?cargochip=classic` is the bare 42px box of before ([history](gameplay-history.md#the-bare-load-in-the-hud)).
 
 ## Crazy-taxi mode
 

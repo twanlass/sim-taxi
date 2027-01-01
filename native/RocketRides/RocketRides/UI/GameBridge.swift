@@ -220,14 +220,16 @@ extension GameUI {
             switch c {
             case .earning(let amount): self.model.popEarning(Int(amount.rounded()), size: self.size)
             case .label(let text): self.model.popLabel(text)
-            case .cargo(let kind, let at):
+            case .cargo(let kind, let at, let count):
                 let chip = self.model.cargoChip
                 let now = CACurrentMediaTime() * 1000
+                var from: CGSize?
                 if let at {
                     // The projection is main.js's half of the job: where the box had got to, this frame.
                     let p = game.screenPoint(at.x, at.y, at.z)
                     chip.flyIn(x: p.x, y: p.y, yaw: at.yaw, kind: at.cargo, now: now)
                     if let f = chip.flight {
+                        from = CGSize(width: f.ox, height: f.oy)
                         self.model.cargoFlight = HUDModel.CargoFlight(id: (self.model.cargoFlight?.id ?? 0) + 1, ox: f.ox, oy: f.oy)
                     }
                 } else {
@@ -235,6 +237,7 @@ extension GameUI {
                     self.model.put(\.cargoFlight, nil)
                 }
                 self.model.put(\.cargoKind, chip.carrying ? chip.kind : nil)
+                LoadDiscs.want(&self.model.loads, at?.cargo ?? kind, at == nil && kind == nil ? 0 : count, now: now / 1000, from: from)
             default: break
             }
         }
@@ -452,11 +455,12 @@ extension GameUI {
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
         // Off duty only, as main.js passes it: one just over is kept for a while, and the next shift's time is the shift's.
         let timer = !ShiftPaper.on || (flow.shiftBarArgs?.breakSecs ?? 0) <= 0 ? nil : game.offDuty?.timer()
-        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, timer: timer?.name, timerSecs: Int((timer?.left ?? 0).rounded(.up)), timerDone: timer?.done ?? 0, timerGoal: timer?.goal ?? 0, timerMark: timer?.mark ?? "", timerSpent: timer?.spent ?? false, meter: ShiftMeter.on && flow.waves.timed) })
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, eventClock: $0.eventClock, timer: timer?.name, timerSecs: Int((timer?.left ?? 0).rounded(.up)), timerDone: timer?.done ?? 0, timerGoal: timer?.goal ?? 0, timerMark: timer?.mark ?? "", timerSpent: timer?.spent ?? false, meter: ShiftMeter.on && flow.waves.timed) })
         model.put(\.letterRow, game.offDuty?.letterRow)
         model.shiftMeterLive.feed(timer?.left ?? flow.waves.state.shiftLeft, timed: timer.map { !$0.spent } ?? (model.shiftBar?.clock != nil))
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen, scared: $0.scared) })
         model.put(\.item, game.parts?.item ?? PartsWire.Item())
+        model.tendLoads()
         let aboard = game.fares?.carrying()
         if RidePortrait.on {
             let taxi = game.traffic.taxi

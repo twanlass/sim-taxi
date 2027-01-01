@@ -391,6 +391,8 @@ body.strips-up.event-strips #hud { opacity: 1 !important; }
 #shift-bar.is-paper .paper-mark {
   display: none; overflow: visible; margin-right: 1px; fill: var(--hunt-letter); stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round; paint-order: stroke;
 }
+#shift-bar.is-paper .paper-mark-ink { fill: currentColor; stroke-width: 4; }
+#shift-bar.is-paper .paper-mark-part { stroke: none; }
 #shift-bar.is-paper.is-event:not(.is-words) .paper-mark { display: block; }
 #shift-bar.is-paper.is-event .paper-rider { display: none; }
 #shift-bar.is-paper.is-warn .paper-time { background: var(--press-red); color: var(--press-torn); }

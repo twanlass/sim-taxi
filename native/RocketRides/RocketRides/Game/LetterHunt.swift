@@ -20,7 +20,7 @@ private let SKY_FLOAT = 3.7
 private let TURN_SECS = 7.0
 let BUZZ_SECS = 1.15
 /// How long the finished hunt's time and count are kept for the bar: past the longest beat before the next shift.
-private let KEPT_SECS = 6.0
+let KEPT_SECS = 6.0
 private let TAKE_R = 3.4
 private let SKY_AIR = 1.2
 private let OFFER_NEAR = 1.4
@@ -58,7 +58,7 @@ private func huntSeconds(_ from: LetterSpot, _ spots: [LetterSpot]) -> Double {
 }
 
 /// An off-duty event on a clock of its own in the shift bar (shiftpaper.js `timer`): the seconds left, what has been got
-/// of its goal, and what stands for it beside the count (a letter). `name` is for VoiceOver. `spent` is one that is
+/// of its goal, and what stands for it beside the count (a letter, "food" or "present"). `name` is for VoiceOver. `spent` is one that is
 /// over: its last time and count, with no clock, until the next shift.
 struct EventTimer {
     var name: String, left: Double, done: Int, goal: Int, mark: String, spent: Bool
@@ -252,8 +252,9 @@ final class LetterHunt {
         return EventTimer(name: "Letters", left: state.clock, done: done, goal: letters.count, mark: String(HUNT_WORD.prefix(1)),
                           spent: !running && (done == letters.count || since >= BUZZ_SECS))
     }
-    /// The old bars' words while it runs.
-    func label() -> String? { state.phase == "run" ? "Grab the letters · \(Int(state.clock.rounded(.up)))" : nil }
+    /// The old bars' words and clock while it runs.
+    func label() -> String? { state.phase == "run" ? "Grab the letters" : nil }
+    func seconds() -> Int? { state.phase == "run" ? Int(state.clock.rounded(.up)) : nil }
     func reset() {
         _ = update(0, nil, over: true)
         for l in letters { l.phase = "gone"; l.shown = false }

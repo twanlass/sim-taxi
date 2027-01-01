@@ -225,7 +225,7 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { cutoutStep, edgeFadeFor, edgePieLift, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
+import { clipToCuts, controlCuts, cutoutStep, edgeFadeFor, edgePieLift, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { ROBBER } from '../src/geometry/people.js';
@@ -5106,6 +5106,43 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     steps[64] === 30 && steps[350] === 30 && steps[201] >= 51 + 16 && steps[201 - 63] >= 51 + 16
     && cutoutStep(201, 402, 0) === 30
     && steps.every((v, y) => y === 0 || Math.abs(v - steps[y - 1]) < 2), `${steps[64]} / ${steps[201]}`);
+  // The drop-off's arrow round an iPhone's bottom corners (844 x 390, 62 and 21 of inset): 31px of arrow
+  // clear of the gas, brake and stick wherever it points, never jumping, and full out where nothing is.
+  {
+    const band = { minX: 134, maxX: 710, maxY: 297, cx: 422, cy: 195 };
+    const cuts = controlCuts(band, { gas: { left: 682, right: 782, top: 266.5 }, brake: { left: 604, right: 670, top: 283.5 },
+      stick: { left: 62, right: 178, top: 250.5 } });
+    const discs = [[732, 316.5, 50], [637, 316.5, 33], [120, 308.5, 58]];
+    let nearest = Infinity; let jump = 0; let last = null;
+    for (let a = 0; a <= 3600; a++) {
+      const dx = Math.cos(a * Math.PI / 1800); const dy = Math.sin(a * Math.PI / 1800);
+      const s = Math.min(288 / Math.abs(dx), (dy > 0 ? 102 : 123) / Math.abs(dy));
+      const t = clipToCuts(422, 195, dx * s, dy * s, cuts);
+      const p = [422 + dx * s * t, 195 + dy * s * t];
+      for (const [x, y, r] of discs) nearest = Math.min(nearest, Math.hypot(p[0] - x, p[1] - y) - r);
+      if (last) jump = Math.max(jump, Math.hypot(p[0] - last[0], p[1] - last[1]));
+      last = p;
+    }
+    // What is aboard, right of the stick (from 232, tops at 268): over it, and no jump past the end.
+    for (const [what, right] of [['a row of five orders', 544], ['a rider aboard', 288]]) {
+      const row = controlCuts(band, { gas: null, brake: null, stick: null, aboard: { right, top: 268 } });
+      let low = Infinity; let hop = 0; let was = null;
+      for (let a = 0; a <= 3600; a++) {
+        const dx = Math.cos(a * Math.PI / 1800); const dy = Math.sin(a * Math.PI / 1800);
+        const s = Math.min(288 / Math.abs(dx), (dy > 0 ? 102 : 123) / Math.abs(dy));
+        const t = clipToCuts(422, 195, dx * s, dy * s, row);
+        const p = [422 + dx * s * t, 195 + dy * s * t];
+        const side = Math.max(0, p[0] - right, 232 - p[0]);
+        low = Math.min(low, Math.hypot(side, Math.max(0, 268 - p[1])));
+        if (was) hop = Math.max(hop, Math.hypot(p[0] - was[0], p[1] - was[1]));
+        was = p;
+      }
+      check(`...and of ${what}`, low >= 31 && hop < 4, `${low.toFixed(1)}px clear, ${hop.toFixed(2)}px a step`);
+    }
+    check('the drop-off\'s arrow keeps clear of the pedals and the stick, and slides rather than jumps',
+      nearest >= 31 && jump < 4 && clipToCuts(422, 195, 0, 102, cuts) === 1 && clipToCuts(422, 195, 288, 0, cuts) === 1,
+      `${nearest.toFixed(1)}px clear, ${jump.toFixed(2)}px a tenth of a degree`);
+  }
   // Two pies either side of the band's top-left corner are neighbours, though the perimeter's own
   // count puts them a lap apart.
   const cornered = [{ px: 40, py: 36, off: 50 }, { px: 36, py: 44, off: 50 }];
@@ -27454,6 +27491,7 @@ let chopperOrder; // likewise
       && blockDistance(d, pickup) >= 2 && drops.every((o, n) => n === k || blockDistance(d, o) >= 2));
     let paid = 0;
     let giant = 0;
+    const page = [lunch.timer()];
     for (const d of drops) {
       for (const e of lunch.update(0.1, at(d), { open: false })) paid += (e.value ?? 0) + (e.bonus ?? 0);
       // Whoever has just been fed keeps their size through the throw and the dance.
@@ -27461,18 +27499,31 @@ let chopperOrder; // likewise
         lunch.update(0.1, far, { open: false });
         for (const l of lunch.state.leaving) giant = Math.max(giant, l.pin.person.group.scale.x, l.pin.bag.group.scale.x);
       }
+      if (lunch.timer()) page.push(lunch.timer());
     }
     for (let t = 0; t < 4; t += 0.1) lunch.update(0.1, far, { open: false });
     const gone = lunch.state.leaving.length === 0 && lScene.children.every((g) => !g.visible);
     lunch.update(0.1, far, { open: true });
     visit();
     let cold = null;
+    for (let t = 0; t < 6; t += 0.5) lunch.update(0.5, far);
     for (let t = 0; t < 200 && !cold; t += 0.5) cold = lunch.update(0.5, far).find((e) => e.type === 'finished') ?? null;
+    const buzz = lunch.timer();
+    for (let t = 0; t < 2; t += 0.1) lunch.update(0.1, far);
+    page.push(buzz, lunch.timer());
+    for (let t = 0; t < 5; t += 0.1) lunch.update(0.1, far);
+    page.push(lunch.timer());
     check('lunch rush: the drive-through loads five orders, people wait on legal spread corners, paid per order plus the set',
       offered.join() === 'offered' && seen === ['reached', ...Array(BAGS).fill('loaded'), 'started'].join()
         && drops.length === BAGS && legal && held === lunchSeconds(pickup, drops)
         && paid === BAGS * BAG_PAY + CLEAR_BONUS && lunch.state.phase === 'idle',
       `${drops.map((d) => `${d.i},${d.j}`).join(' ')} in ${held}s, paid $${paid}, saw ${seen}`);
+    check("lunch rush: the shift paper counts the event's own clock down and its orders up",
+      page.length === BAGS + 4 && page.slice(0, BAGS + 1).every((t, n) => t && t.done === n && t.goal === BAGS && t.mark === 'food' && t.spent === (n === BAGS))
+        && page.slice(1, BAGS).every((t, n) => t.left < page[n].left)
+        // Out of time: nought while the clock springs open, kept after it, and handed back before the next shift.
+        && page[BAGS + 1].left === 0 && !page[BAGS + 1].spent && page[BAGS + 2].spent && page[BAGS + 2].done === 0 && page[BAGS + 3] === null,
+      page.map((t) => (t ? `${t.left.toFixed(0)}s ${t.done}/${t.goal}${t.spent ? ' spent' : ''}` : 'none')).join(', '));
     check('lunch rush: the fed keep their size and leave, and a cold load is binned free',
       giant <= 1.35 && gone && cold && !cold.cleared && cold.bonus === 0 && cold.cold === BAGS,
       `largest ${giant.toFixed(2)}, all gone ${gone}, cold ${JSON.stringify(cold)}`);

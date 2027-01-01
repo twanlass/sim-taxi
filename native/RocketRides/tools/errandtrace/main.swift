@@ -146,7 +146,7 @@ errands.onCue = { c in
     case .haptic(let name): ev("haptic", [("name", .s(name))])
     case .earning(let amount): ev("earning", [("amount", .n(amount))])
     case .label(let text): ev("label", [("text", .s(text))])
-    case .cargo(let kind, let at):
+    case .cargo(let kind, let at, _):
         ev("cargo", [("kind", kind == nil ? .null : .s(kind!)), ("at", at == nil ? .null : .a([.n(at!.x), .n(at!.y), .n(at!.z), .n(at!.yaw)]))])
     case .flash: ev("flash"); taxiFlash.flash()
     case .repairTaken: ev("depot-call-hide"); repairUsed = true

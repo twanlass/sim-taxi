@@ -27,12 +27,32 @@ const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2,
 const rider = () => svgEl('svg', { class: 'paper-rider', width: 22, height: 26, viewBox: '-11 -13 22 26', 'aria-hidden': 'true' },
   svgEl('circle', { cy: -5, r: 5.4 }), svgEl('path', { d: 'M-9.5 11C-9.5 4-5 1.5 0 1.5S9.5 4 9.5 11Z' }));
 
-/** What an off-duty event counts, in the rider's own box and ink line: a letter of its word. */
+/** What an off-duty event counts, in the head's place and its size: each part's path and its palette colour, drawn over one ink
+ *  outline of them all. The app's are the same (UI/ShiftPaperView.swift). */
+const MARKS = {
+  food: [
+    ['M-9.5 5.4H9.5V7Q9.5 10 6.5 10H-6.5Q-9.5 10 -9.5 7Z', PALETTE.bunBase],
+    ['M-9.5 2H9.5V5.4H-9.5Z', PALETTE.patty],
+    ['M-10.5 -1.4H10.5V2H-10.5Z', PALETTE.lettuce],
+    ['M-9.5 -1.4C-9.5 -7.6 -5 -10.2 0 -10.2S9.5 -7.6 9.5 -1.4Z', PALETTE.bunTop],
+  ],
+  present: [
+    ['M-5 -6.4C-9.5 -6.4 -8 -11.6 -4.4 -10.8C-2 -10.2 -0.6 -8 0 -6.4C0.6 -8 2 -10.2 4.4 -10.8C8 -11.6 9.5 -6.4 5 -6.4Z', PALETTE.presentRibbon],
+    ['M-8.5 -2H8.5V10H-8.5Z', PALETTE.presentWraps[0]],
+    ['M-9.8 -6.4H9.8V-2H-9.8Z', PALETTE.presentWraps[0]],
+    ['M-2 -6.4H2V10H-2Z', PALETTE.presentRibbon],
+  ],
+};
+/** One of those, or a letter of the hunt's word, in the rider's own box and ink line. */
 const MARK_CAP = 20;
 function eventMark(mark) {
   const svg = svgEl('svg', { class: 'paper-mark', width: 22, height: 26, viewBox: '-11 -13 22 26', 'aria-hidden': 'true' });
+  const parts = MARKS[mark];
   const glyph = LOGO_GLYPHS[mark];
-  if (glyph) {
+  if (parts) {
+    svg.append(svgEl('path', { class: 'paper-mark-ink', d: parts.map(([d]) => d).join('') }),
+      ...parts.map(([d, fill]) => svgEl('path', { class: 'paper-mark-part', d, fill })));
+  } else if (glyph) {
     const at = ([x, y]) => `${((x - glyph.w / 2) * MARK_CAP).toFixed(2)} ${((0.5 - y) * MARK_CAP).toFixed(2)}`;
     svg.append(svgEl('path', { 'fill-rule': 'evenodd', d: glyph.contours.map((ring) => `M${ring.map(at).join('L')}Z`).join('') }));
   }
@@ -58,6 +78,7 @@ export function createShiftPaper(el) {
   el.append(page);
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
+  let shownMark = null;
   let clock = null;
   let ringing = false;
   let buzzedAt = 0;
@@ -66,7 +87,6 @@ export function createShiftPaper(el) {
   let shownCount = null;
   let shownDone = -1;
   let shownMood = '';
-  let shownMark = null;
 
   const knock = (node, scale, ms) => {
     if (!still?.matches) node.animate?.([{ scale: `${scale}` }, { scale: '1' }], { duration: ms, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
