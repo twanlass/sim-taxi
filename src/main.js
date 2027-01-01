@@ -85,6 +85,8 @@ import { createPoliceYard } from './city/policestation.js';
 import { BASE as LOT_BASE } from './city/lots/kits.js';
 import { createBillboard, BILLBOARD_CLASSIC } from './city/billboard.js';
 import { createCrane, CRANE_CLASSIC } from './city/crane.js';
+import { createPigeonLoft, PIGEONS_CLASSIC } from './city/pigeonloft.js';
+import { createPigeonKeeper } from './game/pigeonkeeper.js';
 import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK, wallFaces as graveWallFaces, WALL_DIMS as GRAVE_WALL } from './city/graveyard.js';
 import { createWallBreak } from './game/wallbreak.js';
 import { createExtraLife } from './game/extralife.js';
@@ -1572,6 +1574,15 @@ if (crane) {
   scene.add(crane.group);
   crane.meshes.forEach(markOccluder);
 }
+// The pigeon loft on a low roof (city/pigeonloft.js), and who lives there: a keeper with a long pole
+// and the birds they fly (game/pigeonkeeper.js). Where is the city's, when is the run's. Scenery only.
+// Null on `?pigeons=classic` or a city with no roof that fits.
+const loft = city.loft && !PIGEONS_CLASSIC ? createPigeonLoft(city.loft) : null;
+const pigeons = loft ? createPigeonKeeper(city.loft, makeRng(runSeed + 971)) : null;
+if (loft) {
+  scene.add(markOccluder(loft.mesh));
+  scene.add(pigeons.group);
+}
 // The roadside business — the fourth block `createLayout` took from the towers, a car wash or a gas
 // station as the city seed rolls it (`?roadside=carwash` / `=gas` pins one) — and the inflatable tube man flailing on its corner, which is what
 // it is there for. Scenery only: not tappable, nothing routes into it. `null` on
@@ -2092,6 +2103,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   // Who is carrying luggage — LUGGAGE_SHARE in game/fares.js.
   luggageRng: makeRng(runSeed + 58),
   specialRng: makeRng(runSeed + 59),
+  chromies: () => taxiGear().kick,
   looksRng: makeRng(runSeed + 60),
   shift: shiftSeconds,
   target: today?.target ?? null,
@@ -3898,7 +3910,7 @@ const cityEntry = createCityEntry({
   // anchor, so it comes up as a building rather than as a building and a door.
   meshes: [city.mesh, ...city.glass, ...(city.frames ? [city.frames] : []), ...(city.domeMesh ? [city.domeMesh] : []), ...(westEdge ? [westEdge.towers, ...westEdge.glass] : []), ...(westEdge?.frames ? [westEdge.frames] : []), propsMesh, grass.mesh, canopyFuzz.mesh, ...(garage?.meshes ?? []),
     ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
-    ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...(policeYard ? [policeYard.glow] : []), ...(chainlink ? [chainlink.mesh] : []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []),
+    ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...(policeYard ? [policeYard.glow] : []), ...(chainlink ? [chainlink.mesh] : []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []), ...(loft ? [loft.mesh] : []),
     ...(lamps ? [lamps.posts, lamps.heads] : []),
     ...(props.courtMesh ? [props.courtMesh] : []), ...(props.skateMesh ? [props.skateMesh] : []),
     ...(props.pondMesh ? [props.pondMesh] : []), ...(graffiti ? [graffiti] : [])],
@@ -3906,7 +3918,7 @@ const cityEntry = createCityEntry({
   // depot's sign and the burger over the drive-through. See the `objects` note in
   // game/cityentry.js.
   objects: [...(garage ? [garage.entryObject] : []), ...(burger ? [burger.entryObject, { ...burger.entryObject, object: burgerSmoke.mesh }] : []),
-    ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(policeYard?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []),
+    ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(policeYard?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []), ...(pigeons ? [pigeons.entryObject] : []),
     ...(graveyard ? [graveyard.entryObject] : []),
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
     ...(neighbors?.entryObjects ?? []),
@@ -4400,6 +4412,7 @@ const drawbridge = createDrawbridge(scene, makeRng(seed + 66), {
   // half its shake, and a small puff where it broke. The first arm of a lift is a half step on the meter.
   onSnap: ({ x, z, dir, arms }) => {
     if (arms === 1 && !fares.state.gameOver) landCombo('gate');
+    smashed('gate');
     controller.kickShake(0.55);
     haptic('smash');
     sfx?.play('crash', { gain: 0.35, rate: 1.45 });
@@ -4476,6 +4489,7 @@ roadwork.onSmash(({ x, z, exit }) => {
     });
     landCombo('stuntman');
   }
+  smashed('roadworks');
   haptic('smash');
   // Just under half the wreck's 2.4. It was 0.55, which is the shake a *kerb* would earn — this is
   // a trestle exploding across the windscreen, and the camera has to admit that something happened.
@@ -4506,10 +4520,11 @@ const SQUARE_COMBO_GAP = 4;
 let squareComboAt = -Infinity;
 streetProps.onSmash(({ kind }) => {
   const square = SQUARE_KINDS.includes(kind);
-  const again = square && fares.state.elapsed - squareComboAt < SQUARE_COMBO_GAP;
+  const again = square && Math.abs(fares.state.elapsed - squareComboAt) < SQUARE_COMBO_GAP;
   if (square && !again) squareComboAt = fares.state.elapsed;
   // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
   if (!fares.state.gameOver && !again && kind !== 'bench') landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
+  smashed(kind);
   haptic('smash');
   controller.kickShake(BIG_HITS ? 1 : 0.7);
   sfx?.play('crash', { gain: BIG_HITS ? 0.42 : 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
@@ -4644,6 +4659,7 @@ const flatbed = createFlatbed(makeRng(runSeed + 523), scene, traffic, camera, {
 flatbedDeck = flatbed.deck;
 flatbed.onSmash(({ x, z, yaw, byTaxi }) => {
   if (byTaxi) {
+    smashed('crate', SMASH_RUN);
     // Well under the barricade's 1.1: a crate is a lighter thing than a trestle, and it happens
     // eight times rather than once. Enough that the taxi feels it went through something.
     controller.kickShake(0.45);
@@ -5993,6 +6009,7 @@ function crushBang(car, speed, yaw, { driftX, driftZ, spin = 0, shake, gain = 0.
   crushVanish.take(shell, { driftX, driftZ, spin });
 }
 function crushLanding({ speed, other, airborne, splash }) {
+  smashed('car');
   if (airborne) crushOwed = true;
   else if (!fares.state.gameOver) landCombo('crush');
   crushSlowMo.start(performance.now());
@@ -6068,6 +6085,7 @@ collisions.onRoll(({ x, z, speed, other }) => {
   sfx?.play('crash', { gain: 0.4, rate: 1.25 });
   haptic('crush');
   if (!fares.state.gameOver) landCombo('flat');
+  smashed('car');
 });
 function landPileup(count) {
   if (crushOwed) { pileupOwed = count; return; }
@@ -6355,6 +6373,7 @@ function knockGraveMarkers() {
   const fz = -Math.sin(taxi.yaw);
   const down = graveMarkers.knock({ x: taxi.x, z: taxi.z, fx, fz, halfLen: 2.0, halfW: 1.0 });
   for (const s of down) {
+    smashed(s.kind);
     // The statue and the gates are the big ones: more stone, more dust, a heavier thump.
     const statue = s.kind === 'statue' || s.kind === 'gate';
     const colour = s.kind === 'statue' ? 'statueStone' : s.kind === 'gate' ? 'graveWall' : 'graveStone';
@@ -6375,6 +6394,7 @@ function knockGraveMarkers() {
 fences.onSmash(({ first, boards, dx, dz, v, x, z }) => {
   if (first && !fares.state.gameOver) landCombo('fence');
   if (!boards) return;
+  smashed('fence', SMASH_RUN);
   const k = Math.min(1, boards / 4);
   if (BIG_HITS) dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round((8 + 14 * k) * hitForce(v)), 0.7);
   else dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round(4 + 6 * k), 0.5);
@@ -6387,6 +6407,7 @@ fences.onSmash(({ first, boards, dx, dz, v, x, z }) => {
 const HYDRANT_SCARE = 4.5;
 hydrants.onSmash(({ x, z, v }) => {
   if (!fares.state.gameOver) landCombo('hydrant');
+  smashed('hydrant');
   neighbors?.startle(x, z, HYDRANT_SCARE);
   if (BIG_HITS) dust.burst(x, z, traffic.taxi.yaw, Math.round(14 * hitForce(v)), 0.6);
   haptic('hydrant');
@@ -6399,6 +6420,7 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   const taxi = traffic.taxi;
   if (!graveWall || taxi.crashed) return {};
   const pieces = graveWall.smash(chunk, { x, z, dx, dz, r });
+  smashed('wall', SMASH_RUN);
   const v = Math.abs(taxi.v);
   wallRubble.smash(pieces, { dx, dz, v, ...GRAVE_WALL });
   // A piece painted over a length that went comes down with it.
@@ -8358,6 +8380,25 @@ function landCombo(key, tier) {
   const landed = combo.land(key, tier);
   if (landed?.added > 0) comboTag.landed = true;
   if (landed?.added > 0) popLabel(`${landed.label} ${formatMult(landed.mult)}`, 'run-combo');
+}
+
+/**
+ * The taxi broke something, for a thrill seeker who asked for smashing (game/specialriders.js). Everything
+ * that breaks counts, whether or not it is a combo: a bench is, a second café table is. Bumping traffic is
+ * not, which would be paying the player to lose HP; a car flattened or landed on is.
+ *
+ * `gap` is for what breaks a length at a time (a fence, the graveyard wall, a flatbed's crates): hits of one
+ * `kind` closer together than that are one thing smashed.
+ */
+const SMASH_RUN = 1;
+const smashedAt = new Map();
+function smashed(kind, gap = 0) {
+  if (fares.state.gameOver) return;
+  const now = fares.state.elapsed;
+  // Either way round: `elapsed` starts again with a new run.
+  const again = Math.abs(now - (smashedAt.get(kind) ?? -Infinity)) < gap;
+  smashedAt.set(kind, now);
+  if (!again) fares.moveLanded('smash');
 }
 
 // Light one ring per rider let go on the kerb (see MAX_STRIKES). The newest pops, so the HUD answers
@@ -10569,6 +10610,7 @@ function ambientLevels() {
 // it did not already have. Every one is a no-op until the first tap has started the audio, and
 // until its own file has decoded.
 const birdCounts = flocks.map((f) => ({ up: f.state.flights, down: f.state.landings }));
+const loftCounts = { up: 0, down: 0 };
 let lastBridgePhase = drawbridge?.state.phase ?? null;
 let bridgeVoice = null;
 let bridgeSince = 0;
@@ -10623,6 +10665,15 @@ function cityOneShots(dt) {
     c.up = flock.state.flights;
     c.down = flock.state.landings;
   });
+  // The rooftop's (game/pigeonkeeper.js), in the same two recordings.
+  if (pigeons) {
+    const { flights, landings } = pigeons.state;
+    const at = () => placeAt(pigeons.site.anchor.x, pigeons.site.anchor.z);
+    if (flights !== loftCounts.up) sfx.play('birdsUp', { at: at() });
+    if (landings !== loftCounts.down) sfx.play('birdsDown', { at: at() });
+    loftCounts.up = flights;
+    loftCounts.down = landings;
+  }
 
   // The drawbridge: the whole cycle in one file, from the barriers starting down.
   if (drawbridge) {
@@ -12344,6 +12395,7 @@ function tick() {
   // The flag over the police station.
   policeYard?.update(dt);
   crane?.update(dt);
+  pigeons?.update(dt);
   manholeSteam.update(dt, traffic.taxi, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
   burgerSmoke?.update(dt, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
   // And the sign on the depot's roof, on the same terms — see DEPOT_SPIN in city/garage.js.
@@ -12951,6 +13003,10 @@ function tick() {
         popLabel(`Woo! Tip +$${fare.tip}`, 'is-special');
       } else popLabel('Boring. Just drive.', 'is-special');
       dispatchToDropoff(fare);
+    } else if (type === 'thrill-step') {
+      // One smashed, more to go (fares.js `moveLanded`). After the smash's own combo word, off the same queue.
+      haptic('knock');
+      popLabel(`${fare.thrill.need - fare.thrillDone} to go!`, 'is-special');
     } else if (type === 'wave') {
       // A wave cleared — see game/waves.js. A timed shift's own screen and Shop
       // button are game/shiftdone.js. Otherwise the break is already holding new riders (and, by default,
@@ -13715,6 +13771,12 @@ if (shot) {
     controller.state.target.set(focus.x - focus.y / 0.92, 0, focus.z - focus.y / 0.92);
     controller.update(aspect());
   }
+  // The pigeon roof, the same way.
+  if (shot.atPigeons && pigeons) {
+    const { focus } = city.loft;
+    controller.state.target.set(focus.x - focus.y / 0.92, 0, focus.z - focus.y / 0.92);
+    controller.update(aspect());
+  }
   // The roadside business, framed on its lot; and its tube man, close enough to see his face.
   if (shot.atCarWash && roadside) {
     controller.state.target.set(roadside.site.focus.x, 0, roadside.site.focus.z);
@@ -14038,6 +14100,8 @@ if (shot) {
   window.__skateStep = (dt = 1 / 30) => { skaters.update(dt); sparks.update(dt); renderFrame(); };
   // The crane the same way, for filming the slew and the beam's swing (shots `crane` and `crane-far`).
   window.__craneStep = (dt = 1 / 30) => { crane?.update(dt); renderFrame(); };
+  // And the pigeon roof (shots `pigeons` and `pigeons-far`; `__taxi.pigeons.launch()` starts a flight).
+  window.__pigeonStep = (dt = 1 / 30) => { pigeons?.update(dt); renderFrame(); };
   // The gas station's pylon the same way, for filming its lean (`roadside.kickSign` first; shot `carwash`).
   window.__signStep = (dt = 1 / 30) => { roadside?.update(dt); renderFrame(); };
   const shotDone = () => {
@@ -14945,6 +15009,7 @@ window.__taxi = {
   },
 };
 // The lawn tyres (`turfTyres`), for the tools.
+window.__taxi.pigeons = pigeons;   // the rooftop flock: `.launch()` sends them up (shot `pigeons`)
 window.__taxi.turf = { onGrass, onShaderLawn, onListedLawn, maskMs: LAWN_MASK_MS, clods: turf, tracks: turfTracks };
 // The native port's street-life bake (tools/streetstate.mjs) reads what the built city planned for
 // the street modules from here: a test hook, read by nothing in the game.

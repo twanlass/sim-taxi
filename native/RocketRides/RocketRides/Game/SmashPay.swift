@@ -23,6 +23,8 @@ final class SmashPay {
         var elapsed: () -> Double = { 0 }
         /// main.js `landCombo(key)` (L5946): the meter's step, and its word, only on a job.
         var landCombo: (String) -> Void = { _ in }
+        /// main.js `smashed(kind, gap)`: one more for a thrill seeker who asked for smashing.
+        var smashed: (_ kind: String, _ gap: Double) -> Void = { _, _ in }
         /// `flyEnergyToBoost({ from, to, delay: 0, onArrive: () => boost.topUp(amount) })`. Into the
         /// default path's bottomless tank no bits are drawn (energybits.js), so it is `onArrive` on
         /// the next turn of the browser's timers.
@@ -44,11 +46,15 @@ final class SmashPay {
             hooks.flyEnergy(STUNTMAN_FUEL)
             hooks.landCombo("stuntman")
         }
+        hooks.smashed("roadworks", 0)
         // Just under half the wreck's 2.4: a trestle exploding across the windscreen.
         hooks.kickShake(1.1)
         // A proper burst, not the two puffs a boosting taxi lays down.
         hooks.dust(e.x, e.z, hooks.taxiYaw(), 34, 1.15)
     }
+
+    /// Seconds within which hits along one fence, wall or load of crates are one thing smashed.
+    static let SMASH_RUN = 1.0
 
     /// The square's furniture is one combo however much of it goes: six things stand within a taxi's
     /// length of each other there, and a half step each would be +3 for one line across it.
@@ -58,10 +64,11 @@ final class SmashPay {
     /// L3490: half a step, a lucky line through a pass rather than a move of its own.
     func propSmash(kind: String) {
         let square = StreetPropsK.SQUARE_KINDS.contains(kind)
-        let again = square && hooks.elapsed() - squareComboAt < SmashPay.SQUARE_COMBO_GAP
+        let again = square && abs(hooks.elapsed() - squareComboAt) < SmashPay.SQUARE_COMBO_GAP
         if square && !again { squareComboAt = hooks.elapsed() }
         // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
         if !hooks.gameOver() && !again && kind != "bench" { hooks.landCombo(square ? "square" : kind == "cart" ? "hotdog" : "mailbox") }
+        hooks.smashed(kind, 0)
         // The barricade's, turned down further: a box of letters, not a trestle.
         hooks.kickShake(1)
     }
@@ -69,6 +76,7 @@ final class SmashPay {
     /// main.js `hydrants.onSmash`: the post box's terms, and harder the faster it went.
     func hydrantSmash(v: Double) {
         if !hooks.gameOver() { hooks.landCombo("hydrant") }
+        hooks.smashed("hydrant", 0)
         hooks.kickShake(0.7 + min(v, 20) * 0.015)
     }
 
@@ -77,6 +85,7 @@ final class SmashPay {
     func fenceSmash(_ e: FenceHit) {
         if e.first && !hooks.gameOver() { hooks.landCombo("fence") }
         if e.boards == 0 { return }
+        hooks.smashed("fence", SmashPay.SMASH_RUN)
         let k = min(1, Double(e.boards) / 4)
         hooks.dust(e.x + e.dx * 1.6, e.z + e.dz * 1.6, atan2(-e.dz, e.dx), Int(jsRound((8 + 14 * k) * hitForce(e.v))), 0.7)
         hooks.kickShake(0.3 + 0.5 * k + min(e.v, 20) * 0.01)
@@ -86,6 +95,7 @@ final class SmashPay {
     /// Ambient cars smash them too, quietly: the city's business, not the player's.
     func flatbedSmash(_ e: FlatbedSmash) {
         if e.byTaxi {
+            hooks.smashed("crate", SmashPay.SMASH_RUN)
             hooks.kickShake(0.45)
             hooks.dust(e.x, e.z, e.yaw, 12, 0.6)
         } else {

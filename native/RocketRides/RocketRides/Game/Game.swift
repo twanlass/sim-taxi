@@ -386,6 +386,7 @@ final class Game {
             o.luggageRng = Rng(Int(runSeed) + 58)
             o.looksRng = Rng(Int(runSeed) + 60)
             o.specialRng = Rng(Int(runSeed) + 59)
+            o.chromies = { worn.owned.gear().kick }
             // story: the bank rider (L1639-1647), behind GameStory's gates.
             o.bankOpen = { [unowned self] in self.story?.bankOpen() ?? false }
             o.forceRob = { [unowned self] in self.story?.bankForced() ?? false }
@@ -448,6 +449,7 @@ final class Game {
                 drawbridge?.onSnap = { [unowned self] x, z, dir, arms in
                     // The first arm of a lift is a half step on the meter.
                     if arms == 1 && !(self.fares?.state.gameOver ?? false) { self.shell?.landCombo("gate") }
+                    self.shell?.smashed("gate")
                     self.onSound?(.armSnap)
                     self.camera.kickShake(0.55)
                     self.fx?.dust.burst(x, z, dir > 0 ? -Double.pi / 2 : Double.pi / 2, 8, 0.6)
@@ -1569,6 +1571,10 @@ final class Game {
                     onFlow?(.popLabel("Woo! Tip +$\(Int(e.fare?.tip ?? 0))"))
                 } else { onFlow?(.popLabel("Boring. Just drive.")) }
                 fares.markDirected(e.fare)
+            case "thrill-step":
+                // One smashed, more to go. After the smash's own combo word, off the same queue.
+                onSound?(.haptic("knock"))
+                if let fare = e.fare, let move = fare.thrill { onFlow?(.popLabel("\(move.need - fare.thrillDone) to go!")) }
             case "delivered":
                 if let fare = e.fare { crash?.reels?.dropped(fare) }
                 if !rideFlag.get() { rideFlag.set() }

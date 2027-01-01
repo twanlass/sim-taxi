@@ -163,6 +163,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?robotaxiad=classic` | The robo-taxi billboard is the old lamp-lit paper poster, MONDAY, instead of the glowing AUTO MATE board with a car on it | | web only | [city.md](city.md#the-rooftop-billboard) |
 | `?moviead=classic` | The action movie's billboard is the old lamp-lit Dub Burger poster instead of the glowing NO BRAKES 2 board with its hero and explosion | | web only | [city.md](city.md#the-rooftop-billboard) |
 | `?crane=classic` | No construction crane: the mid-rise it stands on keeps a plain roof | | ported | [city.md](city.md#the-construction-crane) |
+| `?pigeons=classic` | No rooftop pigeon shed, keeper or flock | | web only | [city.md](city.md#the-pigeon-keeper) |
 | `?crane=shadow` | The crane's moving parts (jib, trolley, rope, beam) cast shadows too; by default only the storey and mast do | | n/a | [city.md](city.md#the-construction-crane) |
 | `?vetopen=word` | The vet's OPEN sign spells the word in red neon letters inside its blue frame, instead of one red bar | | n/a | [city.md](city.md#the-vet-clinic) |
 | `?roofs=classic` | Solid flat roof caps, with no lip and no sunk deck | #511 | ported | [city.md](city.md) |

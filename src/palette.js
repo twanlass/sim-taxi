@@ -1675,6 +1675,22 @@ export const PALETTE = {
   cargoHull: '#3A4654',
   cargoDeck: '#4A4F55',
   cargoHouse: '#C9CCC4',
+  // --- The pigeon loft (city/pigeonloft.js) -------------------------------------
+  //
+  // Old blue-green paint gone chalky, off-white trim and grey tin: cool and faded, so a shed on a
+  // roof is never the warm thing a player's eye goes to. The rag is a deep blue, dark enough to show
+  // against the street and nothing like the white birds round it.
+  loftPaint: '#6FA096',
+  loftTrim: '#E6E1D3',
+  loftDark: '#2C3336',
+  loftWire: '#B9BDB8',
+  loftTin: '#A9B0B2',
+  loftTinRib: '#8D9598',
+  loftPole: '#B59B72',
+  loftRag: '#3E57A0',
+  homerBody: '#EEF0F0',
+  homerWing: '#D3D9DE',
+  homerHard: '#8C7A78',
   // --- The construction crane (city/crane.js) -----------------------------------
   //
   // Held to the harbor's rule: warm means "act on this", and a crane is the opposite of that. So
@@ -2178,6 +2194,8 @@ export const PEOPLE = Object.freeze({
   ink: '#120E0C', soleDark: '#17120F', solePale: '#CFC7B8', lip: '#8D4A3A', trim: '#F2EFE6',
   packFlap: '#B5362B', turbanPin: '#C9661D', earring: '#F0B428', bead: '#B98A3E',
   hat: '#F5B81F', hatRidge: '#FFD257', band: '#F7F4E6', chefHat: '#FBF8F1', button: '#F2E6D8',
+  // The pigeon keeper (game/pigeonkeeper.js), over the grandpa's build.
+  keeper: { skin: '#B9825A', hair: '#DEDAD3', tash: '#DEDAD3', cap: '#5B6470', top: '#F2EFE6', shirt: '#8B5E4A', legs: '#46506B', shoe: '#3A2A22' },
   cast: {
     tall: { skin: '#6B4430', hair: '#1C1614', top: '#1F9C8F', legs: '#2F3140', shoe: '#F3EFE6' },
     big: { skin: '#EFC09C', hair: '#8A4A22', beard: '#8A4A22', top: '#C23B30', check: '#7D211C', legs: '#39465C', shoe: '#5B3A22' },

@@ -3773,13 +3773,20 @@ cyan, which a claimed rider also turns under `?roboclaim=classic` (one head only
 - **Group fare** (two sea green heads or three blue ones, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
   people on the curb waiting"), going to the same place. They board and get out together, the drop-off
   counts once per rider toward the quota (`waves.delivered({ count })`), and each pays the trip's price (`partyPay`).
-- **Thrill seeker** (pink lightning bolt): gets in shouting a move ("Drift for me!", "Show me a Big
-  Air!", `THRILL_MOVES`) and keeps the drop-off to themselves until it lands (Tyler: "you have to
+- **Thrill seeker** (pink lightning bolt): gets in shouting one of three things (`THRILL_MOVES`; Tyler,
+  2027-01-01: "Keep it simple, just those 3") and keeps the drop-off to themselves until it lands (Tyler: "you have to
   complete said combo before their dropoff location appears"). Until then there is no ring, no
   off-screen arrow and no arrival (`fare.veiled`). Landing it (main.js `landCombo` →
   `fares.moveLanded`) names the drop-off and adds a tip of twice the price (`THRILL_TIP`). After
   40 s aboard they give up and name it untipped (`THRILL_PATIENCE`), so a ride with no bridge in reach
-  cannot hold the seat for the rest of the shift.
+  cannot hold the seat for the rest of the shift. The three:
+  - **"Show me a Big Air!"** Off a ramp truck or an arched bridge; a Mega Air off the drawbridge counts.
+  - **"Smash 3 things!"** (`THRILL_SMASHES`) Anything that breaks (main.js `smashed`): post and news boxes,
+    hot dog carts, benches, café tables, hydrants, fences, gravestones and the graveyard wall, barricades, gate
+    arms, a flatbed's crates, and a car flattened or landed on. Bumping traffic does not count. Each one
+    says how many are left. A fence, a wall or a load of crates is one thing (`SMASH_RUN`), each café table is its own. Three because
+    the city is full of them: from a random spot the three nearest are about 30 units of driving away, 69 at worst.
+  - **"Drift for me!"** Only while the taxi wears the Chromies (`chromies`), the part a drift pays its boost on.
 
 - **Celebrity** (gold star): mobbed by photographers (Tyler: "you should have like, 3 or 4 black cars chasing
   you and cameras flashing like crazy"). **Four black cars** (game/paparazzi.js), each with a photographer
