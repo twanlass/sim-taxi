@@ -41,7 +41,7 @@
  */
 
 import { FARE_CYCLE } from './difficulty.js';
-import { planned } from './shiftplan.js';
+import { planned, streetFor } from './shiftplan.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -228,6 +228,9 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
 
     /** Riders the kerb should hold right now. */
     kerb: () => (timed ? TIMED_KERB : kerbSize(state.wave)),
+
+    /** How the street is rationed while robo-taxis are out (shiftplan.js `streetFor`), or null. Timed shifts only. */
+    street: () => (timed ? streetFor(state.wave) : null),
 
     /** Seconds between top-ups right now: the wave's, shortened when the player has room. */
     gap: (hp = 1) => (timed ? TIMED_GAP : gapFor(state.wave) * (1 - GAP_SWING * effectiveHeat(hp))),

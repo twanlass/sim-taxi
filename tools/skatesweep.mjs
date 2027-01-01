@@ -11,6 +11,7 @@
  * 4s: stuck (under 2 u/s for over a second on the gas), wall-touch frames, out the far side, and the
  * highest the body went (the deck is `SKATE_TOP_Y + LIP_H`).
  */
+import { NATIVE_CITY } from './nativecity.mjs';
 import { readdirSync, statSync } from 'node:fs';
 import { createFreeDrive, FREE_TUNING, headingToStick } from '../src/game/freedrive.js';
 import { boostCruise } from '../src/sim/traffic.js';
@@ -135,7 +136,7 @@ if (import.meta.url === `file://${process.argv[1]}` && args.includes('--check'))
   let failed = 0;
   const check = (name, ok, detail) => { if (ok) passed += 1; else failed += 1; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name} — ${detail}`); };
   const all = { ride: [], boxed: [] };
-  for (const citySeed of [3639097590, 1234, 77]) {
+  for (const citySeed of [NATIVE_CITY, 3639097590, 1234, 77]) {
     const header = { citySeed, collider: { boxes: [], posts: [], capsules: [], nudgePosts: [] }, tune: {}, graveWall: null };
     all.ride.push(...skateSweep({ header, ride: 1 }).rows);
     all.boxed.push(...skateSweep({ header, ride: 0 }).rows);

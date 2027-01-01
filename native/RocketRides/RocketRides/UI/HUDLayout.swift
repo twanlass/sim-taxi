@@ -62,6 +62,14 @@ struct HUDLayout: Equatable {
         // Its rim on the gas's bottom line.
         return CGRect(x: ctlLeft, y: size.height - ctlBottom - d, width: d, height: d)
     }
+    /// What the drop-off's arrow keeps clear of (FarePointers.controlCuts).
+    var controls: FarePointers.Controls? {
+        #if os(iOS)
+        return (gas: boost, brake: brake, stick: stick)
+        #else
+        return nil
+        #endif
+    }
     /// `body.steer-stick #item-slot`: over the gas, centred on the screen, or as near it as the boost arc leaves.
     static let ITEM_D: CGFloat = 60
     var itemSlot: CGRect {

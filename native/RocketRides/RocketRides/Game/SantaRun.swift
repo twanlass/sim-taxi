@@ -74,6 +74,8 @@ final class SantaRun {
         var home: Spot? = nil
         var thrown = 0
         var elapsed = 0.0
+        /// When the last one finished, for `timer`.
+        var over = -Double.infinity
         // The pass: where it is aimed (the taxi when the present was taken), its heading, how far along.
         var cx = 0.0, cz = 0.0, dx = 1.0, dz = 0.0, s = 0.0, yaw = 0.0
         var targets: [XZ] = []
@@ -287,6 +289,7 @@ final class SantaRun {
             let lying = presents.contains { $0.phase == "air" || $0.phase == "rest" }
             if (state.thrown >= n && !lying && state.held == 0) || state.clock <= 0 {
                 endRun()
+                state.over = state.elapsed
                 events.append(.finished(returned: state.returned, lost: state.thrown - state.returned, thrown: state.thrown))
             }
         }
@@ -322,9 +325,18 @@ final class SantaRun {
         }
         return best
     }
-    func label() -> String? {
-        state.phase == "run" ? "Presents · \(state.held) aboard · \(Int(state.clock.rounded(.up)))" : nil
+    /// As the lunch rush's: the presents picked up, of all that fall, and once it is over the ones Santa got back.
+    func timer() -> EventTimer? {
+        let on = state.phase == "run"
+        let since = state.elapsed - state.over, goal = state.targets.count
+        guard on || since < KEPT_SECS else { return nil }
+        return EventTimer(name: "Presents", left: state.clock, done: on ? state.collected : state.returned, goal: goal, mark: "present",
+                          spent: !on && (state.returned == goal || since >= BUZZ_SECS))
     }
+    func label() -> String? {
+        state.phase == "run" ? "Presents · \(state.held) aboard" : nil
+    }
+    func seconds() -> Int? { state.phase == "run" ? Int(state.clock.rounded(.up)) : nil }
     func reset() {
         _ = update(0, nil, over: true)
         for p in presents { p.phase = "free" }
@@ -332,6 +344,7 @@ final class SantaRun {
         home.hideNow()
         write()
         state.elapsed = 0
+        state.over = -Double.infinity
     }
 
     func instances() -> [String: InstanceSet] { ["santa-presents": paper, "santa-ribbons": ribbon] }

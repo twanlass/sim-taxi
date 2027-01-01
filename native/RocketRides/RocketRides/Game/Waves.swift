@@ -64,6 +64,11 @@ enum ShiftPlan {
         case .parcels: return row.parcels
         }
     }
+    /// `streetFor`: with robo-taxis out, at most `kerb` riders waiting for the taxi and a new one every `gap`
+    /// seconds; nil without them. Most riders go to the robo-taxis (`FareSystem.Options.hailer`).
+    /// `-robokerb classic` tops the kerb up to three whatever they do.
+    static let kerbClassic = UserDefaults.standard.string(forKey: "robokerb") == "classic"
+    static func street(_ n: Int) -> (kerb: Int, gap: Double)? { planned(.robos, n) > 0 && !kerbClassic ? (1, 30) : nil }
     static func firstShift(_ key: Key) -> Int { (1..<99).first { planned(key, $0) > 0 } ?? 99 }
     /// `carsFor`: the ordinary cars a shift runs, the taxi among them. The road holds `total` vehicles, and
     /// each cruiser and robo-taxi stands in for one car, down to `MIN_CARS`.
@@ -129,6 +134,8 @@ final class Waves {
     }
     /// Riders the kerb should hold right now.
     func kerb() -> Int { timed ? TIMED_KERB : kerbSize(state.wave) }
+    /// How the street is rationed while robo-taxis are out (`ShiftPlan.street`), or nil. Timed shifts only.
+    func street() -> (kerb: Int, gap: Double)? { timed ? ShiftPlan.street(state.wave) : nil }
     /// Seconds between top-ups right now: the wave's, shortened when the player has room.
     func gap(_ hp: Double = 1) -> Double { timed ? TIMED_GAP : gapFor(state.wave) * (1 - GAP_SWING * effectiveHeat(hp)) }
     /// True while a cleared wave's breather holds new riders back.

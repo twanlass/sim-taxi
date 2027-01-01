@@ -43,6 +43,9 @@ final class FareSystem {
         var dancingAt: ((Double, Double) -> Bool)? = nil
         /// A waiting rider whose clock is held: a robo-taxi has locked on to them.
         var clockHeld: (Fare) -> Bool = { _ in false }
+        /// The junction ahead of a robo-taxi with nobody to go for (RoboTaxis.hailer). Nil where no robo-taxis
+        /// come, and the street is not rationed for them.
+        var hailer: (() -> Spot?)? = nil
         /// The hand-off beat's own stream (run seed + 57) and the luggage's (run seed + 58).
         var beatRng = Rng(57)
         var luggageRng = Rng(58)
@@ -124,6 +127,7 @@ final class FareSystem {
         let free = freeCorner(taxiCar, avoidBlockOf)
         if let near {
             var options: [Spot] = []
+            var closest = Int.max
             let radius = SPAWN_RADIUS
             let lo = { (v: Int) in max(0, v - radius) }
             let hi = { (v: Int, top: Int) in min(top, v + radius) }
@@ -133,7 +137,11 @@ final class FareSystem {
                 while j <= hi(near.j, GRID_J) {
                     defer { j += 1 }
                     if !free(i, j) { continue }
-                    if let maxBlocks, blockDistance(Spot(i: i, j: j), near) > maxBlocks { continue }
+                    // None free within `maxBlocks`: the nearest there is, not any in town.
+                    let away = maxBlocks.map { max($0, blockDistance(Spot(i: i, j: j), near)) } ?? 0
+                    if away > closest { continue }
+                    if away < closest { options.removeAll() }
+                    closest = away
                     options.append(Spot(i: i, j: j))
                 }
                 i += 1
@@ -349,13 +357,14 @@ final class FareSystem {
         slots.first { s in !state.fares.contains { $0.slot === s } && !exits.contains { $0.slot === s } }
     }
 
-    private func spawnFare(_ taxiCar: Car, _ near: Spot? = nil, _ vip: Bool = false, _ bank: Bool = false, _ santa: Bool = false) -> Fare? {
+    private func spawnFare(_ taxiCar: Car, _ near: Spot? = nil, _ vip: Bool = false, _ bank: Bool = false, _ santa: Bool = false,
+                           hailed: Bool = false) -> Fare? {
         guard let slot = freeSlot() else { return nil }
         let isFirstEver = state.lastSpawnAt == -Double.infinity
         let spot: Spot = bank
             ? Spot(i: bankStop!.junction.i, j: bankStop!.junction.j, onto: bankStop!.tight ? bankApproach() : nil)
             : (isFirstEver && FIRST_PICKUP_AHEAD ? pickAhead(taxiCar) : nil)
-                ?? pickIntersection(taxiCar, near, isFirstEver ? FIRST_FARE_MAX_BLOCKS : nil)
+                ?? pickIntersection(taxiCar, near, isFirstEver ? FIRST_FARE_MAX_BLOCKS : hailed ? HAIL_BLOCKS : nil)
         let robberRoll = bank && rng.chance(robberOdds())
         let fare = Fare(slot: slot, stage: "waiting", target: spot, pickup: spot)
         fare.vip = vip
@@ -366,7 +375,7 @@ final class FareSystem {
         fare.santa = santa
         // Timed Arcade shifts only, and never over an event of its own. Off its own stream, so a
         // special turning up does not move where anyone spawns.
-        if !vip && !bank && !santa && o.race() {
+        if !vip && !bank && !santa && !hailed && o.race() {
             fare.special = specials.draw(wave: o.waves(), first: isFirstEver, board: state.fares)
         }
         if fare.special == .group { fare.party = specials.partySize() }
@@ -907,13 +916,27 @@ final class FareSystem {
         let c = intersectionCentre(fare.target.i, fare.target.j)
         return hypot(taxiCar.x - c.x, taxiCar.z - c.z)
     }
+    /// Bookings a robo-taxi has: climbing in, aboard, or just knocked out of one and not on the kerb yet.
+    private func withRobots() -> Int { exits.reduce(0) { $0 + ($1.ride != nil || $1.spill != nil ? 1 : 0) } }
+    /// This refill is a robo-taxi's own rider (the web's 'hail').
+    private var hailing = false
     private func shouldRefill(_ taxiCar: Car) -> Bool {
+        hailing = false
         if state.closing { return false }
         if concealed() { return false }
         // Not before the first drop-off, which is a new player's lesson, unless the shift is already on.
         if o.race() && (state.delivered >= 1 || o.waves()?.begun() == true) {
             if let wave = o.waves() {
                 if wave.holding(state.elapsed) { return false }
+                // A shift with robo-taxis rations the street: a robo-taxi with nobody to go for gets a rider of
+                // its own (`hailing`), and one for the taxi turns up only now and then.
+                if let hailer = o.hailer, let street = wave.street() {
+                    let waiting = waitingAll().count
+                    if waiting >= wave.kerb() { return false }
+                    if state.delivered >= 1 && hailer() != nil { hailing = true; return true }
+                    if state.fares.count + withRobots() == 0 { return true }
+                    return waiting < street.kerb && state.elapsed - state.lastStreetAt >= street.gap
+                }
                 if state.fares.isEmpty { return true }
                 if waitingAll().count >= wave.kerb() { return false }
                 return state.elapsed - state.lastSpawnAt >= wave.gap(o.taxiHealth())
@@ -969,12 +992,15 @@ final class FareSystem {
         }
         if shouldRefill(taxiCar) {
             let early = leavingSoon(taxiCar)
-            let near = spawnBias(taxiCar)
-            let bank = wantsBank(taxiCar, near)
-            let vip = !bank && wantsVip()
-            let santa = !bank && !vip && wantsSanta()
-            if let spawned = spawnFare(taxiCar, near, vip, bank, santa) {
+            // A robo-taxi's own rider is an ordinary one: the special ones are the street's, which it may not take.
+            let robot = hailing ? o.hailer?() : nil
+            let near = robot ?? spawnBias(taxiCar)
+            let bank = robot == nil && wantsBank(taxiCar, near)
+            let vip = robot == nil && !bank && wantsVip()
+            let santa = robot == nil && !bank && !vip && wantsSanta()
+            if let spawned = spawnFare(taxiCar, near, vip, bank, santa, hailed: robot != nil) {
                 state.lastSpawnAt = state.elapsed
+                if robot == nil { state.lastStreetAt = state.elapsed }
                 if early { carrying()!.beatSpent = true }
                 if spawned.vip { lastVipAt = state.elapsed }
                 emit("spawned", spawned)

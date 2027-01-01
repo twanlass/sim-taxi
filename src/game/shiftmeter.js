@@ -22,6 +22,7 @@
  * Colours are PALETTE's; layout is `.is-meter` in index.html.
  */
 import { PALETTE } from '../palette.js';
+import { eventWords } from './shiftbar.js';
 import { ALARM_SECS, createShiftClock } from './shiftclock.js';
 
 /** When a shift still short of its quota warns. About one drop-off's drive at Loco. */
@@ -117,11 +118,11 @@ export function createShiftMeter(el) {
      * As `createShiftBar`'s, plus `left`: a timed shift's seconds to go with their fraction, which is
      * what the clock moves on. `clock` is the same rounded up, or null for none.
      */
-    set({ shift, done, quota, breakSecs = 0, clock: secs = null, left = secs, event = null }) {
+    set({ shift, done, quota, breakSecs = 0, clock: secs = null, left = secs, event = null, eventClock = null }) {
       const off = breakSecs > 0;
       const mood = off ? 'none' : timerMood(left, done, quota);
       const up = !off && clockUp(left);
-      const words = off && event ? event : off ? `Off duty · ${breakSecs}` : secs === null ? `Shift ${shift}` : '';
+      const words = off && event ? eventWords(event, eventClock) : off ? `Off duty · ${breakSecs}` : secs === null ? `Shift ${shift}` : '';
       const text = words || mmss(secs);
       // The picture is made well before the clock is due, so it is there when it is wanted.
       if (!off && left !== null && left <= WARN_SECS) clock ??= createShiftClock();

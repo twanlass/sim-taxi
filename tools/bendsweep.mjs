@@ -15,8 +15,7 @@
 import { readdirSync, statSync } from 'node:fs';
 import { createFreeDrive, FREE_TUNING, throughTurn } from '../src/game/freedrive.js';
 import { boostCruise } from '../src/sim/traffic.js';
-import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { cityNetwork } from '../src/city/roadnet.js';
 import { loadLog, buildWorld } from './drivereplay.mjs';
 import { VIEW_DIR, RIGHT, UP } from '../src/game/camera.js';
@@ -154,7 +153,7 @@ const show = (s) => `${s.runs} runs (${s.flew} more hopped a bridge): ${s.walls}
 
 /** A city with no buildings: the network's own kerbs are the walls. */
 export function bareWorld(citySeed) {
-  createLayout(makeRng(citySeed));
+  nativeLayout(citySeed);
   return { world: { net: cityNetwork(), breakables: null }, collider: { boxes: [], posts: [], capsules: [], nudgePosts: [] } };
 }
 

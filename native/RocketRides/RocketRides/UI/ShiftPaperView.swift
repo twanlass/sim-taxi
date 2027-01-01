@@ -18,21 +18,24 @@ struct ShiftPaperView: View {
     var live: ShiftMeterLive
 
     /// The time's box: fixed, so the page does not breathe with every second.
-    private static let TIME: CGFloat = 56, LEFT: CGFloat = 47, NAME: CGFloat = 66
+    private static let TIME: CGFloat = 56, LEFT: CGFloat = 47
     @State private var landed = PaperKnock()
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        // An off-duty event on a clock has the shift's page, its name where the count goes, and runs short in red.
+        // An off-duty event on a clock has the shift's page, with its own count and mark for the riders'.
         let event = bar.timer
         let off = bar.breakSecs > 0 && event == nil
         let secs = event == nil ? bar.clock : bar.timerSecs
-        let mood = off ? ShiftMeter.Mood.none : ShiftMeter.mood(secs.map(Double.init), event == nil ? bar.done : 0, event == nil ? bar.quota : 1)
-        let up = !off && ShiftMeter.clockUp(secs.map(Double.init))
+        let spent = event != nil && bar.timerSpent
+        let (done, goal) = event == nil ? (bar.done, bar.quota) : (bar.timerDone, bar.timerGoal)
+        // Over and short, the time stays boxed in red.
+        let mood = off ? ShiftMeter.Mood.none : spent && done < goal ? .warn : ShiftMeter.mood(secs.map(Double.init), done, goal)
+        let up = !off && !spent && ShiftMeter.clockUp(secs.map(Double.init))
         let ink = Color(hex: Press.ink)
         HStack(spacing: 0) {
             if mood == .none {
-                // Words alone before the first clock and through an event, which has its own in them.
+                // Words alone before the first clock, and while an event has none running.
                 line(off ? bar.event ?? "Next shift in" : "Shift \(bar.shift)", 22)
                 if off && bar.event == nil {
                     line(ShiftPaperView.mmss(bar.breakSecs), 22).frame(width: ShiftPaperView.LEFT, height: 27)
@@ -48,16 +51,11 @@ struct ShiftPaperView: View {
                     .zIndex(1)
                 Rectangle().fill(ink).frame(width: 1.5, height: 25).padding(.leading, 7).padding(.trailing, 8)
                     .opacity(up ? 0 : 1)
-                if let event {
-                    // As wide as a count, so the time stands where a shift's does.
-                    line(event, 22).frame(width: ShiftPaperView.NAME, height: 27)
-                } else {
-                    PaperRider().padding(.trailing, 1)
-                    line("\(bar.done)/\(bar.quota)", 26, mood == .alarm ? Press.red : Press.ink)
-                        .padding(.horizontal, 3).frame(height: 27)
-                        .background(mood == .made ? Color(hex: Press.green) : .clear)
-                        .modifier(Knocking(knock: landed, still: still))
-                }
+                Group { if event == nil { PaperRider() } else { PaperMark(kind: bar.timerMark) } }.padding(.trailing, 1)
+                line("\(done)/\(goal)", 26, mood == .alarm ? Press.red : Press.ink)
+                    .padding(.horizontal, 3).frame(height: 27)
+                    .background(mood == .made ? Color(hex: Press.green) : .clear)
+                    .modifier(Knocking(knock: landed, still: still))
             }
         }
         .padding(.horizontal, mood == .none ? 15 : 9)
@@ -70,11 +68,11 @@ struct ShiftPaperView: View {
         .onAppear { if mood != .none && mood != .calm { ShiftClockSheet.load() } }
         .onChange(of: mood) { now in if now != .none && now != .calm { ShiftClockSheet.load() } }
         // A drop-off lands on the page; a new shift's count is just there.
-        .onChange(of: bar.done) { [bar] now in
-            if now > bar.done && !off { landed = PaperKnock(at: Date(), from: 1.45, secs: 0.42) }
+        .onChange(of: done) { [done] now in
+            if now > done && !off { landed = PaperKnock(at: Date(), from: 1.45, secs: 0.42) }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(event.map { "\($0): \(secs ?? 0) seconds left" } ?? (off ? "Off duty: shift \(bar.shift) in \(bar.breakSecs) seconds" : "Shift \(bar.shift): \(bar.done) of \(bar.quota) fares"))
+        .accessibilityLabel(event.map { "\($0): \(done) of \(goal), \(secs ?? 0) seconds left" } ?? (off ? "Off duty: shift \(bar.shift) in \(bar.breakSecs) seconds" : "Shift \(bar.shift): \(bar.done) of \(bar.quota) fares"))
     }
 
     /// The sheet, the one folded under it, and the rule along the top.
@@ -142,6 +140,34 @@ private struct Knocking: ViewModifier {
     }
 }
 
+/// What an off-duty event counts, in the rider's own box and ink line: a letter of its word (shiftpaper.js `eventMark`).
+private struct LetterMark: View {
+    var mark: String
+    private static let CAP: CGFloat = 20
+    private struct Letter: Shape {
+        var glyph: LetterGlyph
+        func path(in r: CGRect) -> Path {
+            var p = Path()
+            for ring in glyph.contours {
+                p.addLines(ring.map { CGPoint(x: r.midX + CGFloat($0.x - glyph.w / 2) * LetterMark.CAP, y: r.midY + CGFloat(0.5 - $0.y) * LetterMark.CAP) })
+                p.closeSubpath()
+            }
+            return p
+        }
+    }
+    var body: some View {
+        ZStack {
+            if let glyph = OpeningData.shared.letterGlyphs[mark] {
+                // The ink under the white, so the line stands outside the letter.
+                Letter(glyph: glyph).stroke(Color(hex: Press.ink), style: StrokeStyle(lineWidth: 2.6, lineJoin: .round))
+                // palette.js `huntLetter`.
+                Letter(glyph: glyph).fill(Color.white, style: FillStyle(eoFill: true))
+            }
+        }
+        .frame(width: 22, height: 26)
+    }
+}
+
 /// The rider's head and shoulders, in the board's own shape: 22 x 26 with the ink line round it.
 private struct PaperRider: View {
     private struct Bust: Shape {
@@ -160,6 +186,52 @@ private struct PaperRider: View {
         ZStack {
             Bust().fill(Color(hex: Press.green))
             Bust().stroke(Color(hex: Press.ink), style: StrokeStyle(lineWidth: 2.6, lineJoin: .round))
+        }
+        .frame(width: 22, height: 26)
+    }
+}
+
+/// What an off-duty event counts, in the head's place and its size: shiftpaper.js `MARKS`, the same paths over one ink
+/// outline of them all.
+private struct PaperMark: View {
+    /// One of `PARTS`, or a letter of the hunt's word.
+    var kind: String
+    /// Points of a straight-sided part, or a curve's: a move, then `C` segments of three.
+    private struct Part { var fill: UInt32; var from: (CGFloat, CGFloat); var lines: [(CGFloat, CGFloat)] = []; var curves: [[(CGFloat, CGFloat)]] = [] }
+    private static func box(_ x: CGFloat, _ y0: CGFloat, _ y1: CGFloat, _ fill: UInt32) -> Part { Part(fill: fill, from: (-x, y0), lines: [(x, y0), (x, y1), (-x, y1)]) }
+    private static let BUN_TOP: UInt32 = 0xDFAE6C, BUN_BASE: UInt32 = 0xD2A163, PATTY: UInt32 = 0x54321F, LETTUCE: UInt32 = 0x7FB050
+    private static let WRAP: UInt32 = 0xD8323C, RIBBON: UInt32 = 0xF6D45E
+    private static let PARTS: [String: [Part]] = [
+        "food": [
+            Part(fill: BUN_BASE, from: (-9.5, 5.4), lines: [(9.5, 5.4), (9.5, 7), (8.6, 9.1), (6.5, 10), (-6.5, 10), (-8.6, 9.1), (-9.5, 7)]),
+            box(9.5, 2, 5.4, PATTY),
+            box(10.5, -1.4, 2, LETTUCE),
+            Part(fill: BUN_TOP, from: (-9.5, -1.4), curves: [[(-9.5, -7.6), (-5, -10.2), (0, -10.2)], [(5, -10.2), (9.5, -7.6), (9.5, -1.4)]]),
+        ],
+        "present": [
+            Part(fill: RIBBON, from: (-5, -6.4), curves: [[(-9.5, -6.4), (-8, -11.6), (-4.4, -10.8)], [(-2, -10.2), (-0.6, -8), (0, -6.4)],
+                                                          [(0.6, -8), (2, -10.2), (4.4, -10.8)], [(8, -11.6), (9.5, -6.4), (5, -6.4)]]),
+            box(8.5, -2, 10, WRAP),
+            box(9.8, -6.4, -2, WRAP),
+            box(2, -6.4, 10, RIBBON),
+        ],
+    ]
+    private static func path(_ part: Part) -> Path {
+        func at(_ p: (CGFloat, CGFloat)) -> CGPoint { CGPoint(x: 11 + p.0, y: 13 + p.1) }
+        return Path { p in
+            p.move(to: at(part.from))
+            for l in part.lines { p.addLine(to: at(l)) }
+            for c in part.curves { p.addCurve(to: at(c[2]), control1: at(c[0]), control2: at(c[1])) }
+            p.closeSubpath()
+        }
+    }
+
+    var body: some View {
+        let parts = PaperMark.PARTS[kind] ?? [], ink = Color(hex: Press.ink)
+        ZStack {
+            if parts.isEmpty { LetterMark(mark: kind) }
+            ForEach(parts.indices, id: \.self) { i in PaperMark.path(parts[i]).stroke(ink, style: StrokeStyle(lineWidth: 4, lineJoin: .round)) }
+            ForEach(parts.indices, id: \.self) { i in PaperMark.path(parts[i]).fill(Color(hex: parts[i].fill)) }
         }
         .frame(width: 22, height: 26)
     }

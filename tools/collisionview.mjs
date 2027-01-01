@@ -4,10 +4,9 @@
  *
  *   node tools/collisionview.mjs
  */
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createCollider } from '../src/game/freedrive.js';
 import { KINDS, TILE, paintTile } from '../src/game/collisionview.js';
-import { makeRng } from '../src/util/rng.js';
 
 let passed = 0;
 let failed = 0;
@@ -17,7 +16,7 @@ const check = (name, ok, detail = '') => {
 };
 
 const R = 1.1;
-const layout = createLayout(makeRng(296));
+const layout = nativeLayout(296);
 const boxes = layout.filter((b) => b.type === 'built' && b.bounds).map(({ bounds: { x0, x1, z0, z1 } }) => (
   { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, hx: (x1 - x0) / 2 - 2, hz: (z1 - z0) / 2 - 2 }));
 const collider = createCollider(undefined, boxes, undefined, { posts: [{ x: 0, z: 0, r: 0.3 }], capsules: [{ ax: 4, az: 0, bx: 6, bz: 0, r: 1 }, { ax: 30, az: 30, bx: 31, bz: 30, r: 0.5, wall: true }] });

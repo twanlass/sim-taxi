@@ -18,7 +18,9 @@ private let LETTER_CAP = 3.2
 private let FLOAT = 0.9
 private let SKY_FLOAT = 3.7
 private let TURN_SECS = 7.0
-private let BUZZ_SECS = 1.15
+let BUZZ_SECS = 1.15
+/// How long the finished hunt's time and count are kept for the bar: past the longest beat before the next shift.
+let KEPT_SECS = 6.0
 private let TAKE_R = 3.4
 private let SKY_AIR = 1.2
 private let OFFER_NEAR = 1.4
@@ -55,6 +57,13 @@ private func huntSeconds(_ from: LetterSpot, _ spots: [LetterSpot]) -> Double {
     return ((total * SECONDS_PER_BLOCK + SECONDS_FLAT) / 5).rounded(.up) * 5
 }
 
+/// An off-duty event on a clock of its own in the shift bar (shiftpaper.js `timer`): the seconds left, what has been got
+/// of its goal, and what stands for it beside the count (a letter, "food" or "present"). `name` is for VoiceOver. `spent` is one that is
+/// over: its last time and count, with no clock, until the next shift.
+struct EventTimer {
+    var name: String, left: Double, done: Int, goal: Int, mark: String, spent: Bool
+}
+
 /// A letter's outline in caps, from src/game/logoglyphs.js.
 struct LetterGlyph {
     var w: Double
@@ -86,8 +95,8 @@ final class LetterHunt {
         /// "idle" | "offer" | "run"
         var phase = "idle"
         var clock = 0.0, limit = 0.0, elapsed = 0.0
-        /// When the time ran out, for `timer`.
-        var rung = -Double.infinity
+        /// `elapsed` when the last one finished.
+        var over = -Double.infinity
         var got = [Bool](repeating: false, count: HUNT_WORD.count)
     }
     private(set) var state = State()
@@ -212,7 +221,7 @@ final class LetterHunt {
             state.clock = max(0, state.clock - dt)
             if let taxi { for l in up() where l.age > 0 && reached(l, taxi, air) { take(l, &events) } }
             if up().isEmpty || state.clock <= 0 {
-                if !up().isEmpty { state.rung = state.elapsed }
+                state.over = state.elapsed
                 let got = end(), whole = got == letters.count
                 events.append(.finished(got: got, of: letters.count, whole: whole, bonus: whole ? WORD_BONUS : 0))
             }
@@ -234,20 +243,24 @@ final class LetterHunt {
         }
         return best
     }
-    /// The seconds the shift bar counts down in a shift's own place, and nought for `BUZZ_SECS` after they run out,
-    /// while its 3D clock springs open.
-    func timer() -> Double? {
-        if state.phase == "run" { return state.clock }
-        return state.elapsed - state.rung < BUZZ_SECS ? 0 : nil
+    /// What the shift bar shows in a shift's own place: the seconds left, and the letters got. Once it is over the last of
+    /// both stay up, `spent`, until the next shift; out of time, the 3D clock springs open first (`BUZZ_SECS`).
+    func timer() -> EventTimer? {
+        let since = state.elapsed - state.over, running = state.phase == "run"
+        if !running && since >= KEPT_SECS { return nil }
+        let done = state.got.filter { $0 }.count
+        return EventTimer(name: "Letters", left: state.clock, done: done, goal: letters.count, mark: String(HUNT_WORD.prefix(1)),
+                          spent: !running && (done == letters.count || since >= BUZZ_SECS))
     }
-    /// The old bars' words while it runs.
-    func label() -> String? { state.phase == "run" ? "Grab the letters · \(Int(state.clock.rounded(.up)))" : nil }
+    /// The old bars' words and clock while it runs.
+    func label() -> String? { state.phase == "run" ? "Grab the letters" : nil }
+    func seconds() -> Int? { state.phase == "run" ? Int(state.clock.rounded(.up)) : nil }
     func reset() {
         _ = update(0, nil, over: true)
         for l in letters { l.phase = "gone"; l.shown = false }
         state.got = state.got.map { _ in false }
         state.elapsed = 0
-        state.rung = -Double.infinity
+        state.over = -Double.infinity
     }
 
     private var group: KitNode?

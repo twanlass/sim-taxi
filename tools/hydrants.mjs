@@ -4,7 +4,7 @@
  *   node tools/hydrants.mjs
  */
 import * as THREE from 'three';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createBuildings } from '../src/city/buildings.js';
 import { createProps } from '../src/city/props.js';
 import { planHydrants, KERB_IN } from '../src/city/hydrants.js';
@@ -27,7 +27,7 @@ let offKerb = 0;
 let atCorner = 0;
 let sample = null;
 for (const seed of [296, 121, 7, 11, 23, 42]) {
-  const layout = createLayout(makeRng(seed));
+  const layout = nativeLayout(seed);
   setCityOccluders(createBuildings(makeRng(seed + 22), layout).mesh, createProps(makeRng(seed + 33), layout).mesh);
   const plan = planHydrants(makeRng(seed + 827), layout);
   counts.push(plan.length);

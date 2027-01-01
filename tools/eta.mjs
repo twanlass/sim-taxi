@@ -8,7 +8,7 @@
  * harder or easier than the curve says — which is exactly the sort of thing that has to be
  * measured rather than eyeballed.
  *
- *   node tools/eta.mjs [tripsPerCity] [cities]
+ *   node tools/eta.mjs [tripsPerRun] [runs]
  *
  * Drives the taxi to random intersections, records (blocks, turns) against the arrival time it
  * actually took, then least-squares fits
@@ -19,14 +19,14 @@
  * through the origin deliberately: a zero-block trip is a taxi already at the pin, and an
  * intercept would charge it for arriving.
  *
- * Cities, plural, for the same reason soak.mjs sweeps them: one city's arterial layout and signal
- * offsets shift trip times enough that a single-city fit is a fit to that city.
+ * On the game's one map, over several situations. It swept cities while the city was random, because a fit to one
+ * city is a fit to that city; now that is the one wanted.
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { createTraffic } from '../src/sim/traffic.js';
-import { createLayout } from '../src/city/layout.js';
-import { isCityConnected } from '../src/city/grid.js';
+import { NATIVE_CITY } from './nativecity.mjs';
+import { nativeLayout } from './nativelayout.mjs';
 import {
   findRoute, planOrigin, allIntersections, countTurns,
   SEC_PER_BLOCK, SEC_PER_TURN, SEC_PER_CROSSING, countCrossings,
@@ -36,26 +36,17 @@ import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
 // Matches the game's default so these numbers describe the game as played, not a denser city.
 const CARS = 7;
 const TRIPS = Number(process.argv[2] ?? 100);
-const CITIES = Number(process.argv[3] ?? 6);
-const FIRST_CITY = 71624;
-const CITY_STRIDE = 7919;
+const RUNS = Number(process.argv[3] ?? 6);      // situations on the game's one map
+const FIRST_RUN = 71624;
+const RUN_STRIDE = 7919;
 const STEP = 1 / 60;
 const TIMEOUT = 120;
 
-/** The city a run is played on, rerolled until it is actually drivable — as `main.js` does. */
-function cityFor(seed) {
-  for (let attempt = 0; attempt < 40; attempt++) {
-    createLayout(makeRng(seed + attempt));
-    if (isCityConnected()) return seed + attempt;
-  }
-  throw new Error(`no drivable city near seed ${seed}`);
-}
-
-/** One city's worth of samples: {blocks, turns, seconds} per completed trip. */
-function sample(citySeed) {
-  cityFor(citySeed);
-  const rng = makeRng(citySeed + 9001);
-  const traffic = createTraffic(makeRng(citySeed + 44), new THREE.Scene(), CARS);
+/** One situation's worth of samples: {blocks, turns, seconds} per completed trip. */
+function sample(run) {
+  nativeLayout(NATIVE_CITY);
+  const rng = makeRng(run + 9001);
+  const traffic = createTraffic(makeRng(run + 44), new THREE.Scene(), CARS);
   const taxi = traffic.taxi;
   traffic.warmup(10);
 
@@ -126,8 +117,8 @@ function grade(rows, a, b) {
 
 const rows = [];
 let missed = 0;
-for (let k = 0; k < CITIES; k++) {
-  const r = sample(FIRST_CITY + k * CITY_STRIDE);
+for (let k = 0; k < RUNS; k++) {
+  const r = sample(FIRST_RUN + k * RUN_STRIDE);
   rows.push(...r.out);
   missed += r.missed;
 }
@@ -141,7 +132,7 @@ const seconds = rows.map((r) => r.seconds).sort((x, y) => x - y);
 const blocks = rows.reduce((a, r) => a + r.blocks, 0) / rows.length;
 const turns = rows.reduce((a, r) => a + r.turns, 0) / rows.length;
 
-console.log(`${rows.length} trips over ${CITIES} cities (${missed} timed out)`);
+console.log(`${rows.length} trips over ${RUNS} situations (${missed} timed out)`);
 console.log(`  mean ${blocks.toFixed(2)} blocks, ${turns.toFixed(2)} turns, `
   + `${(seconds.reduce((a, b) => a + b, 0) / seconds.length).toFixed(1)}s `
   + `(median ${seconds[seconds.length >> 1].toFixed(1)}s, worst ${seconds[seconds.length - 1].toFixed(1)}s)`);

@@ -16,7 +16,8 @@
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { NATIVE_CITY } from './nativecity.mjs';
+import { nativeLayout } from './nativelayout.mjs';
 import { createGround } from '../src/city/ground.js';
 import { createBuildings } from '../src/city/buildings.js';
 import { createProps } from '../src/city/props.js';
@@ -26,14 +27,14 @@ import { createRink } from '../src/game/rink.js';
 import { createTaxiWatch, TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
 import { skateSolids } from '../src/city/skatepark.js';
 
-const seed = Number(process.argv[2] ?? 71624);
+const seed = Number(process.argv[2] ?? NATIVE_CITY);
 const results = [];
 const check = (name, pass, detail = '') => {
   results.push({ name, pass });
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
-const layout = createLayout(makeRng(seed));
+const layout = nativeLayout(seed);
 createGround(makeRng(seed + 11), layout);
 createBuildings(makeRng(seed + 22), layout);
 const props = createProps(makeRng(seed + 33), layout);

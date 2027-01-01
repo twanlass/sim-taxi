@@ -198,16 +198,59 @@ enum FarePointers {
         return out
     }
 
+    /// The controls' resting boxes (HUDLayout); nil on a TV, which draws none.
+    typealias Controls = (gas: CGRect, brake: CGRect, stick: CGRect)
+
     struct Aim: Equatable {
         var x: Double
         var y: Double
         var angleDeg: Double
     }
 
+    /// farepointers.js `controlCuts`: the band's two bottom corners, cut off by a line that keeps the drop-off's
+    /// arrow out from under the gas and brake, and the stick. It slides along the line, on the same ray.
+    /// Out is below the line, and with a second one (`and`) below both.
+    struct Cut { var ax: Double, ay: Double, bx: Double, by: Double; var and: [Double]? = nil }
+    static let CONTROL_CLEAR = 35.0
+    static let ARC_OVER_GAS = 23.0
+    static let CUT_RUN = 116.0
+    static let ROW_RUN = 90.0
+    static func controlCuts(minX: Double, maxX: Double, maxY: Double, cx: Double, cy: Double, gas: CGRect, brake: CGRect, stick: CGRect, aboard: CGRect? = nil) -> [Cut] {
+        // Never as high as the middle, where the ray starts: a phone 320 high has no room for the whole gap.
+        func over(_ top: Double) -> Double { max(cy + 8, top - CONTROL_CLEAR) }
+        var cuts = [Cut(ax: maxX, ay: over(Double(gas.minY) - ARC_OVER_GAS), bx: Double(brake.minX) - CUT_RUN, by: maxY),
+                Cut(ax: minX, ay: over(Double(stick.minY)), bx: Double(stick.maxX) + CUT_RUN, by: maxY)].filter { $0.ay < $0.by }
+        // Whoever and whatever is aboard, right of the stick: over the row, then down past the end of it, or level
+        // all the way across for a row that ends right of the middle.
+        if let aboard {
+            let y = over(Double(aboard.minY)), x = Double(aboard.maxX) + CONTROL_CLEAR
+            if y < maxY { cuts.append(Cut(ax: minX, ay: y, bx: maxX, by: y, and: x < cx ? [x, y, x + ROW_RUN, maxY] : nil)) }
+        }
+        return cuts
+    }
+    /// `clipToCuts`: how much of the ray from (cx, cy) by (rx, ry) is left before it meets a cut, 0 to 1.
+    static func clipToCuts(_ cx: Double, _ cy: Double, _ rx: Double, _ ry: Double, _ cuts: [Cut]) -> Double {
+        // The stretch of the ray that is below a line: where it goes under, and where it comes out.
+        func below(_ ax: Double, _ ay: Double, _ bx: Double, _ by: Double) -> (Double, Double) {
+            let down: Double = bx < ax ? -1 : 1
+            func past(_ x: Double, _ y: Double) -> Double { ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) * down }
+            let from = past(cx, cy), to = past(cx + rx, cy + ry), meets = from / (from - to)
+            if from >= 0 { return to >= 0 ? (0, 1) : (0, meets) }
+            return to > 0 ? (meets, 1) : (1, 1)
+        }
+        var t = 1.0
+        for c in cuts {
+            let a = below(c.ax, c.ay, c.bx, c.by), b = c.and.map { below($0[0], $0[1], $0[2], $0[3]) } ?? (0, 1)
+            if max(a.0, b.0) < min(a.1, b.1) { t = min(t, max(a.0, b.0)) }
+        }
+        return t
+    }
+
     /// `aim`: nil while the projected point `(sx, sy)` is on screen (the drop-off: inside the edge
     /// margin; a waiting rider: `RIDER_SEEN_INSET` inside the frame), else the pointer's place on the
     /// edge and its heading.
-    static func aim(sx: Double, sy: Double, w: Double, h: Double, safe: Speech.Insets, dropoff: Bool, edgeMargin: Double = EDGE_MARGIN) -> Aim? {
+    static func aim(sx: Double, sy: Double, w: Double, h: Double, safe: Speech.Insets, dropoff: Bool, edgeMargin: Double = EDGE_MARGIN,
+                    controls: Controls? = nil, aboard: CGRect? = nil) -> Aim? {
         let minX = safe.left + edgeMargin
         let maxX = w - safe.right - edgeMargin
         let minY = safe.top + edgeMargin
@@ -223,13 +266,17 @@ enum FarePointers {
         let reachY = dy > 0 ? maxY - cy : cy - minY
         let scale = min(abs(dx) > 1e-3 ? reachX / abs(dx) : Double.infinity,
                         abs(dy) > 1e-3 ? reachY / abs(dy) : Double.infinity)
-        return Aim(x: cx + dx * scale, y: cy + dy * scale, angleDeg: atan2(dy, dx) * 180 / Double.pi)
+        var clip = 1.0
+        if dropoff, let c = controls {
+            clip = clipToCuts(cx, cy, dx * scale, dy * scale, controlCuts(minX: minX, maxX: maxX, maxY: maxY, cx: cx, cy: cy, gas: c.gas, brake: c.brake, stick: c.stick, aboard: aboard))
+        }
+        return Aim(x: cx + dx * scale * clip, y: cy + dy * scale * clip, angleDeg: atan2(dy, dx) * 180 / Double.pi)
     }
 
     /// The pointer under a finger, if the pointers take taps (`#fare-pointers.can-tap`, narrow only,
     /// and not under `hud-away`): each one's `::before` pad, `inset: -8px` round its box, turned with
     /// it. Last drawn is on top, so searched from the end.
-    static func hit(_ p: CGPoint, _ pointers: [HUDModel.FarePointer], w: Double, h: Double, safe: Speech.Insets) -> HUDModel.FarePointer? {
+    static func hit(_ p: CGPoint, _ pointers: [HUDModel.FarePointer], w: Double, h: Double, safe: Speech.Insets, controls: Controls?, aboard: CGRect? = nil) -> HUDModel.FarePointer? {
         for pointer in pointers.reversed() {
             if let e = pointer.edge {
                 // The edge pie's arrow (or the bare icon): a 32px box whatever size it is drawn, turned with it, plus the same 8px pad.
@@ -241,7 +288,7 @@ enum FarePointers {
                 continue
             }
             if !pointer.dropoff && pointer.edgePie { continue }
-            guard let aim = aim(sx: pointer.screen.x, sy: pointer.screen.y, w: w, h: h, safe: safe, dropoff: pointer.dropoff) else { continue }
+            guard let aim = aim(sx: pointer.screen.x, sy: pointer.screen.y, w: w, h: h, safe: safe, dropoff: pointer.dropoff, controls: controls, aboard: aboard) else { continue }
             let half = (pointer.dropoff ? DROPOFF_SIZE : PIN_SIZE) / 2 + 8
             let a = -aim.angleDeg * Double.pi / 180
             let dx = Double(p.x) - aim.x, dy = Double(p.y) - aim.y

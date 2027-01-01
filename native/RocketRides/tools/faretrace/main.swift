@@ -198,7 +198,7 @@ do {
         let st = waves.state
         row.append(("state", .a([.i(st.wave), .i(st.cleared), r(st.heat), r(st.holdUntil), .i(st.best)])))
         row.append(("read", .a([.i(waves.kerb()), r(waves.gap(hp)), .b(waves.holding(elapsed)), r(waves.breakLeft(elapsed)),
-                                .b(waves.clocksHeld(elapsed)), r(waves.heat(hp))])))
+                                .b(waves.clocksHeld(elapsed)), r(waves.heat(hp)), r(waves.street()?.gap ?? 0)])))
         emit(row)
     }
 }

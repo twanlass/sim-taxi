@@ -246,6 +246,7 @@ check('the boards\' top faces point at the sky', up > 0 && down === 0, `${up} up
 // --- The plow -----------------------------------------------------------------------------------
 
 const { cityFor } = await import('./autoplay.mjs');
+const { NATIVE_CITY } = await import('./nativecity.mjs');
 const { createTraffic } = await import('../src/sim/traffic.js');
 const { createPlow, PLOWED } = await import('../src/game/plow.js');
 const { createFareSystem } = await import('../src/game/fares.js');
@@ -260,9 +261,9 @@ check('the blade clears a lane-wide swath', swath.trackAt(0, 30) >= PLOWED && sw
   `${swath.trackAt(0, 30).toFixed(2)} mid, ${swath.trackAt(0, 30.9).toFixed(2)} at 0.9 out`);
 check('and nothing past its edge', swath.trackAt(0, 32) < 0.05, swath.trackAt(0, 32).toFixed(2));
 
-cityFor(71624);
+cityFor(NATIVE_CITY);
 const plowScene = new THREE.Scene();
-const plowTraffic = createTraffic(makeRng(71624 + 44), plowScene, 60);
+const plowTraffic = createTraffic(makeRng(NATIVE_CITY + 44), plowScene, 60);
 plowTraffic.warmup(20);
 const plowSnow = createSnow({ pin: 1 });
 const thrown = [];
@@ -296,7 +297,7 @@ santaFig.setSanta(false);
 check('and comes off again', santaFig.look !== SANTA && santaFig.look.top === underneath.top);
 
 const playSanta = (on) => {
-  const fs = createFareSystem(makeRng(71624 + 55), plowScene, { santaOn: () => on, quest: () => true });
+  const fs = createFareSystem(makeRng(NATIVE_CITY + 55), plowScene, { santaOn: () => on, quest: () => true });
   let santas = 0;
   let ordinary = 0;
   for (let f = 0; f < 60 * 240; f++) {

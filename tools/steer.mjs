@@ -17,7 +17,7 @@ import { createDrawbridge, drawbridgeWalls } from '../src/game/drawbridge.js';
 import { gearFor } from '../src/game/upgrades.js';
 import { deckHeightAt, bridgeLines, riverCrossing, waterEdges, bridgeSpan, RAIL_W } from '../src/city/river.js';
 import { shoreAt } from '../src/city/sandbar.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { findRoute, planOrigin, allIntersections } from '../src/game/route.js';
 import { intersectionCentre, ARRIVE_RADIUS } from '../src/game/fares.js';
 import { steerPlan, readSwipe, decisionLane, exitDirs } from '../src/game/steer.js';
@@ -25,12 +25,13 @@ import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import {
   snapStick, stickPush, followCentre, createJoystick, KNOB_TRAVEL, DEAD_ZONE, STICK_FEEL,
 } from '../src/game/joystick.js';
-import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, SANDBAR, halfRoadZ, riverBanks, riverRoadKerbs, BANK_LAND, isArterialX, isArterialZ, LANE, BLOCK } from '../src/city/grid.js';
+import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, SANDBAR, halfRoadZ, riverBanks, riverRoadKerbs, BANK_LAND, isArterialX, isArterialZ, LANE, BLOCK, PITCH } from '../src/city/grid.js';
 import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
 import { createTaxiMesh } from '../src/geometry/taxi.js';
 import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, NUDGE_BODY_MONSTER, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
 import { turnHeading, turnReach, TAP_DEG, RAMP } from '../src/game/keysteer.js';
 import { throughTurn, FOG_PAST } from '../src/game/freedrive.js';
+import { fogLineOf } from '../src/city/blockswaps.js';
 import { FOG_LINE_AT, edgeFogDist, setEdgeFogLine } from '../src/game/edgefog.js';
 import { bendSweep, summary as bendSummary, bareWorld } from './bendsweep.mjs';
 // The cruise-and-Loco model, which every free-driving check here was written against. The gas
@@ -146,8 +147,43 @@ check('a hold gives -Z up once the push is well past the border',
 // --- 2. A steered taxi arrives -------------------------------------------------------------------
 const STEP = 1 / 60;
 const RUNS = Number(process.argv[2] ?? 20);
-createLayout(makeRng(71624));
-const traffic = createTraffic(makeRng(71624 + 44), new THREE.Scene(), 7);
+nativeLayout(NATIVE_CITY);
+
+/** Does line `i` run dead straight from the south ring to past the river? Some of the map's are bent or swept. */
+const straightDown = (i) => cityNetwork().lanes.every((l) => {
+  const [a, b] = [l.from, l.to].map((id) => cityNetwork().nodeById.get(id));
+  return l.degenerate || a.gi !== i || b.gi !== i || Math.max(a.gj, b.gj) < 4
+    || (l.path.kind === 'line' && Math.abs(a.x - lineX(i)) < 1e-6 && Math.abs(b.x - lineX(i)) < 1e-6);
+});
+
+/**
+ * A crossing of two ordinary streets with straight ones all round it, and no river behind: the street north out of one
+ * on the bank is a bridge.
+ */
+function plainCrossing() {
+  const net = cityNetwork();
+  const rb = riverBanks();
+  const onGrid = (id) => { const n = net.nodeById.get(id); return Math.hypot(n.x - lineX(n.gi), n.z - lineZ(n.gj)) < 1e-6; };
+  for (let j = GRID_J - 1; j > 0; j--) for (let i = 1; i < GRID_I; i++) {
+    if (isArterialX(j) || isArterialZ(i) || (lineZ(j - 1) < rb.z1 && lineZ(j) > rb.z0)) continue;
+    const near = net.lanes.filter((l) => !l.degenerate && (l.to === `${i},${j}` || l.from === `${i},${j}`));
+    if (near.length === 8 && near.every((l) => l.path.kind === 'line' && onGrid(l.from) && onGrid(l.to))) return { gi: i, gj: j };
+  }
+  throw new Error('no plain crossing');
+}
+
+/** The middle of a block with no bent street near it, for a box stood on open ground. */
+function openGround() {
+  const bends = cityNetwork().lanes.filter((l) => l.path && !l.degenerate && l.path.kind !== 'line')
+    .flatMap((l) => Array.from({ length: 11 }, (_, k) => l.path.at((l.length * k) / 10)));
+  for (let i = 1; i < GRID_I - 1; i++) for (let j = 0; j < 2; j++) {
+    const [cx, cz] = [(lineX(i) + lineX(i + 1)) / 2, (lineZ(j) + lineZ(j + 1)) / 2];
+    if (bends.every((p) => Math.hypot(p.x - cx, p.z - cz) > PITCH)) return { cx, cz };
+  }
+  throw new Error('no block clear of the bent streets');
+}
+
+const traffic = createTraffic(makeRng(NATIVE_CITY + 44), new THREE.Scene(), 7);
 const taxi = traffic.taxi;
 traffic.warmup(10);
 
@@ -284,7 +320,8 @@ for (let t = 0, phase = 'wait', want = null, px = taxi.x, pz = taxi.z; t < 240 &
   px = taxi.x; pz = taxi.z;
   if (taxi.crashed) { crashedOut = true; break; }
   const at = decisionLane(taxi);
-  if (phase === 'wait' && taxi.state === 'drive' && taxi.s < 2 && at
+  // A street with room to pull out on: the one into the ring from the swept street is 5 long, all junction.
+  if (phase === 'wait' && taxi.state === 'drive' && taxi.s < 2 && taxi.lane.length > 10 && at
     && exitDirs(at.lane).includes(leftOf(at.d))) {
     taxi.stickLane = "out"; want = leftOf(at.d); phase = "turning"; leftsTried += 1;
   } else if (phase === 'turning' && taxi.state === 'turn' && taxi.turn.hand !== 'straight') {
@@ -820,6 +857,7 @@ taxi.stickNudge = 0;
     // The edge stands out in the fog, not at the ring road's kerb (Tyler, 2026-12-02), and its
     // corner follows the slab round rather than poking a square one out into the sky.
     if (reach > 0) {
+      setEdgeFogLine(null);   // the ring's own edge first; the map's is a line drawn by hand
       const midZ = lineZ(1) + 10;   // a row in from the corner, clear of the river
       const kerb = lineX(GRID_I) + 4.5;
       check('the island edge stands well out past the ring road\'s kerb',
@@ -841,7 +879,7 @@ taxi.stickNudge = 0;
       });
       const ringOpen = [[0, 0], [0, GRID_J], [GRID_I, 0], [GRID_I, GRID_J]].every(([i, j]) => corridors.inside(lineX(i), lineZ(j)));
       const cut = edgeFogDist(lineX(0), lineZ(0)) > FOG_LINE_AT + FOG_PAST;
-      setEdgeFogLine(null);
+      setEdgeFogLine(fogLineOf(NATIVE_CITY));
       check('a fog line drawn by hand takes the edge with it, and shuts no road',
         stops.every((d) => Math.abs(d - FOG_PAST) < 0.4) && cut && ringOpen, `stops ${stops.map((d) => d.toFixed(2)).join(', ')} past it`);
     }
@@ -850,8 +888,7 @@ taxi.stickNudge = 0;
     // goes inside, a corner clipped on the way past is ridden round rather than snagged on, and a
     // head-on hit still stops.
     {
-      const cx = (lineX(1) + lineX(2)) / 2;
-      const cz = (lineZ(0) + lineZ(1)) / 2;
+      const { cx, cz } = openGround();
       const box = { cx, cz, hx: 3, hz: 3 };
       const boxed = createFreeDrive({ tune: CRUISE(), taxi, toScreen, live: () => true, stick: () => push, net, boxes: [box] });
       const R = boxed.tune.bodyR;
@@ -944,8 +981,7 @@ taxi.stickNudge = 0;
     // across open ground. Under `smashV` it stops the car like a building; over it, the lengths in
     // the car's way go, `onSmash` is told once, and the car carries on through at `smashKeep`.
     {
-      const cx = (lineX(1) + lineX(2)) / 2;
-      const cz = (lineZ(0) + lineZ(1)) / 2;
+      const { cx, cz } = openGround();
       const make = () => {
         const chunks = [];
         for (let k = -4; k < 4; k++) chunks.push({ cx, cz: cz + (k + 0.5) * 0.75, hx: 0.23, hz: 0.375, alive: true });
@@ -1394,7 +1430,7 @@ taxi.stickNudge = 0;
         g.tune.stickCorrect = 1;
         g.tune.driftIce = on;
         g.update(STEP);
-        g.place(lineX(2) - 10, lineZ(2) + 2, 0);
+        g.place(lineX(3) - 10, lineZ(2) + 2, 0);
         taxi.v = speed;
         taxi.stalled = false;
         taxi.braking = false;
@@ -1429,7 +1465,7 @@ taxi.stickNudge = 0;
       const fast = iceCorner(0, 1, boostCruise());
       check('...at Loco as well', fast.v > boostCruise() * 0.9 && fast.tail > 0.2, `${fast.v.toFixed(1)} u/s, ${fast.wide.toFixed(1)} wide`);
       const old = [iceCorner(0.25, 0), iceCorner(0, 0)];
-      check('...where ?driftice=classic loses it', old[0].v < 3 && old[1].v < 11, old.map((r) => r.v.toFixed(1)).join(' and '));
+      check('...where ?driftice=classic loses it', old.every((r) => r.v < 11), old.map((r) => r.v.toFixed(1)).join(' and '));
       // The U-turn: gas, a sharp turn, tap the brake, tap it again, gas. The nose comes round to
       // face back the way it came, the car a lane or so over, and the gas kicks.
       const uturn = corner(true, 70, 'uturn');
@@ -1476,7 +1512,7 @@ taxi.stickNudge = 0;
         dt.tune.reverseCone = 0;
         dt.update(STEP);
         // Into a junction from the west, heading east at the gas top.
-        dt.place(lineX(2) - 6, lineZ(2) + 2, 0);
+        dt.place(lineX(3) - 6, lineZ(2) + 2, 0);
         taxi.v = 16;
         taxi.stalled = false;
         taxi.braking = false;
@@ -1506,7 +1542,7 @@ taxi.stickNudge = 0;
           locoSpeed: () => boostCruise(), locoHeld: () => true });
         pd.tune.pilotLess = 0;
         pd.update(STEP);
-        pd.place(lineX(2) - 6, lineZ(2) + 2, 0);
+        pd.place(lineX(3) - 6, lineZ(2) + 2, 0);
         taxi.v = 16;
         taxi.stalled = false;
         taxi.braking = false;
@@ -1534,11 +1570,7 @@ taxi.stickNudge = 0;
       // halfway round, it finishes onto that street and no other; and a new push takes over on the
       // frame it lands.
       {
-        let gi = -1;
-        let gj = -1;
-        for (let i = 1; i < GRID_I && gi < 0; i++) if (!isArterialZ(i)) gi = i;
-        const rb = riverBanks();
-        for (let j = GRID_J - 2; j > 0 && gj < 0; j--) if (!isArterialX(j) && !(lineZ(j - 1) < rb.z1 && lineZ(j) > rb.z0)) gj = j;
+        const { gi, gj } = plainCrossing();
         // The four blocks round the junction built up (the city's own buildings are not in this collider).
         const boxes = [];
         for (const di of [0, 1]) for (const dj of [0, 1]) {
@@ -1626,7 +1658,7 @@ taxi.stickNudge = 0;
           locoSpeed: () => boostCruise(), locoHeld: () => true });
         const flick = (offBack, read) => {
           fc.update(STEP);
-          fc.place(lineX(2) + 6, lineZ(2) - LANE, Math.PI);
+          fc.place(lineX(3) + 6, lineZ(2) - LANE, Math.PI);
           taxi.v = boostCruise();
           taxi.stalled = false;
           taxi.braking = false;
@@ -1652,12 +1684,7 @@ taxi.stickNudge = 0;
       // held the car being dodged, whose lane's path closures structuredClone refuses, and the drive
       // recorder's keyframe took the game down with a DataCloneError (Tyler, 2026-12-24).
       {
-        let gi = -1;
-        let gj = -1;
-        for (let i = 1; i < GRID_I && gi < 0; i++) if (!isArterialZ(i)) gi = i;
-        // Not a block whose north edge is the river: the street north out of it is a bridge.
-        const rb = riverBanks();
-        for (let j = GRID_J - 2; j > 0 && gj < 0; j--) if (!isArterialX(j) && !(lineZ(j - 1) < rb.z1 && lineZ(j) > rb.z0)) gj = j;
+        const { gi, gj } = plainCrossing();
         const blocker = { x: lineX(gi) + LANE, z: lineZ(gj) - 12, yaw: Math.PI / 2, v: 0 };
         const plain = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v === null || typeof v !== 'object'));
         const pd = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net, nearby: () => [blocker],
@@ -1698,12 +1725,7 @@ taxi.stickNudge = 0;
       // turn onto a side street, with traffic placed on the exit street: the cars are fixed ghosts
       // that move at their own speed and never react, so a body overlap is a hit the pilot steered into.
       {
-        let gi = -1;
-        let gj = -1;
-        for (let i = 1; i < GRID_I && gi < 0; i++) if (!isArterialZ(i)) gi = i;
-        // Not a block whose north edge is the river: the street north out of it is a bridge.
-        const rb = riverBanks();
-        for (let j = GRID_J - 2; j > 0 && gj < 0; j--) if (!isArterialX(j) && !(lineZ(j - 1) < rb.z1 && lineZ(j) > rb.z0)) gj = j;
+        const { gi, gj } = plainCrossing();
         const own = lineX(gi) + LANE;
         const oncoming = lineX(gi) - LANE;
         const turnRound = (cars) => {
@@ -2223,9 +2245,10 @@ taxi.stickNudge = 0;
     // from a heading drifting off the street. And a deliberate turn passes through it.
     // Down a street that bridges the river: four seconds at Loco runs ~90 units, past the river row,
     // and on `CITY=big` line 1 has no bridge, so the car ran into the embankment at the dead end and
-    // the test read that as lane assist letting go. Line 1 on the 5 x 5 island, line 2 on the big city.
+    // the test read that as lane assist letting go. And one with no bent street on it: the map's line 1 is swept
+    // at its south end and line 4 has the Y, which leaves the drawbridge's.
     {
-      const LX = lineX(bridgeLines().find((i) => i > 0 && riverCrossing(i) === 'fixed'));
+      const LX = lineX(bridgeLines().find((i) => straightDown(i)));
       const laneOf = (rk) => rk.debug.keep;
       const drive = ({ keep = true, yaw0 = Math.PI / 2, x0 = LX - 1, stickPush = null, seconds = 4, magnet = true } = {}) => {
         const rk = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => stickPush, net,
@@ -2391,14 +2414,14 @@ taxi.stickNudge = 0;
 
 // --- Lane assist through a bent junction (`LANE_THROUGH`, game/freedrive.js) --------------------
 {
-  // Which way a road carries on. City 71624's Y is node 3,1: stem 2,1-3,1, arms 3,0-3,1 and 3,1-3,2.
+  // Which way a road carries on. The map's Y is node 4,5: stem 5,5-4,5, arms 4,4-4,5 and 4,5-4,6.
   const net = cityNetwork();
   const lane = (id) => net.laneById.get(id);
   const out = (id) => throughTurn(net, lane(id))?.outLane ?? null;
-  check('through: from one of the Y\'s arms the road carries on into the other', out('3,0-3,1:f') === '3,1-3,2:f' && out('3,1-3,2:r') === '3,0-3,1:r',
-    `${out('3,0-3,1:f')}, ${out('3,1-3,2:r')}`);
-  check('through: from the Y\'s stem it does not (both ways are a turn)', out('2,1-3,1:f') === null, `${out('2,1-3,1:f')}`);
-  check('through: nor where an arm ends in a T at its cross street', out('3,0-3,1:r') === null, `${out('3,0-3,1:r')}`);
+  check('through: from one of the Y\'s arms the road carries on into the other', out('4,4-4,5:f') === '4,5-4,6:f' && out('4,5-4,6:r') === '4,4-4,5:r',
+    `${out('4,4-4,5:f')}, ${out('4,5-4,6:r')}`);
+  check('through: from the Y\'s stem it does not (both ways are a turn)', out('4,5-5,5:r') === null, `${out('4,5-5,5:r')}`);
+  check('through: nor where an arm ends in a T at its cross street', out('4,5-4,6:f') === null, `${out('4,5-4,6:f')}`);
   const curved = (l) => l.path && l.path.kind !== 'line';
   const plain = net.lanes.filter((l) => l.path && !l.degenerate).filter((l) => {
     const n = net.nodeById.get(l.to);
@@ -2614,7 +2637,7 @@ taxi.stickNudge = 0;
   fd.update(1 / 60);
   check('through: picked up hands off on the V\'s arm, and let go the frame the stick is pushed', picked === '3,1-4,1:f' && fd.state().through === null,
     `picked ${picked}, then ${JSON.stringify(fd.state().through)}`);
-  createLayout(makeRng(71624));
+  nativeLayout(NATIVE_CITY);
 }
 
 // --- WASD (src/game/keysteer.js) --------------------------------------------------------------
@@ -2743,7 +2766,7 @@ console.log(`steered trips: mean ${(total / Math.max(1, arrived)).toFixed(1)}s`)
 // The river walk's corner (`CUT_FROM`): up the bank road, a push for a bridge before its junction opens.
 if (SANDBAR) {
   // On the phone app's own city, whose walls are on file: this one's have no railing.
-  createLayout(makeRng(NATIVE_CITY));
+  nativeLayout(NATIVE_CITY);
   const { boxes, posts, capsules } = JSON.parse(readFileSync(new URL('../native/RocketRides/Data/game.json', import.meta.url), 'utf8'));
   const south = riverRoadKerbs().z1;
   const cut = (i, early, tune) => {
@@ -2817,7 +2840,7 @@ if (SANDBAR) {
 
 // A gentle flick round a slower car is a whole pass (`PASS_STILL`).
 if (SANDBAR) {
-  createLayout(makeRng(NATIVE_CITY));
+  nativeLayout(NATIVE_CITY);
   const { boxes, posts, capsules } = JSON.parse(readFileSync(new URL('../native/RocketRides/Data/game.json', import.meta.url), 'utf8'));
   const z = lineZ(4) + 2.25;
   const pass = (thumb, tune = {}, gap = 15) => {

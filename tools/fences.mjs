@@ -3,7 +3,7 @@
  *
  *   node tools/fences.mjs
  */
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createBuildings } from '../src/city/buildings.js';
 import { createProps } from '../src/city/props.js';
 import { planFences } from '../src/city/fences.js';
@@ -29,7 +29,7 @@ let inTrunk = 0;
 let sample = null;
 // 296 and 121 have a V, and so the alley; the rest are here for their courts.
 for (const seed of [296, 121, 7, 11, 23, 42, 49, 88]) {
-  const layout = createLayout(makeRng(seed));
+  const layout = nativeLayout(seed);
   const city = createBuildings(makeRng(seed + 22), layout);
   const props = createProps(makeRng(seed + 33), layout);
   const plan = planFences(layout, props, city.mesh);

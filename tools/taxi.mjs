@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { createTraffic } from '../src/sim/traffic.js';
-import { createLayout } from '../src/city/layout.js';
+import { NATIVE_CITY } from './nativecity.mjs';
+import { nativeLayout } from './nativelayout.mjs';
 
 // Matches the game's default so these numbers describe the game as played, not a denser city.
 const CARS = 7;
@@ -19,8 +20,8 @@ const STEP = 1 / 60;
 const TIMEOUT = 120;          // seconds of sim time allowed per fare
 
 const rng = makeRng(9001);
-createLayout(makeRng(71624));   // registers closed road segments before anything spawns
-const traffic = createTraffic(makeRng(71624 + 44), new THREE.Scene(), CARS);
+nativeLayout(NATIVE_CITY);   // registers closed road segments before anything spawns
+const traffic = createTraffic(makeRng(NATIVE_CITY + 44), new THREE.Scene(), CARS);
 const taxi = traffic.taxi;
 traffic.warmup(10);
 

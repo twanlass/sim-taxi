@@ -11,6 +11,7 @@ import {
   ARRIVE_RADIUS, blockDistance, cornerFor, cornerSeen, intersectionCentre,
   onParkBlock, onWaterBlock, onSameBlock,
 } from './fares.js';
+import { BUZZ_SECS, KEPT_SECS } from './letterhunt.js';
 
 // The lunch rush: an off-duty event (game/breakevents.js). Tyler, 2026-12-24: "a busy lunch time
 // delivery; you pick up ~3 burgers and need to drop them around town". And 2026-12-29, for the shape it has
@@ -59,15 +60,17 @@ const MIN_APART = 2;
  * About 4 s from the kerb to the road where a burger of your own takes 11.6: the wait is not the event.
  */
 export const LUNCH_VISIT = Object.freeze({
-  cap: 6.5, lane: 7, exit: 9, accel: 16, brake: 18, behind: 8, ahead: 7, dwell: 1.6,
+  cap: 6.5, lane: 7, exit: 9, accel: 16, brake: 18, behind: 8, ahead: 7, dwell: 1.9,
 });
 /**
  * One order out of the window every so often, and how long each is in the air. The taxi stands under the
- * lane's awning, which hides anything flown straight across: they swing `LOAD_OUT` toward the camera, big.
+ * lane's awning, which hides anything flown straight across: they swing `LOAD_OUT` toward the camera, big,
+ * and go up twice as far, because a swing toward the camera is also a drop down the screen: at 2.4 the two
+ * cancelled and the food hung over the roof. One lands before the next leaves, or five read as one flickering pile.
  */
-const LOAD_EVERY = 0.26;
-const LOAD_FLY = 0.5;
-const LOAD_ARC = 2.4;
+const LOAD_EVERY = 0.36;
+const LOAD_FLY = 0.34;
+const LOAD_ARC = 5;
 const LOAD_OUT = 2.6;
 const LOAD_SCALE = 1.3;
 /** The throw to whoever ordered it, then their little dance, then they are off. */
@@ -164,6 +167,10 @@ export function createLunchRush({ scene, rng, pickup, window: hatch = null, look
     /** Fed or let down, and not gone yet: a drop with `since`, `fed` and where the throw came `from`. */
     leaving: [],
     delivered: 0,
+    /** How many orders went out, and when the time ran out: for `timer`. */
+    total: 0,
+    /** `elapsed` when the last one finished. */
+    over: -Infinity,
     /** Seconds since the taxi stopped at the window, or null; and how many orders are in the car. */
     loading: null,
     loaded: 0,
@@ -231,6 +238,7 @@ export function createLunchRush({ scene, rng, pickup, window: hatch = null, look
       }
       return { i: s.i, j: s.j, pin, x: corner.x, z: corner.z, age: -0.12 * k };
     });
+    state.total = spots.length;
     state.limit = classic ? CLASSIC_SECONDS : lunchSeconds(pickup, spots);
     state.clock = state.limit;
     state.delivered = 0;
@@ -242,6 +250,7 @@ export function createLunchRush({ scene, rng, pickup, window: hatch = null, look
     hide(offer);
     state.phase = 'idle';
     state.loading = null;
+    if (type === 'finished') state.over = state.elapsed;
     return { type, delivered: state.delivered, ...extra };
   }
   /** Off the list, and off the corner once they have had their moment. */
@@ -446,17 +455,26 @@ export function createLunchRush({ scene, rng, pickup, window: hatch = null, look
       }
       return best;
     },
-    /** The shift bar's words while it runs. */
+    /** What the shift bar counts down and up, in a shift's own place (game/shiftpaper.js): from the last order into the taxi.
+     *  Once it is over the last of both stay up, `spent`, until the next shift; out of time, the 3D clock springs open first. */
+    timer() {
+      const on = state.phase === 'run' || (state.phase === 'order' && state.drops.length);
+      const since = state.elapsed - state.over;
+      if (!on && since >= KEPT_SECS) return null;
+      const spent = !on && (state.delivered === state.total || since >= BUZZ_SECS);
+      return { name: 'Lunch rush', left: state.clock, done: state.delivered, goal: state.total, mark: 'food', spent };
+    },
+    /** The old bars' words while it runs. How many are left is the discs by the stick (game/loaddiscs.js). */
     label() {
       if (state.phase === 'order' && !state.drops.length) return 'Lunch rush · Order up!';
-      if (state.phase !== 'run' && state.phase !== 'order') return null;
-      const n = state.drops.length;
-      return `Lunch rush · ${n} ${n === 1 ? 'bag' : 'bags'} · ${Math.ceil(state.clock)}`;
+      return state.phase === 'run' || state.phase === 'order' ? 'Lunch rush' : null;
     },
+    /** Its clock beside them, in whole seconds, or null. */
+    seconds: () => (state.phase === 'run' || (state.phase === 'order' && state.drops.length) ? Math.ceil(state.clock) : null),
     settleMarkers() {
       offer.ring?.settle?.();
       for (const pin of pads) pin.ring?.settle?.();
     },
-    reset() { update(0, null, { over: true }); state.elapsed = 0; },
+    reset() { update(0, null, { over: true }); state.elapsed = 0; state.over = -Infinity; },
   };
 }

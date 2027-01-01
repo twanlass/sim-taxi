@@ -31,8 +31,10 @@ struct DayCardView: View {
                             .frame(height: subSize)
                     }
                 }
-                .frame(width: vw, height: layout.size.height, alignment: card.compact ? .top : .center)
+                // Inside the frame: padding on a view already the screen's height makes it taller than the screen, and
+                // the stack centres that, so half the drop was lost and the card sat over the shift bar.
                 .padding(.top, card.compact ? layout.safe.top + 0.19 * layout.size.height : 0)
+                .frame(width: vw, height: layout.size.height, alignment: card.compact ? .top : .center)
             }
             .contentShape(Rectangle())
             .onTapGesture { if !card.compact { leave(card.id) } }

@@ -400,6 +400,7 @@ final class Game {
             }
             // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
             o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
+            o.hailer = { [unowned self] in self.robotaxis?.hailer() }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
             o.reserved = { [unowned self] in self.errands?.parcels.occupiedSpots() ?? [] }   // L1648
             o.santaOn = { [unowned self] in self.weather?.holiday ?? false }                  // L1645: the holidays
@@ -1119,6 +1120,7 @@ final class Game {
         h.irisStart = { [unowned self] in self.nearMissIris(); self.crash?.irisStart() }
         h.modeChosen = { [unowned self] in self.fitSavedParts() }
         h.offDutyLabel = { [unowned self] in self.offDuty?.label() }
+        h.offDutyClock = { [unowned self] in self.offDuty?.seconds() }
         h.irisTick = { [unowned self] in self.crash?.irisTick() }
         let stills = ["still", "steps", "pickup", "drive"].contains { UserDefaults.standard.object(forKey: $0) != nil }
         // The stills aids stand in for the web's shot mode, which is unranked: no Game Center score.
@@ -1341,6 +1343,11 @@ final class Game {
         if crash?.reels?.frame(wallDt) == true { onCardFrame?(wallDt); return }
         // A finished or starting shift, once it is black: nothing steps. The radio plays on; the engine does not.
         let slow = shiftDone.scale() * shiftStart.scale() * shiftStrips.scale()
+        if slow == 0 && shiftStrips.isUp(.event) {
+            // An event's bad news: the same freeze, with nothing wiped.
+            onSound?(.still)
+            return
+        }
         if slow == 0 {
             // Last shift's paint, and at the start of the next what the break laid.
             parts?.trail.wipe()

@@ -239,8 +239,8 @@ import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATH
 import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
 import { createLookDeck } from './geometry/people.js';
-import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
-import { createLetterHunt, letterBridges, letterStreets, HUNT_WORD } from './game/letterhunt.js';
+import { createSantaRun } from './game/santarun.js';
+import { createLetterHunt, letterBridges, letterStreets, HUNT_WORD, BUZZ_SECS } from './game/letterhunt.js';
 import { createLetterWord } from './game/letterword.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
@@ -1960,6 +1960,11 @@ const eventShut = (name) => storyOnlyEvents() && !breakEvents.open(name);
 const breakEndClassic = new URLSearchParams(window.location.search).get('breakend') === 'classic';
 // How long an event's result gets before the shift's screen takes over: its card and its money.
 const EVENT_BEAT = 2.5;
+// ...and one with a newspaper of its own: out of time the clock springs open, the paper stops the game until a tap
+// (game/shiftstrips.js `event`), and the rest, in sim time, is that paper gone before the next shift's lands.
+const PAPER_BEAT = BUZZ_SECS + 0.6;
+// A win's paper lets the last hand-over be seen first.
+const WIN_BEAT = 0.9;
 // ...and a delivered robber's starts once they are in a police car, if the player stays to watch: the arrest
 // is the end of that event. About 11 s; driving off out of sight of it starts the beat there and then. This
 // is the most it waits, and ARREST_START the most with nobody at the corner yet: no car goes into a junction
@@ -2005,7 +2010,7 @@ const arrestInShot = () => {
 /** Every live frame, after the events have had theirs: one that has just ended ends the break. */
 function endBreakAfterEvent(dt) {
   const on = offDutyEventOn();
-  if (eventWasOn && !on && callBreak(EVENT_BEAT)) arrestWatch = ARREST_WATCH;
+  if (eventWasOn && !on && callBreak(eventPaper ? PAPER_BEAT : EVENT_BEAT)) arrestWatch = ARREST_WATCH;
   eventWasOn = on;
   const late = arrestWatch < ARREST_WATCH - ARREST_START && robbery?.arrest.state.phase === 'converge';
   arrestWatch = arrestInShot() && !late ? Math.max(0, arrestWatch - dt) : 0;
@@ -2069,6 +2074,8 @@ const partLoss = PARTS_HOLD ? null : createPartLoss({
     dust.burst(at.x, at.z, 0, 6, 0.35);
   },
 });
+// Shifts with robo-taxis leave fewer riders on the street (shiftplan.js `streetFor`), wherever robo-taxis do come.
+const roboHails = ['robotaxi', 'shiftrobos'].every((name) => new URLSearchParams(window.location.search).get(name) !== 'classic');
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
   race: riderRace,
   waves: () => (wavesOn() ? waves : null),
@@ -2077,6 +2084,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   ejector,
   dancingAt,
   clockHeld: (fare) => !ridersClassic && Boolean(roboClaimOf(fare)),
+  hailer: roboHails ? () => robotaxis?.hailer() ?? null : null,
   rating: ratingOn,
   god: GOD,
   // When the next rider turns up around a drop-off — BEAT_WEIGHTS in game/fares.js.
@@ -4899,24 +4907,28 @@ function updateLunchRush(dt) {
   const lot = burgerRun ? { holds: burgerRun.holdsTaxi(), window: burgerRun.atWindow() } : null;
   for (const e of lunchRush.update(dt, traffic.taxi, { open, taken, over: fares.state.gameOver, lot })) {
     if (e.type === 'reached') startLunch();
-    else if (e.type === 'loaded') haptic('parcel-in');
+    else if (e.type === 'loaded') {
+      haptic('parcel-in');
+      cargoChip?.setCarrying(true, 'food', e.count);
+    }
     else if (e.type === 'started') {
       breakEvents.take();
       shiftCard('Lunch rush!', lunchRush.classic ? `${e.bags} orders before they go cold` : `Drop off ${e.bags} orders`);
       haptic('parcel-in');
       flashTaxi();
-      cargoChip?.setCarrying(true, 'food');
+      cargoChip?.setCarrying(true, 'food', e.bags);
     } else if (e.type === 'delivered') {
       fares.credit(e.value);
       popEarning(e.value);
       haptic('parcel-out');
+      if (e.left) cargoChip?.setCarrying(true, 'food', e.left);
     } else if (e.type === 'finished') {
       if (e.bonus > 0) {
         fares.credit(e.bonus);
         popEarning(e.bonus);
       }
-      shiftCard(e.cleared ? 'All delivered!' : 'Lunch went cold', e.cleared
-        ? `Bonus $${e.bonus}` : `${e.delivered} of ${e.delivered + e.cold} delivered`);
+      const of = e.delivered + (e.cold ?? 0);
+      eventPaper = { title: e.cleared ? 'LUNCH IS SERVED!' : 'LUNCH WENT COLD!', line: `${e.delivered} of ${of} delivered`, good: e.cleared, of: lunchRush, age: 0 };
       haptic(e.cleared ? 'perfect' : 'snap');
       lunchChipOff();
     } else if (e.type === 'withdrawn') lunchChipOff();
@@ -4949,12 +4961,25 @@ function updateSantaRun(dt) {
       popLabel('Ho ho ho!');
       haptic('perfect');
     } else if (e.type === 'finished') {
-      shiftCard(e.lost === 0 ? 'Every present back!' : 'Presents', `${e.returned} of ${e.thrown} back · $${e.returned * PRESENT_PAY}`);
+      const good = e.lost === 0;
+      eventPaper = { title: good ? 'PRESENTS SAVED!' : "SANTA'S GONE!", line: `${e.returned} of ${e.thrown} returned`, good, of: santaRun, age: 0 };
       haptic(e.lost === 0 ? 'perfect' : 'snap');
     }
   }
 }
 
+/** An event's newspaper: out of time, held until the clock it would cover has sprung open and gone (its `timer`), and `WIN_BEAT` on a win. */
+let eventPaper = null;
+function updateEventPaper(dt) {
+  if (!eventPaper) return;
+  eventPaper.age += dt;
+  const { title, line, good, of, age } = eventPaper;
+  if (!fares.state.gameOver && (good ? age < WIN_BEAT : !(of.timer()?.spent ?? true))) return;
+  eventPaper = null;
+  if (fares.state.gameOver) return;
+  if (shiftStrips) shiftStrips.show({ kind: 'event', title, line, good });
+  else shiftCard(title.charAt(0) + title.slice(1).toLowerCase(), line);
+}
 /** The letter hunt's frame: a dollar pop and a letter of the word on screen for each. */
 function updateLetterHunt(dt) {
   if (!letterHunt) return;
@@ -4977,7 +5002,7 @@ function updateLetterHunt(dt) {
         fares.credit(e.bonus);
         popEarning(e.bonus);
         popLabel(`${letterHunt.word}!`);
-      } else shiftCard('Out of time', `${e.got} of ${e.of} letters`);
+      } else eventPaper = { title: 'OUT OF TIME!', line: `${e.got} of ${e.of} letters`, good: false, of: letterHunt, age: 0 };
       letterWord?.finish(e.whole);
       haptic(e.whole ? 'perfect' : 'snap');
     } else if (e.type === 'withdrawn') letterWord?.hide();
@@ -6123,7 +6148,6 @@ function newTaxi() {
   controller.kickShake(0.5);
   sfx?.play('land', { gain: 0.6 });
   haptic('perfect');
-  popLabel('New taxi!');
 }
 
 collisions.onImpact(({ x, z, speed, closing, other }) => {
@@ -6389,8 +6413,11 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
     wreckOnWall({ x: cx, z: cz, speed: v, closing: into });
     return { wrecked: true };
   }
-  hitCue?.hit({ damage, hp: taxi.hp, taxi });
-  taxiDamage.hit(cx, cz);
+  // A new taxi still flashing in goes through the wall without a mark on it.
+  if (!taxi.untouchable) {
+    hitCue?.hit({ damage, hp: taxi.hp, taxi });
+    taxiDamage.hit(cx, cz);
+  }
   haptic('bump');
   controller.kickShake(BUMP_SHAKE + into * BUMP_SHAKE_PER_UNIT * 1.4);
   // The crash, lower and heavier than a pole going (the drawbridge arm's `rate` 1.45), with the bump
@@ -8061,6 +8088,7 @@ const heatMeter = heatEl ? createHeatMeter(heatEl) : null;
 const heatOn = () => Boolean(robbery?.state.alarmed && robbery.state.heat > 0) && !fares.state.gameOver;
 /** What an off-duty event under way puts on the shift bar in place of the break's countdown. */
 const offDutyLabel = () => lunchRush?.label() ?? santaRun?.label() ?? letterHunt?.label() ?? null;
+const offDutyClock = () => lunchRush?.seconds() ?? santaRun?.seconds() ?? letterHunt?.seconds() ?? null;
 const PRESENT_COLOR = new THREE.Color(PALETTE.presentWraps[0]);
 const LETTER_COLOR = new THREE.Color(PALETTE.huntLetter);
 const offDutyAim = { offDuty: true, stage: 'riding', target: { i: 0, j: 0 }, colour: PARCEL_COLOR };
@@ -8119,7 +8147,7 @@ function showWaveHud() {
     const prev = Math.max(1, wave - 1);
     const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
-      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel(), timer: letterHunt?.timer() ?? null }
+      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel(), eventClock: offDutyClock(), timer: lunchRush?.timer() ?? santaRun?.timer() ?? letterHunt?.timer() ?? null }
       : { shift: wave, done: cleared, quota: quotaOf(wave), clock, left: clock === null ? null : shiftLeft });
   }
   if (breakLeft > 0) {
@@ -11497,6 +11525,7 @@ function resetRun({ toTitle = false } = {}) {
   lunchRush?.reset();
   santaRun?.reset();
   letterHunt?.reset();
+  eventPaper = null;
   letterWord?.hide();
   cargoChip?.setCarrying(false);
   fences.restore();
@@ -11960,6 +11989,13 @@ function tick() {
     stillDrawn = true;
     return;
   }
+  // An event's newspaper: the same freeze, with nothing wiped, and the timer over it kept.
+  if (shiftStrips?.isUp('event') && shiftStrips.scale() === 0 && !fares.state.gameOver) {
+    sfx?.still();
+    if (!stillDrawn) renderFrame();
+    stillDrawn = true;
+    return;
+  }
   stillDrawn = false;
   // `?debug`'s inspect mode: the same freeze as the pause with nothing drawn over the city, and the
   // camera handed to game/inspect.js — which moves it from input events, so all this has to do is
@@ -12124,6 +12160,10 @@ function tick() {
   if (shiftStart) {
     if (fares.state.gameOver || (traffic.taxi.crashed && !extraLife.waiting())) shiftStart.reset();
     dt *= shiftStart.scale();
+  }
+  if (shiftStrips?.isUp('event')) {
+    if (fares.state.gameOver || (traffic.taxi.crashed && !extraLife.waiting())) shiftStrips.reset();
+    dt *= shiftStrips.scale();
   }
   updateShiftDone();
   beginFirstShift();
@@ -12599,6 +12639,7 @@ function tick() {
   updateLunchRush(dt);
   updateSantaRun(dt);
   updateLetterHunt(dt);
+  updateEventPaper(dt);
   endBreakAfterEvent(dt);
   updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();
@@ -13283,11 +13324,13 @@ function tick() {
   // heading for one of your riders shows from the edge of the frame (Tyler, 2026-11-27).
   // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex
   // string here took the whole frame loop down on the first lock (Tyler's phone, 2026-11-27).
-  const pointerColour = (f) => (f.offDuty ? f.colour : roboClaimShown && f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
+  const pointerColour = (f) => (f.robo ? ROBO_POINTER_COLOUR : f.offDuty ? f.colour : roboClaimShown && f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
     ? ROBO_POINTER_COLOUR : fares.colorOf(f));
   // With the cab empty, an off-duty event's nearest mark takes the drop-off's big arrow: the next
   // lunch order's pad. A stand-in shaped like a riding fare, which is all the arrows read.
-  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour, traffic.taxi);
+  // While the robo-taxis have most of the riders, each one carrying somebody is marked off-screen as they are.
+  const chased = roboHails && wavesOn() && waves.street() && !getaway() ? robotaxis.marks() : [];
+  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : [...fares.waitingAll(), ...chased], pointerColour, traffic.taxi);
   // The race's lock-on, under `?roboclaim=classic`: a rider a robo-taxi is after wears its cyan on
   // their disc. The first lock of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
   // until the camera, following the robo-taxi, brings the rider into frame.

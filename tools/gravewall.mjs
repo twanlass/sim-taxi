@@ -4,7 +4,7 @@
  *   node tools/gravewall.mjs
  */
 import { createGraveyard } from '../src/city/graveyard.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createCollider } from '../src/game/freedrive.js';
 import { makeRng } from '../src/util/rng.js';
 
@@ -16,7 +16,7 @@ const check = (name, ok, detail = '') => {
 };
 
 const R = 1.1;
-const layout = createLayout(makeRng(296));
+const layout = nativeLayout(296);
 const { wall } = createGraveyard(layout.graveyardBlock, makeRng(296 + 131));
 const collider = createCollider(undefined, [], undefined, { breakables: wall });
 const corners = wall.chunks.filter((c) => c.corner);
