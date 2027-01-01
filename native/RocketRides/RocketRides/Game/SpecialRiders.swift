@@ -25,6 +25,7 @@ func perShift(_ shift: Int) -> Int { ShiftPlan.planned(.vips, shift) }
 enum SpecialPalette {
     static let group2 = "#1DBE94", group3 = "#3D7BFF", thrill = "#FF3D9A", celeb = "#FFB020"
     static let paparazziBody = "#1C1E23", paparazziFlash = "#F2F6FF"
+    static let shooterShirt = "#F4EBDD", shooterSkin = "#D9986B", shooterHair = "#3A2418", shooterCamera = "#2A2D34", shooterLens = "#5B86B8"
 }
 
 /// The mark over a special rider: which glyph, and the fixed hue it and their disc wear. `plain` is one

@@ -901,6 +901,12 @@ export const PALETTE = {
   paparazziBody: '#1C1E23',
   // Their camera flashes: the glint's star in a cold white, a flashgun rather than the sun.
   paparazziFlash: '#F2F6FF',
+  // The photographer standing out of the roof (geometry/shooter.js): a pale shirt the black car sets off.
+  shooterShirt: '#F4EBDD',
+  shooterSkin: '#D9986B',
+  shooterHair: '#3A2418',
+  shooterCamera: '#2A2D34',
+  shooterLens: '#5B86B8',
   curseText: '#F6F2FA',
   curseRim: '#241C2E',
 

@@ -3781,21 +3781,26 @@ cyan, which a claimed rider also turns under `?roboclaim=classic` (one head only
   40 s aboard they give up and name it untipped (`THRILL_PATIENCE`), so a ride with no bridge in reach
   cannot hold the seat for the rest of the shift.
 
-- **Celebrity** (gold star): gets in with photographers on their tail (Tyler: "black cars chasing you
-  and snapping pics (camera flashes)"). Two black cars (game/paparazzi.js) come on off screen a block
-  or more away, 0.4 s and 1.6 s after pickup, and drive at the junction the taxi is heading into,
-  re-planned only when that junction changes. They are guests in traffic like the fire engine: they
-  queue, take reds through a clear street the way a chasing cop does, and can be rammed and wrecked.
-  At 70% of a cop's chase lift (`CHASE_SHARE`) they catch a cruising taxi and lose a boosting one.
-  Within 24 units (`SHOOT_DIST`) and on screen they fire camera flashes, the garage glint's star in white
-  (`createStarMaterial`, game/glint.js). Get every car 30 units back, or wrecked, for 2.5 s running
-  (`LOSE_DIST`, `LOSE_TIME`), and once one of them has taken a picture (they come on further off than
-  30, so before that there is nobody to lose) and the taxi is a block from where it was in the last
-  one (`FLEE_DIST`: a parked taxi's photographers circle, and can pass 30 by themselves), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid at the
-  drop-off through `fares.tipAboard`). The cars then drive off and leave the road out of frame. Still
-  on your tail at the drop-off means no tip. If 8 s pass with no picture taken, a car that is out of
-  frame comes on again, nearer (`CATCH_GIVE`). Unlike a cop, nothing pulls over for them
-  (`car.paparazzi` skips the siren's `clearAhead`).
+- **Celebrity** (gold star): mobbed by photographers (Tyler: "you should have like, 3 or 4 black cars chasing
+  you and cameras flashing like crazy"). **Four black cars** (game/paparazzi.js), each with a photographer
+  standing out of the roof (geometry/shooter.js), turn up as the star appears on the board and lap the block
+  they wait on, flashing at them: the crowd is there before the taxi is, and most of it is in frame at the
+  pickup. Once the star is aboard they drive at the junction the taxi is heading into, re-planned only when
+  that junction changes. They are guests in traffic like the fire engine: they queue, take reds through a clear
+  street the way a chasing cop does, and can be rammed and wrecked. A car hurries (`HURRY_SHARE`) until it has
+  been near the taxi, then tails at 70% of a cop's chase lift (`CHASE_SHARE`), which catches a cruising taxi
+  and loses a boosting one. Each takes the place of an ordinary car while it is out (`room`), so the road
+  stays at its [dozen vehicles](#the-shift-plan).
+  Within 30 units (`SHOOT_DIST`) and on screen they fire bursts of 2 to 4 flashes: the garage glint's star in white
+  (`createStarMaterial`, game/glint.js) at the camera, and a pool of light on the road beside the car. Get every
+  car 30 units back, or wrecked, for 2.5 s running (`LOSE_DIST`, `LOSE_TIME`), and once one of them has taken a
+  picture of the taxi and the taxi is a block from where it was in the last one (`FLEE_DIST`: a parked taxi's
+  photographers circle, and can pass 30 by themselves), and the celebrity tips 1.5× the fare (`CELEB_TIP`, paid
+  at the drop-off through `fares.tipAboard`). The cars then drive off and leave the road out of frame. Still on
+  your tail at the drop-off means no tip. A car that has not been near the taxi after 4 s comes on again,
+  nearer, once it is out of frame (`CATCH_GIVE`). Unlike a cop, nothing pulls over for them (`car.paparazzi`
+  skips the siren's `clearAhead`). `?paparazzi=classic` is the two cars it was
+  ([history](gameplay-history.md#two-photographers)).
 
 `?special=group`, `?special=thrill` or `?special=celeb` forces that kind
 on every rider from shift 1 (after the tutorial fare), one at a time, for testing; `?special=off` or

@@ -25,6 +25,7 @@ import {
   markOf, CELEB_TIP, PLAIN_MARK,
 } from '../src/game/specialriders.js';
 import { createPaparazzi, PAP_CARS, LOSE_TIME, SHOOT_DIST } from '../src/game/paparazzi.js';
+import { kerbFor } from '../src/game/fares.js';
 import { createWaves, shiftClockFor } from '../src/game/waves.js';
 import { nativeLayout } from './nativelayout.mjs';
 import { findRoute, planOrigin } from '../src/game/route.js';
@@ -35,6 +36,8 @@ import { play } from './autoplay.mjs';
 
 let passed = 0;
 let total = 0;
+/** The celebrity at the kerb, as main.js hands them to the photographers. */
+const star = (fares) => fares.state.fares.find((f) => f.special === 'celeb' && f.stage === 'waiting') ?? null;
 function check(name, ok, detail = '') {
   total += 1;
   if (ok) passed += 1;
@@ -250,6 +253,7 @@ function ride(kind, seed, { land = false } = {}) {
   let long = 0;
   let picked = 0;
   let came = 0;
+  let mobbed = 0;
   let caught = 0;
   let shot = 0;
   let early = 0;
@@ -271,10 +275,10 @@ function ride(kind, seed, { land = false } = {}) {
           seen: (x, z) => Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < 40,
         });
         for (const { type, fare } of events) {
-          if (type === 'pickup' && fare.special === 'celeb' && !ride) { ride = fare; picked += 1; stats.from = elapsed; }
+          if (type === 'pickup' && fare.special === 'celeb' && !ride) { ride = fare; picked += 1; stats.from = elapsed; stats.mob = pap.cars().length; }
           if (type === 'delivered' && fare === ride) doneAt = elapsed;
         }
-        pap.update(dt, fares.carrying());
+        pap.update(dt, fares.carrying(), star(fares), star(fares) && kerbFor(star(fares)));
         if (ride && doneAt === null) {
           stats.near = Math.min(stats.near ?? Infinity, ...pap.cars().map((c) => Math.hypot(c.x - traffic.taxi.x, c.z - traffic.taxi.z)));
           stats.most = Math.max(stats.most, pap.cars().length);
@@ -287,6 +291,7 @@ function ride(kind, seed, { land = false } = {}) {
     });
     console.log(`     celebrity ${k}: ${((doneAt ?? 0) - (stats.from ?? 0)).toFixed(1)}s aboard, closest ${stats.near?.toFixed(1)}, ${stats.shots} shots`);
     if (stats.most === PAP_CARS) came += 1;
+    if (stats.mob > 0) mobbed += 1;
     // A short ride can be over before they arrive; one of LONG_RIDE or more cannot.
     if ((doneAt ?? Infinity) - stats.from >= LONG_RIDE) {
       long += 1;
@@ -299,14 +304,15 @@ function ride(kind, seed, { land = false } = {}) {
   }
   check('celebrities get picked up', picked === 5, `${picked}/5`);
   check(`and ${PAP_CARS} photographers come after them`, came === picked, `${came}/${picked}`);
+  check('some of them round the star before the pickup', mobbed === picked, `${mobbed}/${picked}`);
   check(`they catch a taxi that never boosts, on a ride of ${LONG_RIDE}s or more`, long > 0 && caught === long, `${caught}/${long}`);
   check('and take pictures', long > 0 && shot === long, `${shot}/${long}`);
   check(`never lost before one has taken a picture`, early === 0, `${early}`);
   check('they leave the road after the drop-off', gone === ended && ended > 0, `${gone}/${ended}`);
 }
 {
-  // Shaking them off pays, once: wreck both cars once they are on the taxi's tail.
-  // The first of a few runs whose celebrity rides long enough for both cars to catch up, and for the
+  // Shaking them off pays, once: wreck every car once they are on the taxi's tail.
+  // The first of a few runs whose celebrity rides long enough for them all to catch up, and for the
   // LOSE_TIME after: which one does moves with the map.
   let tip = 0;
   let calls = 0;
@@ -326,11 +332,11 @@ function ride(kind, seed, { land = false } = {}) {
           seen: (x, z) => Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < 40,
           onLost: () => { calls += 1; value = fares.carrying()?.value ?? 0; tip = fares.tipAboard(CELEB_TIP); },
         });
-        pap.update(dt, fares.carrying());
+        pap.update(dt, fares.carrying(), star(fares), star(fares) && kerbFor(star(fares)));
         for (const c of pap.cars()) if (Math.hypot(c.x - traffic.taxi.x, c.z - traffic.taxi.z) < 20) close.add(c);
         if (!wrecked && pap.cars().length === PAP_CARS && pap.cars().every((c) => close.has(c))) {
           for (const car of pap.cars()) car.crashed = true;
-          console.log(`     wrecked both photographers at ${elapsed.toFixed(1)}s`);
+          console.log(`     wrecked every photographer at ${elapsed.toFixed(1)}s`);
           wrecked = elapsed;
         }
       },

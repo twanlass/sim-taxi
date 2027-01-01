@@ -421,7 +421,7 @@ final class Game {
                 n.bind(kit)
                 neighbors = n
             }
-            // Two black cars on the taxi's tail for a celebrity's ride. Shaken off, the celebrity tips,
+            // Four black cars round the star at the kerb, then on the taxi's tail for a celebrity's ride. Shaken off, the celebrity tips,
             // paid at the drop-off with the fare.
             paparazzi = Paparazzi(traffic: traffic, rng: Rng(Int(runSeed) + 61),
                                   seen: { [unowned self] x, z, margin in self.story?.inShot(x, z, margin) ?? true },
@@ -1458,7 +1458,8 @@ final class Game {
         var shiftCars: Int? = nil
         if !ShiftPlan.classic, let flow, flow.wavesOn(), flow.waves.timed {
             let n = flow.waves.state.wave
-            shiftCars = ShiftPlan.cars(total: Int(Difficulty.TUNING.carsStart), cops: patrolsFor(n), robos: shiftRobos(n).count)
+            shiftCars = ShiftPlan.cars(total: Int(Difficulty.TUNING.carsStart), cops: patrolsFor(n),
+                                       robos: shiftRobos(n).count + (paparazzi?.room() ?? 0))
         }
         applyCarRamp(traffic, delivered: fares?.state.delivered ?? 0, shiftCars: shiftCars)
         story?.applyPressure()
@@ -1508,7 +1509,8 @@ final class Game {
         robotaxis?.update(dt)                                // main.js L10427: its skins are posed by the traffic step
         offDuty?.update(dt)                                  // the breaks' events (main.js L10867), before the race they may offer
         story?.afterStreet(dt)                               // story: the race (L9715)
-        paparazzi?.update(dt, fares.flatMap { $0.state.gameOver ? nil : $0.carrying() })
+        let star = fares.flatMap { $0.state.gameOver ? nil : $0.state.fares.first { $0.special == .celeb && $0.stage == "waiting" } }
+        paparazzi?.update(dt, fares.flatMap { $0.state.gameOver ? nil : $0.carrying() }, star, star.map(kerbFor))
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
@@ -1973,7 +1975,7 @@ final class Game {
         fx?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
         errands?.pose(kit: kit)
-        paparazzi?.pose(kit: kit)                            // the photographers' flashes
+        paparazzi?.pose(kit: kit, aside: crash?.replaying ?? false)   // the photographers and their flashes
         offDuty?.pose(kit: kit)
         if let look = weather?.look {
             // The city's lights (main.js `rainLightsOn`, L2949), the panes included: only in a city with
@@ -2036,6 +2038,7 @@ final class Game {
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
         if let kit { PeopleSkins.geometries(kit, into: &out) }
         if let neighbors { out[Neighbors.KEY] = neighbors.geometry() }
+        if paparazzi?.shooting ?? false { out[Shooter.KEY] = Shooter.geometry }
         // The special riders' glyphs, while one is up (Game/RiderGlyph.swift).
         for slot in fares?.slots ?? [] {
             guard slot.marker.groupVisible, let kind = slot.marker.glyph else { continue }
