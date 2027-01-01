@@ -10,7 +10,8 @@
     "push:ios": "node tools/ios-push.mjs",
     "archive:ios": "node tools/ios-archive.mjs",
     "preview": "vite preview",
-    "check": "node tools/check.mjs"
+    "check": "node tools/check.mjs",
+    "bake:native": "node tools/bakenative.mjs"
   },
   "dependencies": {
     "mediabunny": "^1.66.8",

@@ -184,7 +184,7 @@ a hand took away, so moving one of its own is a row in each. Both go over the pl
 `SHAPE_STASH` until then. **Rebuild** is only for the people on the pavement, whose walks are planned round everything at boot.
 Opening the tool stands up whatever the run had knocked over.
 
-The [native app](native.md) has what is saved after its next bake. `tools/worldstate.mjs` reads the first three street props
+The [native app](native.md) has what is saved once `npm run bake:native` has run ([Re-baking](native.md#re-baking)). `tools/worldstate.mjs` reads the first three street props
 off the kit as the generator's cart and two mailboxes, and stops if one of those was moved or taken away.
 
 ## Direction encoding
