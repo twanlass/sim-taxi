@@ -2,7 +2,6 @@ import { PLACED_PROPS, SHAPE_STASH } from '../city/blockswaps.js';
 import { KERB_IN } from '../city/hydrants.js';
 import { placedPlan, spotOf } from '../city/placedprops.js';
 import { BENCH_HALF, CAFE_HALF, CART_HALF, MAILBOX_HALF, NEWSBOX_HALF, SANDWICH_HALF } from '../geometry/streetprops.js';
-import { squareBlock } from './neighbors.js';
 
 // The Destructibles tool: Edit mode's way to put down, move, turn and take away the things the taxi smashes (Tyler,
 // 2026-12-31: "Add support to our ?dev editor to place destructibles"). Dev server only, beside the Fog line
@@ -24,13 +23,17 @@ const css = (el, style) => Object.assign(el.style, style);
 const round = (v) => Number(v.toFixed(2));
 
 const scaled = ({ x, z }) => ({ x: x * 1.25, z: z * 1.25 });   // `PROP_SCALE`, game/streetprops.js
-/** `half` is the footprint, `kerb` whether it stands at the kerb facing the road, `step` how far a turn goes. */
+/**
+ * `half` is the footprint, `kerb` whether it stands at the kerb facing the road, `step` how far a turn goes. One with no
+ * `step` is never turned by hand: it is always square to the nearest kerb (Tyler, 2026-12-31: "instead of a turn option,
+ * can we simply have newspaper + mailbox auto paralell w/ the curb?").
+ */
 const KINDS = {
   hydrant: { label: 'Fire hydrant', half: { x: 0.35, z: 0.35 }, kerb: true, step: 90 },
   fence: { label: 'Wood fence', step: 90 },
-  mailbox: { label: 'Mailbox', half: scaled(MAILBOX_HALF), kerb: true, step: 15 },
+  mailbox: { label: 'Mailbox', half: scaled(MAILBOX_HALF), kerb: true },
   cart: { label: 'Hot dog cart', half: scaled(CART_HALF), kerb: true, step: 15 },
-  newsbox: { label: 'Newspaper box', half: scaled(NEWSBOX_HALF), kerb: true, step: 15 },
+  newsbox: { label: 'Newspaper box', half: scaled(NEWSBOX_HALF), kerb: true },
   sandwich: { label: 'Sandwich board', half: scaled(SANDWICH_HALF), step: 15 },
   cafe: { label: 'Café table', half: scaled(CAFE_HALF), step: 15 },
   bench: { label: 'Bench', half: BENCH_HALF, step: 15 },
@@ -40,7 +43,11 @@ const FENCE_LEN = 4.8;
 const FENCE_LENS = [2.4, 24];
 /** How near the kerb line a kerbside thing is taken to stand on it, in or out. */
 const KERB_PULL = 1.3;
-const KERB_CORNER = 1;
+/** How far off a kerb still turns a thing that has no turn of its own. */
+const KERB_FACE = 16;
+/** The rings the nearest kerb is looked for on, and how far either side of it its line is measured. */
+const KERB_STEP = 0.25;
+const KERB_SPAN = 0.4;
 const WHY = {
   road: 'On the road: traffic would drive through it.',
   water: 'In the water.',
@@ -49,22 +56,50 @@ const WHY = {
 };
 const HELP = 'Pick one, then click the map to put it down. Drag a dot to move it.';
 
-/** The kerb spot nearest (x, z) and the way out to its road, or null away from any. */
-export function kerbSpot(blocks, x, z) {
+/**
+ * The kerb nearest (x, z): `{ x, z, degrees, d }`, the spot `KERB_IN` in from it, the way out to its road and how far
+ * off it is. Null with none within `reach`. Read off the road itself and not the blocks' bounds, so a kerb that curves
+ * (a bent street, the loading bay) answers like a straight one.
+ *
+ * @param onRoad  (x, z) => whether that is road
+ */
+export function kerbSpot(onRoad, x, z, reach = KERB_PULL) {
+  const inRoad = onRoad(x, z);
+  /** Where the road starts or stops between `a` and `b` along (dx, dz) from (ox, oz). */
+  const crossing = (ox, oz, dx, dz, a, b) => {
+    const from = onRoad(ox + dx * a, oz + dz * a);
+    for (let k = 0; k < 20; k++) {
+      const mid = (a + b) / 2;
+      if (onRoad(ox + dx * mid, oz + dz * mid) === from) a = mid; else b = mid;
+    }
+    return (a + b) / 2;
+  };
   let best = null;
-  for (const block of blocks) {
-    if (block.type === 'river' || !block.bounds || !squareBlock(blocks, block)) continue;
-    const { x0, x1, z0, z1 } = block.bounds;
-    for (const [degrees, line, out] of [[0, x1, 1], [180, x0, -1], [90, z0, -1], [270, z1, 1]]) {
-      const alongZ = degrees % 180 === 0;
-      const [across, along, lo, hi] = alongZ ? [x, z, z0, z1] : [z, x, x0, x1];
-      const d = Math.abs(across - line);
-      if (d > KERB_PULL || along < lo + KERB_CORNER || along > hi - KERB_CORNER || (best && best.d <= d)) continue;
-      const at = line - out * KERB_IN;
-      best = { d, degrees, x: alongZ ? at : x, z: alongZ ? z : at };
+  for (let r = KERB_STEP; !best && r < reach + KERB_STEP; r += KERB_STEP) {
+    for (let k = 0; k < 72; k++) {
+      const a = (k * Math.PI) / 36;
+      const [dx, dz] = [Math.cos(a), Math.sin(a)];
+      if (onRoad(x + dx * r, z + dz * r) === inRoad) continue;
+      const d = crossing(x, z, dx, dz, 0, r);
+      if (!best || d < best.d) best = { d, dx, dz };
     }
   }
-  return best && { x: best.x, z: best.z, degrees: best.degrees };
+  if (!best || best.d > reach) return null;
+  const { d } = best;
+  const [kx, kz] = [x + best.dx * d, z + best.dz * d];
+  let [nx, nz] = inRoad ? [-best.dx, -best.dz] : [best.dx, best.dz];
+  // The scan's way out is only good to 5 degrees, so it is squared to the kerb a box's width either side.
+  const [a, b] = [-KERB_SPAN, KERB_SPAN].map((t) => {
+    const [ox, oz] = [kx - nz * t, kz + nx * t];
+    if (onRoad(ox - nx * KERB_SPAN, oz - nz * KERB_SPAN) || !onRoad(ox + nx * KERB_SPAN, oz + nz * KERB_SPAN)) return null;
+    const out = crossing(ox, oz, nx, nz, -KERB_SPAN, KERB_SPAN);
+    return [ox + nx * out, oz + nz * out];
+  });
+  if (a && b) {
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    [nx, nz] = [(b[1] - a[1]) / long, -(b[0] - a[0]) / long];
+  }
+  return { x: kx - nx * KERB_IN, z: kz - nz * KERB_IN, degrees: (Math.round((Math.atan2(-nz, nx) * 180) / Math.PI) + 360) % 360, d };
 }
 
 /**
@@ -76,12 +111,12 @@ export function kerbSpot(blocks, x, z) {
  * @param look      (x, z, zoom) => point the camera
  * @param rebuild   () => reload the page and come back to this tool
  * @param placed    `createPlacedProps`'s answer
- * @param blocks    the layout
+ * @param onRoad    (x, z) => whether that is road, for the kerbs
  * @param blocked   (x, z) => 'road', 'water', 'wall' or null
  * @param seen      (x, z) => whether the camera has a clear line to it
  * @param sets      `{ hydrant, fence, street }`: the three systems
  */
-export function createPropPlace({ seed, canvas, toScreen, toGround, button, look, rebuild, placed, blocks, blocked, seen, sets }) {
+export function createPropPlace({ seed, canvas, toScreen, toGround, button, look, rebuild, placed, onRoad, blocked, seen, sets }) {
   const setOf = (kind) => sets[kind] ?? sets.street;
   const floor = (x, z) => placed.floor(x, z);
 
@@ -189,7 +224,7 @@ export function createPropPlace({ seed, canvas, toScreen, toGround, button, look
   }
   function turn(by) {
     const s = byId(picked);
-    if (!s) return;
+    if (!s || !KINDS[s.kind].step) return;
     const degrees = (s.degrees + by * KINDS[s.kind].step + 360) % (s.kind === 'fence' ? 180 : 360);
     if (!wrong({ ...s, degrees })) edit(s.id, { degrees });
     else say(WHY[wrong({ ...s, degrees })]);
@@ -209,10 +244,14 @@ export function createPropPlace({ seed, canvas, toScreen, toGround, button, look
     }
     return null;
   }
-  /** `s` moved to (x, z), on to the kerb if it is a kerbside thing near one. */
+  /** `s` moved to (x, z), on to the kerb if it is a kerbside thing near one. `free` leaves it where it is. */
   function moved(s, x, z, free) {
-    const kerb = KINDS[s.kind].kerb && !free ? kerbSpot(blocks, x, z) : null;
-    return { ...s, x: round(kerb?.x ?? x), z: round(kerb?.z ?? z), degrees: kerb?.degrees ?? s.degrees };
+    const { kerb, step } = KINDS[s.kind];
+    const near = kerb && !(free && step) ? kerbSpot(onRoad, x, z, step ? KERB_PULL : KERB_FACE) : null;
+    const at = near && !free && near.d <= KERB_PULL ? near : { x, z };
+    // A hydrant's caps are only ever square to the map (`placedPlan`).
+    const degrees = !near ? s.degrees : s.kind === 'hydrant' ? (Math.round(near.degrees / 90) * 90) % 360 : near.degrees;
+    return { ...s, x: round(at.x), z: round(at.z), degrees };
   }
 
   // --- The drawing ----------------------------------------------------------------------------------
@@ -367,7 +406,8 @@ export function createPropPlace({ seed, canvas, toScreen, toGround, button, look
   css(chosen, { alignItems: 'center' });
   const name = document.createElement('span');
   css(name, { flex: '1 0 100%' });
-  chosen.append(name, button('Turn', () => turn(1), 'R, or Shift R the other way'), button('Remove', () => remove(picked), 'Delete, or right-click its dot'));
+  const turner = button('Turn', () => turn(1), 'R, or Shift R the other way');
+  chosen.append(name, turner, button('Remove', () => remove(picked), 'Delete, or right-click its dot'));
   const actions = row();
   const undo = button('Undo', () => {
     if (!past.length) return;
@@ -397,6 +437,7 @@ export function createPropPlace({ seed, canvas, toScreen, toGround, button, look
     chosen.style.display = s && !s.gone ? 'flex' : 'none';
     if (s) {
       name.textContent = KINDS[s.kind].label;
+      turner.style.display = KINDS[s.kind].step ? '' : 'none';
       last[s.kind] = { ...last[s.kind], degrees: s.degrees };
     }
     const now = JSON.stringify(rows());

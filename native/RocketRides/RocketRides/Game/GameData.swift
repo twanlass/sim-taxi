@@ -34,7 +34,8 @@ struct GameData {
         let root = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
         let d = { (v: Any?) -> Double in (v as? NSNumber)?.doubleValue ?? 0 }
         var g = GameData()
-        g.boxes = (root["boxes"] as? [[String: Any]] ?? []).map { FreeBox(cx: d($0["cx"]), cz: d($0["cz"]), hx: d($0["hx"]), hz: d($0["hz"])) }
+        g.boxes = (root["boxes"] as? [[String: Any]] ?? []).map { FreeBox(cx: d($0["cx"]), cz: d($0["cz"]), hx: d($0["hx"]), hz: d($0["hz"]),
+            poly: ($0["poly"] as? [[Double]] ?? []).map { SIMD2($0[0], $0[1]) }) }
         g.posts = (root["posts"] as? [[String: Any]] ?? []).map { FreePost(x: d($0["x"]), z: d($0["z"]), r: d($0["r"])) }
         g.nudgePosts = (root["nudgePosts"] as? [[String: Any]] ?? []).map { FreePost(x: d($0["x"]), z: d($0["z"]), r: d($0["r"])) }
         g.capsules = (root["capsules"] as? [[String: Any]] ?? []).map {

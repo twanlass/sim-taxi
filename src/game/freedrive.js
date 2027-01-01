@@ -1079,23 +1079,51 @@ export function nudgeRoundCorners(x, z, mx, mz, step, R, f, reach = CORNER_REACH
   return { x: -mz * want * take, z: mx * want * take };
 }
 
-/** Signed distance from (x, z) to an axis-aligned box: negative inside. */
-function boxDistance(x, z, b) {
+/** Signed distance from (x, z) to an axis-aligned box, or to the outline it carries (`poly`): negative inside. */
+export function boxDistance(x, z, b) {
+  if (b.poly) return polyDistance(x, z, b.poly);
   const qx = Math.abs(x - b.cx) - b.hx;
   const qz = Math.abs(z - b.cz) - b.hz;
   return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0);
 }
 
+/** Signed distance from (x, z) to a closed outline, `[[x, z], ...]`, wound either way: negative inside. */
+function polyDistance(x, z, poly) {
+  let d = Infinity;
+  let inside = false;
+  for (let k = 0, j = poly.length - 1; k < poly.length; j = k++) {
+    const [ax, az] = poly[k];
+    const [bx, bz] = poly[j];
+    const ex = bx - ax;
+    const ez = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
+    d = Math.min(d, Math.hypot(x - ax - ex * t, z - az - ez * t));
+    if ((az > z) !== (bz > z) && x < (ex * (z - az)) / ez + ax) inside = !inside;
+  }
+  return inside ? -d : d;
+}
+
+/** How far past a building's own walls its awnings and cornice reach in the height field, and a cell. */
+const OUTLINE_PAST = 1.6;
 /**
  * One box per cluster of buildings, off a height field from `buildHeightField` (game/sightline.js).
  * Cells taller than `minH` are flood-filled into footprints, each footprint becomes its bounding box,
  * and boxes within `gap` of each other merge — so an L-shaped building is one box, two buildings with
  * a car-width alley between them are one box, and no wall has a cell's staircase on it.
  *
- * @returns `[{ cx, cz, hx, hz }]`, centre and half-extents
+ * `outlines` are the buildings a box does not fit, each its foot as `[[x, z], ...]`: one of those stands as it is, merged
+ * with nothing (the flatiron, on a corner of its box that was all pavement and café tables; Tyler, 2026-12-31: "should
+ * the tri building have collision that's not a box?").
+ *
+ * @returns `[{ cx, cz, hx, hz, poly? }]`, centre and half-extents
  */
-export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
+export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP, outlines = [] } = {}) {
   if (!field) return [];
+  const shaped = outlines.map((poly) => {
+    const [xs, zs] = [0, 1].map((k) => poly.map((p) => p[k]));
+    const [ax, bx, az, bz] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+    return { cx: (ax + bx) / 2, cz: (az + bz) / 2, hx: (bx - ax) / 2, hz: (bz - az) / 2, poly };
+  });
   const { nx, nz, cell, heights, x0, z0 } = field;
   const seen = new Uint8Array(nx * nz);
   let boxes = [];
@@ -1123,6 +1151,9 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
     }
     boxes.push({ x0: x0 + i0 * cell, x1: x0 + (i1 + 1) * cell, z0: z0 + j0 * cell, z1: z0 + (j1 + 1) * cell });
   }
+  // What an outline stands for is not a box as well.
+  boxes = boxes.filter((b) => !shaped.some((s) => b.x0 > s.cx - s.hx - OUTLINE_PAST && b.x1 < s.cx + s.hx + OUTLINE_PAST
+    && b.z0 > s.cz - s.hz - OUTLINE_PAST && b.z1 < s.cz + s.hz + OUTLINE_PAST));
   // Merge until nothing is within `gap` of anything else. A merge can bring a third box into range,
   // hence whole passes until one merges nothing. Each pass grows a box in place and keeps scanning
   // from it, rather than restarting the scan after every merge — that version was O(n³) over the
@@ -1145,7 +1176,7 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
     }
   }
   boxes = boxes.map((b) => ({ cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2, hx: (b.x1 - b.x0) / 2, hz: (b.z1 - b.z0) / 2 }));
-  return boxes;
+  return [...boxes, ...shaped];
 }
 
 /**
@@ -1156,7 +1187,7 @@ export function buildingBoxes(field, { minH = 1.2, gap = MERGE_GAP } = {}) {
  * `smooth()`, so every corner where two of those meet is rounded and nothing has a crease to catch
  * on. `onRoad(x, z)` is the corridors and the banks' cut corners (the kerb lift), and `inside(x, z)` is `distance >= 0`.
  *
- * @param boxes   `[{ cx, cz, hx, hz }]` — `buildingBoxes`
+ * @param boxes   `[{ cx, cz, hx, hz, poly? }]` — `buildingBoxes`
  * @param smooth  () => the seams' rounding, in units
  * @param extra   () => one more `{ cx, cz, hx, hz }` box that is solid this frame, or null
  * @param posts   round things it stops on, hard-edged, `[{ x, z, r }]`
@@ -3674,6 +3705,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     drivable: roads.inside,
     /** The field itself (`distance`, `normal`), for the tools. */
     collider: roads,
+    /** The drawbridge's arms as the field has them now, or null. */
+    gate: gateBox,
     /** The last frame's steering decisions, for the debug overlay. */
     debug,
     /** The tools' view onto the stick: as `toScreen` draws it, through whichever camera steers. */

@@ -111,7 +111,8 @@ function awning(length, mid, { out, tan }, base) {
 /**
  * The building, as parts for the city's merged mesh, with `{ x, z, r }` to stamp them and raise the dust
  * from. `sink` hears about every pane, as `setPaneSink`'s do. `eaves` is the line the holiday lights hang
- * on (game/holidaylights.js), which knows its other roofs as rectangles.
+ * on (game/holidaylights.js), which knows its other roofs as rectangles. `wall` is its foot, `[[x, z]]`, with the band
+ * over the shops: what the taxi runs into (`buildingBoxes`, game/freedrive.js).
  */
 export function flatironParts(plan, sink = null) {
   let poly = wedge(plan).map((p) => plan.toWorld(p.u, p.v));
@@ -193,5 +194,5 @@ export function flatironParts(plan, sink = null) {
   room.translate(hut.x, deck + 0.45, hut.z);
   parts.push(bakeColor(room.toNonIndexed(), color('rooftop')));
 
-  return { parts, x: cx, z: cz, r: 4.5, eaves: { corners: grow(poly, 0.41), deck: head } };
+  return { parts, x: cx, z: cz, r: 4.5, eaves: { corners: grow(poly, 0.41), deck: head }, wall: grow(poly, 0.14).map((p) => [p.x, p.z]) };
 }

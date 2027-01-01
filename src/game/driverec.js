@@ -75,7 +75,7 @@ export function createDriveRecorder({ freeDrive, taxi, cars, header }) {
       kind: 'header', version: 1, started: started.toISOString(), ...header(),
       tune: { ...freeDrive.tune }, basis: basis(),
       collider: {
-        boxes: c.boxes.map((b) => ({ cx: b.cx, cz: b.cz, hx: b.hx, hz: b.hz })),
+        boxes: c.boxes.map((b) => ({ cx: b.cx, cz: b.cz, hx: b.hx, hz: b.hz, ...(b.poly ? { poly: b.poly } : {}) })),
         edgeReach: c.edgeReach,
         posts: freeDrive.inputs.posts, capsules: freeDrive.inputs.capsules, nudgePosts: freeDrive.inputs.nudgePosts,
       },
