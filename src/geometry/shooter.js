@@ -4,14 +4,15 @@ import { color } from '../palette.js';
 import { bakeColor, FINISH, setFinish } from '../util/geo.js';
 
 /**
- * A photographer standing up through the roof of a black car (game/paparazzi.js), camera at the eye.
+ * A photographer leaning out of a black car's side window (game/paparazzi.js), camera at the eye.
  *
  * The black car alone was "not like super clear" (Tyler, 2027-01-01): at play zoom it is one more dark
  * car. What says *paparazzi* at 8 px a unit is somebody hanging out of it with a camera, so the figure
  * is a third over life size, in a pale shirt the black roof sets off, and the camera is as big as the
  * head. Built like the block people (geometry/people.js), as one mesh: it turns as a whole.
  *
- * Origin at the roof, facing +X. Everything below y = 0 is inside the cabin.
+ * Origin at the window sill, facing +X, standing straight: paparazzi.js tips it outward. Everything below
+ * y = 0 is inside the car.
  */
 export const SHOOTER_EYE = Object.freeze({ x: 0.95, y: 1.22 });
 

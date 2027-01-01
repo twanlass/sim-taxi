@@ -3790,7 +3790,8 @@ cyan, which a claimed rider also turns under `?roboclaim=classic` (one head only
 
 - **Celebrity** (gold star): mobbed by photographers (Tyler: "you should have like, 3 or 4 black cars chasing
   you and cameras flashing like crazy"). **Four black cars** (game/paparazzi.js), each with a photographer
-  standing out of the roof (geometry/shooter.js), turn up as the star appears on the board and lap the block
+  leaning out of a side window (geometry/shooter.js; on the side its subject is, ducking in to come out of the
+  other one when that changes), turn up as the star appears on the board and lap the block
   they wait on, flashing at them: the crowd is there before the taxi is, and most of it is in frame at the
   pickup. Once the star is aboard they drive at the junction the taxi is heading into, re-planned only when
   that junction changes. They are guests in traffic like the fire engine: they queue, take reds through a clear

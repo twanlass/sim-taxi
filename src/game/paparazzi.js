@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { color } from '../palette.js';
-import { CABIN_TOP, CABIN_X, carGeometry } from '../sim/traffic.js';
-import { CAR_SCALE, SILL_Y } from '../geometry/wheels.js';
+import { CABIN_TOP, CABIN_X, CAR_LEN, CAR_W, carGeometry } from '../sim/traffic.js';
+import { CAR_SCALE, SILL_Y, wheelAnchors, wheelGeometry } from '../geometry/wheels.js';
 import { shooterGeometry, SHOOTER_EYE } from '../geometry/shooter.js';
 import { cloneProp, propMaterial } from '../util/geo.js';
 import { alsoWarm } from '../util/warmvariants.js';
@@ -32,15 +32,15 @@ import { dirSign, GRID_I, GRID_J, isXAxis, PITCH } from '../city/grid.js';
 //
 // They are on `car.chase`, which is what lifts a cop's speed, at CHASE_SHARE of a cop's: quick
 // enough to catch a cruising taxi, slow enough that Loco Mode or a run through a red leaves them.
-// A photographer stands out of each roof with a camera (geometry/shooter.js), which is what tells these
-// from any other dark car at play zoom. Each car takes an ordinary one's place on the road (`room`).
+// A photographer leans out of each car's side window with a camera (geometry/shooter.js), on whichever side
+// the taxi is, which is what tells these from any other dark car at play zoom. Each car takes an ordinary one's place on the road (`room`).
 //
 // `paparazzi` keeps them out of the siren's scatter (`clearAhead`): they have no siren, and traffic
 // does not pull over for a photographer.
 
 const asked = (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('paparazzi') : null)
   ?? globalThis.process?.env?.PAPARAZZI ?? null;
-/** `?paparazzi=classic`: two cars that come on after the pickup, nobody out of the roof, single flashes. */
+/** `?paparazzi=classic`: two cars that come on after the pickup, nobody out of the window, single flashes. */
 export const PAP_CLASSIC = asked === 'classic';
 
 /** Photographers per celebrity. */
@@ -110,6 +110,16 @@ const POOL_OUT = 2.2;
 const POOL_Y = 0.12;
 // How fast the photographer swings round, as a share of the way left a second.
 const SHOOTER_TURN = 9;
+// The window they are out of, car-local: on the sill, at the flank, with the body tipped this far outward.
+// Out of the roof at first; Tyler (2027-01-01): "could we have them leaning out a side window".
+const WINDOW_X = CABIN_X - 0.1;
+const WINDOW_Y = CABIN_TOP - 0.5;
+const WINDOW_Z = CAR_W / 2 - 0.05;
+const LEAN = 0.45;
+// Ducking in and coming out of the other window: each way takes this long, and only once the subject is this far
+// over on the other side, so one dead ahead does not have them hopping from window to window.
+const DUCK_TIME = 0.15;
+const SIDE_GIVE = 2;
 
 /** The photographers' car: an ordinary car body in black, gloss and all. */
 function paparazziGeometry() {
@@ -134,6 +144,11 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
   const geometry = paparazziGeometry();
   const material = propMaterial({ gloss: { geometry, floor: SILL_Y } });
 
+  // The body carries its rear wheels only: on every car the front pair steers, so it is meshes of its own.
+  const wheelGeo = wheelGeometry();
+  const wheelMaterial = propMaterial({ gloss: { geometry: wheelGeo } });
+  const fronts = wheelAnchors(CAR_LEN, CAR_W).filter((a) => a.front);
+
   const shooterGeo = PAP_CLASSIC ? null : shooterGeometry();
   const shooterMaterial = PAP_CLASSIC ? null : propMaterial();
 
@@ -145,11 +160,19 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
+    const wheels = fronts.map((at, k) => {
+      const wheel = new THREE.Mesh(wheelGeo, wheelMaterial);
+      wheel.name = `paparazzi-wheel-${n}-${k}`;
+      wheel.position.set(at.x, at.y, at.z);
+      wheel.castShadow = true;
+      wheel.receiveShadow = true;
+      group.add(wheel);
+      return wheel;
+    });
     let shooter = null;
     if (!PAP_CLASSIC) {
       shooter = new THREE.Mesh(shooterGeo, shooterMaterial);
       shooter.name = `paparazzi-shooter-${n}`;
-      shooter.position.set(CABIN_X, CABIN_TOP, 0);
       shooter.castShadow = true;
       shooter.receiveShadow = true;
       group.add(shooter);
@@ -157,7 +180,7 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
     group.visible = false;
     markOccluder(group);
     scene.add(group);
-    return { n, group, mesh, shooter, aim: 0, car: null, due: Infinity, shootIn: 0, burst: 0, leaving: false, offFrame: 0, out: false, wrecked: false, arrived: false, age: 0, lap: 0 };
+    return { n, group, mesh, wheels, shooter, aim: 0, side: 1, lean: 0, car: null, due: Infinity, shootIn: 0, burst: 0, leaving: false, offFrame: 0, out: false, wrecked: false, arrived: false, age: 0, lap: 0 };
   });
 
   const flashGeometry = new THREE.PlaneGeometry(2, 2);
@@ -205,9 +228,10 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
   let aimKey = null;
 
   function skinFor(rig) {
-    return (pos, quat) => {
+    return (pos, quat, car) => {
       rig.group.position.copy(pos);
       rig.group.quaternion.copy(quat);
+      for (const wheel of rig.wheels) wheel.rotation.y = car.wheelAngle;
     };
   }
   function wreckFor(rig) {
@@ -216,7 +240,7 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
       const shell = rig.group.clone(true);
       shell.traverse((o) => { if (o.isMesh) o.material = cloneProp(o.material); });
       rig.group.matrixWorld.decompose(shell.position, shell.quaternion, shell.scale);
-      // Whoever was out of the roof has ducked.
+      // Whoever was out of the window has ducked.
       const ducked = shell.children.find((o) => o.name.startsWith('paparazzi-shooter'));
       if (ducked) shell.remove(ducked);
       shell.visible = true;
@@ -259,6 +283,7 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
     rig.lap = 0;
     rig.burst = 0;
     rig.wrecked = false;
+    rig.lean = 0;
     rig.shootIn = rng.range(SHOOT_GAP[0], SHOOT_GAP[1]);
     rig.group.position.set(car.x, 0, car.z);
     rig.group.visible = true;
@@ -366,15 +391,37 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
     }
   }
 
-  /** Keep the camera on whoever it is, however the car under it turns. */
+  /** Keep the camera on whoever it is, however the car under it turns, out of the window on their side. */
   function turnShooter(rig, subject, dt) {
     if (!rig.shooter) return;
     const car = rig.car;
-    const want = Math.atan2(-(subject.z - car.z), subject.x - car.x) - car.yaw;
+    const toX = subject.x - car.x;
+    const toZ = subject.z - car.z;
+    // How far over to the car's right (+Z in its own frame) they are.
+    const over = toX * Math.sin(car.yaw) + toZ * Math.cos(car.yaw);
+    const swap = over * rig.side < (rig.lean > 0 ? -SIDE_GIVE : -1e-6);
+    rig.lean = Math.max(0, Math.min(1, rig.lean + (swap ? -dt : dt) / DUCK_TIME));
+    if (swap && rig.lean === 0) rig.side = -rig.side;
+    const want = Math.atan2(-toZ, toX) - car.yaw;
     const off = Math.atan2(Math.sin(want - rig.aim), Math.cos(want - rig.aim));
     rig.aim += off * Math.min(1, dt * SHOOTER_TURN);
-    rig.shooter.rotation.y = rig.aim;
+    // Rx(lean) · Ry(aim), three's default order: turned on their own feet, then tipped out of the car.
+    rig.shooter.rotation.set(rig.side * LEAN, rig.aim, 0);
+    rig.shooter.position.set(WINDOW_X, WINDOW_Y, rig.side * WINDOW_Z);
+    rig.shooter.scale.setScalar(Math.max(rig.lean, 1e-3));
   }
+
+  /** Where the camera is, in the car's own space: `SHOOTER_EYE` through the shooter's transform. */
+  function eyeOf(rig, out) {
+    const tip = rig.side * LEAN;
+    const z = -Math.sin(rig.aim) * SHOOTER_EYE.x;
+    return out.set(
+      WINDOW_X + Math.cos(rig.aim) * SHOOTER_EYE.x,
+      WINDOW_Y + SHOOTER_EYE.y * Math.cos(tip) - z * Math.sin(tip),
+      rig.side * WINDOW_Z + SHOOTER_EYE.y * Math.sin(tip) + z * Math.cos(tip),
+    );
+  }
+  const eye = new THREE.Vector3();
 
   function fire(rig) {
     const car = rig.car;
@@ -386,12 +433,13 @@ export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost
     const toZ = subject.z - car.z;
     const len = Math.hypot(toX, toZ) || 1;
     if (rig.shooter) {
-      // The camera: out along the photographer's own heading from the sunroof.
-      const a = car.yaw + rig.aim;
+      eyeOf(rig, eye);
+      const c = Math.cos(car.yaw);
+      const s = Math.sin(car.yaw);
       flash.mesh.position.set(
-        car.x + (Math.cos(car.yaw) * CABIN_X + Math.cos(a) * SHOOTER_EYE.x) * CAR_SCALE,
-        (CABIN_TOP + SHOOTER_EYE.y) * CAR_SCALE,
-        car.z - (Math.sin(car.yaw) * CABIN_X + Math.sin(a) * SHOOTER_EYE.x) * CAR_SCALE,
+        car.x + (c * eye.x + s * eye.z) * CAR_SCALE,
+        eye.y * CAR_SCALE,
+        car.z + (c * eye.z - s * eye.x) * CAR_SCALE,
       );
     } else flash.mesh.position.set(car.x + (toX / len) * FLASH_OUT, FLASH_UP, car.z + (toZ / len) * FLASH_OUT);
     flash.mesh.position.addScaledVector(VIEW_DIR, STANDOFF);

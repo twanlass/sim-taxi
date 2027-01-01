@@ -3760,7 +3760,7 @@ says which shifts have a group fare, a thrill seeker or a celebrity.
   are extra instances in the traffic's pools, past every slot traffic uses, painted black, and a wrecked
   one keeps a slot of its own so the crash replay's tape has it. The flashes are copies of the fender
   glint's quad with a fatter core, which `Shaders.metal` reads from the node's second parameter, and so are the
-  pools of light they throw on the road. The photographer out of each roof (`Shooter`, same file) is a copy of a kit
+  pools of light they throw on the road. The photographer out of each side window (`Shooter`, same file) is a copy of a kit
   suitcase wearing vertices built in code, so nothing needs baking; the crash replay puts them away, as its tape has
   only the pools.
 - **The band wears their hue** at pickup: a special rider is marked directed as they get in, as the web's

@@ -372,13 +372,16 @@ function ride(kind, seed, { land = false } = {}) {
   nativeLayout(296);
   let flashed = 0;
   let tipped = 0;
+  const wheels = [];
+  const out = [];
   const rides = [8, 15, 24, 26, 28, 30];
   for (const n of rides) {
     const traffic = createTraffic(makeRng(100 + n), new THREE.Scene(), 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
     const { taxi } = traffic;
     const pick = makeRng(n + 5);
+    const scene = new THREE.Scene();
     const pap = createPaparazzi({
-      scene: new THREE.Scene(), traffic, rng: makeRng(n + 61),
+      scene, traffic, rng: makeRng(n + 61),
       seen: (x, z, m) => Math.abs(x - taxi.x) < SHOOT_DIST + m && Math.abs(z - taxi.z) < SHOOT_DIST + m,
       onLost: () => { tipped += 1; },
     });
@@ -395,10 +398,20 @@ function ride(kind, seed, { land = false } = {}) {
       if (parked) { taxi.s = s; taxi.v = 0; pap.update(1 / 60, fare); }
     }
     if (pap.state.shots > 0) flashed += 1;
+    for (let k = 0; k < PAP_CARS; k++) {
+      const car = scene.getObjectByName(`paparazzi-${k}`);
+      if (!car.visible) continue;
+      wheels.push(car.children.filter((o) => o.name.startsWith('paparazzi-wheel')).length);
+      const { position, rotation, scale } = scene.getObjectByName(`paparazzi-shooter-${k}`);
+      // Tipped outward, at the flank of whichever side they are on.
+      if (scale.x > 0.99) out.push(Math.abs(position.z) > 0.7 && rotation.x * position.z > 0);
+    }
   }
   // One may get away with it. Ride 26 stops in the middle of a turn, the cars lap it, and on the 23.3
   // pitch none of the laps comes nearer than 25.3 in 90 seconds.
   check(`a parked taxi is photographed (within ${SHOOT_DIST} units)`, flashed >= rides.length - 1, `${flashed}/${rides.length}`);
+  check('their cars have front wheels (the body carries the rear pair only)', wheels.length > 0 && wheels.every((w) => w === 2), `${wheels}`);
+  check('and the photographer leans out of a side window', out.length > 0 && out.every(Boolean), `${out.length}`);
   check('and never tips without driving off', tipped === 0, `${tipped}`);
 }
 

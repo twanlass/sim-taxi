@@ -51,7 +51,7 @@ func traceMain(_ ctx: TraceContext) {
         let s = paparazzi.state
         trace.line(step, "S", "state", s.fare != nil, s.stake != nil, paparazzi.room(), s.behind, s.lost, s.shots, paparazzi.chasing(), paparazzi.cars().count)
         trace.line(step, "X", "taxi", taxi.x, taxi.z, taxi.v, taxi.yaw, taxi.route.count)
-        for (n, r) in paparazzi.rigs.enumerated() where r.visible { trace.line(step, "R", n, arr(r.position), arr(r.quaternion), r.aim) }
+        for (n, r) in paparazzi.rigs.enumerated() where r.visible { trace.line(step, "R", n, arr(r.position), arr(r.quaternion), r.aim, r.side * max(r.lean, 1e-3)) }
         for (n, c) in paparazzi.cars().enumerated() {
             trace.line(step, "T", n, c.state == "turn" ? c.turn!.id : c.lane.id, c.s, c.v, c.x, c.z, c.chase, c.crashed, c.route.count, c.route.map { Double($0) })
         }

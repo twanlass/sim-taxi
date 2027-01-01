@@ -15,11 +15,11 @@ import simd
 //   every slot the traffic uses, painted `paparazziBody`: the same body, and the crash replay's tape
 //   records those pools already. A wrecked one is drawn the same way in a slot of its own, off the
 //   crash's stand-in (`GuestWreck.draw`), so a later celebrity's car never fights it for a slot;
-// - the photographer out of each roof is a kit suitcase wearing vertices built here (`Shooter`), as a
+// - the photographer out of each side window is a kit suitcase wearing vertices built here (`Shooter`), as a
 //   block person is, and is put away during the crash replay, whose tape has only the pools;
 // - the flashes are copies of the fender glint's quad with a fatter core (`params[1]`, Glint's flag).
 
-/// `-paparazzi classic`: two cars that come on after the pickup, nobody out of the roof, single flashes.
+/// `-paparazzi classic`: two cars that come on after the pickup, nobody out of the window, single flashes.
 let PAP_CLASSIC = UserDefaults.standard.string(forKey: "paparazzi") == "classic"
 let PAP_CARS = PAP_CLASSIC ? 2 : 4
 /// Seconds between the celebrity turning up (or, with no wait at the kerb, getting in) and each car coming on.
@@ -57,6 +57,10 @@ private let POOL_CORE = SIMD3<Float>(0.02, 0.98, 0.8)
 private let POOL_SIZE = 5.5, POOL_LEVEL = 0.55, POOL_OUT = 2.2, POOL_Y = 0.12
 /// How fast the photographer swings round, as a share of the way left a second.
 private let SHOOTER_TURN = 9.0
+// The window they are out of, car-local, and how far outward they tip.
+private let WINDOW_X = CABIN_X - 0.1, WINDOW_Y = CABIN_TOP - 0.5, WINDOW_Z = CAR_W / 2 - 0.05, LEAN = 0.45
+// Ducking in to come out of the other window: seconds each way, and how far over the subject has to be.
+private let DUCK_TIME = 0.15, SIDE_GIVE = 2.0
 
 final class Paparazzi {
     /// One photographer's car. The object is also the root the traffic knows its skin by.
@@ -68,6 +72,8 @@ final class Paparazzi {
         fileprivate(set) var burst = 0, lap = 0
         /// Which way the photographer faces, off the car's own heading.
         fileprivate(set) var aim = 0.0
+        /// The window they are out of (+1 the car's right) and how far out, 0 ducked to 1.
+        fileprivate(set) var side = 1.0, lean = 0.0
         fileprivate(set) var offFrame = 0.0, age = 0.0
         fileprivate var aimKey: String? = nil
         // What the web's group holds.
@@ -158,6 +164,7 @@ final class Paparazzi {
         rig.lap = 0
         rig.burst = 0
         rig.wrecked = false
+        rig.lean = 0
         rig.shootIn = rng.range(SHOOT_GAP.0, SHOOT_GAP.1)
         rig.position = SIMD3(car.x, 0, car.z)
         rig.visible = true
@@ -250,12 +257,26 @@ final class Paparazzi {
         }
     }
 
-    /// Keep the camera on whoever it is, however the car under it turns.
+    /// Keep the camera on whoever it is, however the car under it turns, out of the window on their side.
     private func turnShooter(_ rig: Rig, _ car: Car, _ subject: XZ, _ dt: Double) {
         if PAP_CLASSIC { return }
-        let want = atan2(-(subject.z - car.z), subject.x - car.x) - car.yaw
+        let toX = subject.x - car.x, toZ = subject.z - car.z
+        // How far over to the car's right (+Z in its own frame) they are.
+        let over = toX * sin(car.yaw) + toZ * cos(car.yaw)
+        let swap = over * rig.side < (rig.lean > 0 ? -SIDE_GIVE : -1e-6)
+        rig.lean = max(0, min(1, rig.lean + (swap ? -dt : dt) / DUCK_TIME))
+        if swap && rig.lean == 0 { rig.side = -rig.side }
+        let want = atan2(-toZ, toX) - car.yaw
         let off = atan2(sin(want - rig.aim), cos(want - rig.aim))
         rig.aim += off * min(1, dt * SHOOTER_TURN)
+    }
+
+    /// Where the camera is, in the car's own space.
+    private func eye(_ rig: Rig) -> SIMD3<Double> {
+        let tip = rig.side * LEAN
+        let z = -sin(rig.aim) * Shooter.EYE_X
+        return SIMD3(WINDOW_X + cos(rig.aim) * Shooter.EYE_X, WINDOW_Y + Shooter.EYE_Y * cos(tip) - z * sin(tip),
+                     rig.side * WINDOW_Z + Shooter.EYE_Y * sin(tip) + z * cos(tip))
     }
 
     private func fire(_ rig: Rig, _ car: Car, _ subject: XZ) {
@@ -265,10 +286,8 @@ final class Paparazzi {
         let len = h == 0 ? 1 : h
         var at = SIMD3(car.x + (toX / len) * FLASH_OUT, FLASH_UP, car.z + (toZ / len) * FLASH_OUT)
         if !PAP_CLASSIC {
-            // The camera: out along the photographer's own heading from the sunroof.
-            let a = car.yaw + rig.aim
-            at = SIMD3(car.x + (cos(car.yaw) * CABIN_X + cos(a) * Shooter.EYE_X) * CAR_SCALE, (CABIN_TOP + Shooter.EYE_Y) * CAR_SCALE,
-                       car.z - (sin(car.yaw) * CABIN_X + sin(a) * Shooter.EYE_X) * CAR_SCALE)
+            let e = eye(rig), c = cos(car.yaw), s = sin(car.yaw)
+            at = SIMD3(car.x + (c * e.x + s * e.z) * CAR_SCALE, e.y * CAR_SCALE, car.z + (c * e.z - s * e.x) * CAR_SCALE)
         }
         flashes[nextFlash].position = at + VIEW_DIR * STANDOFF
         flashes[nextFlash].pool = SIMD3(car.x + (toX / len) * POOL_OUT, POOL_Y, car.z + (toZ / len) * POOL_OUT)
@@ -487,17 +506,19 @@ final class Paparazzi {
             n.visible = shooting && rig.visible
             if !n.visible { continue }
             let m = multiply(compose(rig.position, rig.quaternion, SIMD3(repeating: CAR_SCALE)),
-                             compose(SIMD3(CABIN_X, CABIN_TOP, 0), identityQ, SIMD3(1, 1, 1)))
+                             compose(SIMD3(WINDOW_X, WINDOW_Y, rig.side * WINDOW_Z), identityQ, SIMD3(1, 1, 1)))
             n.setPosition(m[12], m[13], m[14])
-            let q = quatTimes(rig.quaternion, axisAngle(SIMD3(0, 1, 0), rig.aim))
+            // Rx(lean) · Ry(aim): turned on their own feet, then tipped out of the car.
+            let stance = quatTimes(axisAngle(SIMD3(1, 0, 0), rig.side * LEAN), axisAngle(SIMD3(0, 1, 0), rig.aim))
+            let q = quatTimes(rig.quaternion, stance)
             n.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
-            n.setScale(CAR_SCALE)
+            n.setScale(CAR_SCALE * max(rig.lean, 1e-3))
         }
     }
 }
 
-/// geometry/shooter.js: a photographer standing up through the roof, camera at the eye. Origin at the
-/// roof, facing +X. Built here rather than baked: a dozen rounded boxes, painted by vertex.
+/// geometry/shooter.js: a photographer leaning out of a side window, camera at the eye. Origin at the
+/// sill, facing +X. Built here rather than baked: a dozen rounded boxes, painted by vertex.
 enum Shooter {
     static let KEY = "paparazzi-shooter"
     static let EYE_X = 0.95, EYE_Y = 1.22

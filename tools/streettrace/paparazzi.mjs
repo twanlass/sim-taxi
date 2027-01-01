@@ -72,7 +72,8 @@ export function run({ seed, run, seconds = 720, every = 4, street, trace, scenar
     const s = paparazzi.state;
     trace.line(step, 'S', 'state', Boolean(s.fare), Boolean(s.stake), paparazzi.room(), s.behind, s.lost, s.shots, paparazzi.chasing(), paparazzi.cars().length);
     trace.line(step, 'X', 'taxi', taxi.x, taxi.z, taxi.v, taxi.yaw, taxi.route.length);
-    rigs.forEach((g, n) => { if (g.visible) trace.line(step, 'R', n, g.position.toArray(), g.quaternion.toArray(), g.getObjectByName(`paparazzi-shooter-${n}`).rotation.y); });
+    rigs.forEach((g, n) => { if (g.visible) trace.line(step, 'R', n, g.position.toArray(), g.quaternion.toArray(), g.getObjectByName(`paparazzi-shooter-${n}`).rotation.y,
+      Math.sign(g.getObjectByName(`paparazzi-shooter-${n}`).position.z) * g.getObjectByName(`paparazzi-shooter-${n}`).scale.x); });
     paparazzi.cars().forEach((c, n) => trace.line(step, 'T', n, c.state === 'turn' ? c.turn.id : c.lane.id, c.s, c.v, c.x, c.z, c.chase, c.crashed, c.route.length, c.route));
     flashes.forEach((f, n) => {
       if (f.material.visible) trace.line(step, 'F', n, f.position.toArray(), f.quaternion.toArray(), f.scale.x, f.material.uniforms.uStrength.value, scene.getObjectByName(`paparazzi-flash-pool-${n}`).position.toArray());
