@@ -235,7 +235,7 @@ export function createRoboTaxis({
       get ride() { return this.rides[0] ?? null; },
       lurch: 0, lurchV: 0, lurchSide: 1, twitch: 0, bandDown: false,
       k, rig, ring, car: null, phase: 'off', t: 0, target: null, arrived: false, fade: 0, fading: 0,
-      wait: soon ? 1 + k * 3 : k * ENTER_GAP, prefer: null, nearTries: 0,
+      wait: soon ? 1 + k * 3 : k * ENTER_GAP, prefer: null, nearTries: 0, glyph: null, markAt: new THREE.Vector3(),
     };
   });
   const state = { robos, stolen: 0, delivered: 0, spilled: 0, clock: 0 };
@@ -451,6 +451,13 @@ export function createRoboTaxis({
     return best;
   }
 
+  /** The junction ahead of a robo-taxi with an empty seat and nobody to go for, or null. */
+  function hailer() {
+    if (offDuty()) return null;
+    const robo = robos.find((r) => r.car && r.phase === 'hunt' && !r.target && !r.rides.length && !r.car.flat && !surplus(r));
+    return robo ? { i: robo.car.i, j: robo.car.j } : null;
+  }
+
   /** Re-plan only once it has run out of route, never per frame (CLAUDE.md). */
   function steer(car, goal) {
     if (car.route?.length) return;
@@ -611,6 +618,7 @@ export function createRoboTaxis({
 
   /** The mark over a car with a rider aboard, from boarding to the drop-off: a head each, or the pie. */
   function poseOccupied(robo) {
+    robo.glyph = null;
     const aboard = occupiedPie && robo.car && !fares.state.gameOver
       && (robo.rides.length > 0 || robo.phase === 'board');
     robo.marked = Boolean(aboard);
@@ -620,15 +628,53 @@ export function createRoboTaxis({
     if (!robo.marked) return;
     if (heads) {
       const riders = robo.rides.reduce((n, r) => n + (r.fare.party ?? 1), 0);
-      const mesh = headsFor(robo, Math.min(3, Math.max(1, riders)));
+      const n = Math.min(3, Math.max(1, riders));
+      const mesh = headsFor(robo, n);
       const t = state.clock + robo.k * HEADS_APART;
       mesh.visible = true;
       mesh.position.set(robo.car.x, PIE_Y + glyphFloat(t), robo.car.z);
       turnGlyph(mesh, t);
+      robo.glyph = robo.heads.get(n);
+      robo.markAt.copy(mesh.position);
       return;
     }
     robo.pie.setFill(1);
     robo.pie.mesh.position.set(robo.car.x, PIE_Y, robo.car.z);
+  }
+
+  /**
+   * The heads over each car with a rider aboard, as the off-screen marks read a waiting rider
+   * (game/farepointers.js): its own icon slides to the edge of the frame while the car is out of it, so with
+   * nobody on the street there is still somebody to go after. Only while the street is rationed (main.js).
+   */
+  const anchor = new THREE.Vector3();
+  const edgeMarks = robos.map((robo) => ({
+    stage: 'waiting',
+    robo,
+    stand: { x: 0, z: 0 },
+    slot: {
+      index: 100 + robo.k,
+      marker: {
+        group: { get visible() { return Boolean(robo.glyph); } },
+        hasIcon: () => true,
+        anchorPoint: () => anchor.set(robo.car.x, PIE_Y, robo.car.z),
+        setShift(x, y, z, scale = 1, faded = 0) {
+          for (const glyph of robo.heads.values()) {
+            glyph.mesh.scale.setScalar(scale);
+            glyph.setOpacity(1 - faded);
+          }
+          if (robo.glyph) robo.glyph.mesh.position.set(x, y, z).add(robo.markAt);
+        },
+      },
+    },
+  }));
+  function marks() {
+    return edgeMarks.filter(({ robo, stand }) => {
+      if (!robo.glyph || !robo.car) return false;
+      stand.x = robo.car.x;
+      stand.z = robo.car.z;
+      return true;
+    });
   }
 
   /** Out they come, each onto a corner of their own; whoever there is no corner for stays aboard. */
@@ -839,6 +885,8 @@ export function createRoboTaxis({
     /** The traffic cars, for the probe. */
     cars: () => robos.map((r) => r.car).filter(Boolean),
     disable,
+    hailer,
+    marks,
     /** Whether this traffic car is a robo-taxi standing down after a ram. */
     isDown: (car) => robos.some((r) => r.car === car && r.phase === 'down'),
     /** The robo-taxi hunting `fare`, or null — the race's price tag wears its colour. */

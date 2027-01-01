@@ -53,22 +53,23 @@ export function planned(key, n) {
 }
 
 /**
- * Riders a shift with robo-taxis has in town at once: on the kerb and in the robots together, one more than
- * there are robots (Tyler, 2027-01-01: "when we introduce robos we should scale back the number of pickups to
- * force more robo fumbling to snag riders"). A robot driving off with one is not replaced, so the kerb falls
- * from three to one as they fill up, and the rest are in cars to be rammed. No cap without robots, whose kerb
- * is waves.js `TIMED_KERB`; nor with `?robokerb=classic`, which tops the kerb back to three every time.
+ * How a shift with robo-taxis rations the riders on the street: at most `kerb` waiting for the taxi, a new one
+ * every `gap` seconds. Null without robo-taxis, whose kerb is waves.js `TIMED_KERB`, and with
+ * `?robokerb=classic`, which tops the kerb up to three whatever they do.
  *
- * Counted together and not as a smaller kerb, which was measured first and did the reverse: with one or two
- * on the kerb the taxi got to them before the robots did, and in shift 4 they took 0.5 to 2 riders rather
- * than 4 or 5, so there was nobody in them to knock out.
+ * Tyler, 2027-01-01: "make the player taxi actually feel like they need to ram some of the robos and steal
+ * riders because there are less riders avail. When the supply is high there is no need to engage w/ the robos".
+ * So the robo-taxis get most of the riders: one with nobody to go for has one turn up at the corner it is driving
+ * to (fares.js `hailer`), and the street alone falls short of the quota about as often as not.
+ *
+ * Shift 4 on the real map, a headless Loco player, 20 runs, drop-offs for one who never rams / one who does:
+ * three on the kerb 9.1 / 8.6, this 5.0 / 6.7. With the robots' riders a block off it was 6.3 / 6.3 whatever the
+ * street held, as the taxi got to those first; a gap of 20 s with two waiting 6.0 / 6.5, 40 s 4.4 / 6.8.
  */
 const kerbAsked = (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('robokerb') : null)
   ?? globalThis.process?.env?.ROBOKERB ?? null;
-export const townFor = (n) => {
-  const robos = planned('robos', n);
-  return robos && kerbAsked !== 'classic' ? robos + 1 : Infinity;
-};
+const STREET = Object.freeze({ kerb: 1, gap: 30 });
+export const streetFor = (n) => (planned('robos', n) && kerbAsked !== 'classic' ? STREET : null);
 
 /** The first shift with any of `key`. */
 export function firstShift(key) {

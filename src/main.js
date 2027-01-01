@@ -2069,6 +2069,8 @@ const partLoss = PARTS_HOLD ? null : createPartLoss({
     dust.burst(at.x, at.z, 0, 6, 0.35);
   },
 });
+// Shifts with robo-taxis leave fewer riders on the street (shiftplan.js `streetFor`), wherever robo-taxis do come.
+const roboHails = ['robotaxi', 'shiftrobos'].every((name) => new URLSearchParams(window.location.search).get(name) !== 'classic');
 const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, {
   race: riderRace,
   waves: () => (wavesOn() ? waves : null),
@@ -2077,6 +2079,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   ejector,
   dancingAt,
   clockHeld: (fare) => !ridersClassic && Boolean(roboClaimOf(fare)),
+  hailer: roboHails ? () => robotaxis?.hailer() ?? null : null,
   rating: ratingOn,
   god: GOD,
   // When the next rider turns up around a drop-off — BEAT_WEIGHTS in game/fares.js.
@@ -13285,11 +13288,13 @@ function tick() {
   // heading for one of your riders shows from the edge of the frame (Tyler, 2026-11-27).
   // `farePointers` reads a THREE.Color (`getHexString`), so the cyan is one too — a palette hex
   // string here took the whole frame loop down on the first lock (Tyler's phone, 2026-11-27).
-  const pointerColour = (f) => (f.offDuty ? f.colour : roboClaimShown && f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
+  const pointerColour = (f) => (f.robo ? ROBO_POINTER_COLOUR : f.offDuty ? f.colour : roboClaimShown && f.stage === 'waiting' && riderRace() && robotaxis?.claimOf(f)
     ? ROBO_POINTER_COLOUR : fares.colorOf(f));
   // With the cab empty, an off-duty event's nearest mark takes the drop-off's big arrow: the next
   // lunch order's pad. A stand-in shaped like a riding fare, which is all the arrows read.
-  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : fares.waitingAll(), pointerColour, traffic.taxi);
+  // While the robo-taxis have most of the riders, each one carrying somebody is marked off-screen as they are.
+  const chased = roboHails && wavesOn() && waves.street() && !getaway() ? robotaxis.marks() : [];
+  farePointers.update(aboard ?? offDutyPointer(), fares.state.gameOver ? [] : [...fares.waitingAll(), ...chased], pointerColour, traffic.taxi);
   // The race's lock-on, under `?roboclaim=classic`: a rider a robo-taxi is after wears its cyan on
   // their disc. The first lock of a run is shown rather than just painted (`startLockBeat`): the disc stays its own colour
   // until the camera, following the robo-taxi, brings the rider into frame.
