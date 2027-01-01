@@ -3641,7 +3641,7 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   second"). Red from 20 s, the 3D clock from 10, sprung open at nought. Once it is over the last time and count
   stay (`spent`) until the next shift's strips, where "Next shift in 0:02" used to come back under the result.
   "Out of time" comes once the clock has gone, or the words cover it. That is the failed shift's
-  red pair made small, in the middle of the screen over "Tap to continue" (`event` in game/shiftstrips.js; Tyler, 2026-12-31:
+  red pair made small, in the middle of the screen, with "Tap to continue" at the bottom as on a shift's (`event` in game/shiftstrips.js; Tyler, 2026-12-31:
   "almost like a mini new shift newspaper ui", and of a first cut that flew by under the timer while he drove,
   "should be centered on the screen and have a tap to continue below it"). It stops the game until the tap, with the
   timer left up (`body.event-strips`), and the next shift's strips come as it goes (`HUNT_BEAT`).

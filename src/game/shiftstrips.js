@@ -21,10 +21,11 @@
  * nothing new keeps "Ready?".
  *
  * **An off-duty event that runs out of time** gets the red pair small, in the middle of the screen with "Tap to
- * continue" under it (`event`). Tyler, 2026-12-31: "almost like a mini new shift newspaper ui", then on the
+ * continue" at the bottom (`event`). Tyler, 2026-12-31: "almost like a mini new shift newspaper ui", then on the
  * canvas, of a first cut that came and went over the game still being driven: "should be centered on the
- * screen and have a tap to continue below it". So it stops the game and waits like the next shift does, but the shift
- * timer stays up over it: the event's last time and count are what it is about.
+ * screen and have a tap to continue below it", and "place tap to continue at bottom of screen". So it stops the
+ * game and waits like the next shift does, but the shift timer stays up over it: the event's last time and count
+ * are what it is about.
  */
 import { PALETTE } from '../palette.js';
 import { createStage, el, tornSheet, riderIcon, billPile, fitHeadline } from './newsprint.js';
@@ -112,8 +113,8 @@ export function stripWords(news) {
 const INK = { next: ['pressYellow', 'pressInk', 11], done: ['pressGreen', 'pressInk', 23], failed: ['pressRed', 'pressTorn', 35], event: ['pressRed', 'pressTorn', 47] };
 /** Where the strips lie on each stage: left, top, width, the two heights and the gap. */
 const LAY = { wide: { x: 64, y: 81, w: 716, a: 126, b: 82, gap: 12 }, tall: { x: 14, y: 236, w: 362, a: 104, b: 112, gap: 12 } };
-/** An event's: one size either way up, the second over the first's bottom right corner (`x y` from the first's), and how far under them the tap line is. */
-const SMALL = { a: { w: 320, h: 74 }, b: { w: 158, h: 36, x: 196, y: 50 }, tap: 22 };
+/** An event's: one size either way up, the second over the first's bottom right corner (`x y` from the first's). */
+const SMALL = { a: { w: 320, h: 74 }, b: { w: 158, h: 36, x: 196, y: 50 } };
 
 export function createShiftStrips({ parent = document.body } = {}) {
   let up = null;
@@ -250,11 +251,7 @@ export function createShiftStrips({ parent = document.body } = {}) {
         b.append(line);
       }
       // A miss goes on to the front page by itself, so there is nothing to be told to do.
-      if (news.kind !== 'failed') {
-        const tap = el('div', 'press-tap', 'Tap to continue');
-        if (small) tap.style.cssText = `top:${at.y + SMALL.b.y + SMALL.b.h + SMALL.tap}px;bottom:auto`;
-        stage.node.append(tap);
-      }
+      if (news.kind !== 'failed') stage.node.append(el('div', 'press-tap', 'Tap to continue'));
       fitHeadline(title, small ? SMALL.b.x - 22 : lay.w - 2 * (stage.tall ? 20 : 32));
       document.body.classList.add('strips-up');
       if (small) document.body.classList.add('event-strips');

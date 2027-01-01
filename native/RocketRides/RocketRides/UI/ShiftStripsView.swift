@@ -234,14 +234,13 @@ struct ShiftStripsView: View {
 }
 
 /// shiftstrips.js `SMALL`: an off-duty event's bad news, the red pair small in the middle of the screen, with
-/// "Tap to continue" under it. The shift timer stays up over it (`eventStrips` in UI/HUDModel.swift).
+/// "Tap to continue" at the bottom. The shift timer stays up over it (`eventStrips` in UI/HUDModel.swift).
 private struct SmallPair: View {
     var card: ShiftStrips.Card
     var layout: HUDLayout
 
     /// The second piece's corner is from the first's.
     private static let A = CGSize(width: 320, height: 74), B = CGRect(x: 196, y: 50, width: 158, height: 36)
-    private static let TAP: CGFloat = 22
     private static let SEED: UInt32 = 47
 
     var body: some View {
@@ -258,7 +257,7 @@ private struct SmallPair: View {
             piece(PressLine(card.news.line, .name, 19 * k, b.height * k).frame(width: b.width * k), b.offsetBy(dx: x, dy: y), Press.paper, SmallPair.SEED + 7, dots: false, s,
                   ShiftStripsView.move(ms - 350, out < 0 ? -1 : out - 100, down: false, s))
                 .foregroundColor(Color(hex: Press.ink))
-            if !card.leaving { TapLine(stage: s, ms: ms - StripBeats.arm, foot: s.h - y - b.maxY - SmallPair.TAP - TapLine.LINE) }
+            if !card.leaving { TapLine(stage: s, ms: ms - StripBeats.arm) }
         }
         .frame(width: layout.size.width, height: layout.size.height)
         .clipped()
