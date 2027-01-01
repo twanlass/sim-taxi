@@ -4782,6 +4782,60 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const third = createTaxiParts(store, { pack: false });
     third.load(true);
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
+    // A won event's card (game/eventprize.js).
+    {
+      const { STARTER } = await import('../src/game/upgrades.js');
+      const { prizeHop, prizeScale, PRIZE_BEATS: B } = await import('../src/game/eventprize.js');
+      const bad = [];
+      const seen = new Map();
+      for (const worn of [[], ['monster'], ['oil'], ['spoiler', 'tyres'], ['engine', 'goose']]) {
+        const run = createTaxiParts(null, { pack: false });
+        run.load(false);
+        run.fit(worn);
+        for (let k = 0; k < 400; k++) {
+          const id = run.prize(dice);
+          const part = partOf(id);
+          if (!worn.length) seen.set(id, (seen.get(id) ?? 0) + 1);
+          if (!part?.built || part.cost <= STARTER || run.level(id) || (part.needs && !run.level(part.needs))
+            || PARTS.some((p) => p.id !== id && run.level(p.id) && p.spot && p.spot === part.spot)) bad.push(`${id} on ${worn}`);
+        }
+      }
+      check('event card: a part worth having that fits what the taxi wears, and takes nothing off it',
+        bad.length === 0 && seen.size > 6, [...new Set(bad)].join() || `${seen.size} parts, Chromies ${seen.get('tyres')} of 400`);
+      const all = createTaxiParts(null, { pack: false });
+      all.load(false);
+      for (let k = 0; k < 60; k++) { const id = all.prize(dice); if (!id) break; all.fit([id]); }
+      check('event card: nothing left to win is no card', all.prize(dice) === null);
+      // Use later: free, first in the hand, at every visit until it is on, and never for sale or won beside that.
+      for (const pack of [true, false]) {
+        const car = createTaxiParts(null, { pack });
+        car.load(false);
+        car.keep('tyres');
+        const wrong = [];
+        for (let k = 0; k < 60; k++) {
+          const hand = k % 2 ? car.offer(k, dice) : (car.offer(k, dice), car.reroll(dice));
+          if (hand.ids[0] !== 'tyres' || String(hand.free) !== 'tyres' || new Set(hand.ids).size !== hand.ids.length) wrong.push(`hand ${hand.ids}`);
+          if (car.prize(dice) === 'tyres') wrong.push('won twice');
+        }
+        const [, row] = billRows({ offer: car.offer(59, dice), own: car.parts(), health: 1 });
+        if (row.id !== 'tyres' || row.price !== 0 || row.text !== 'Yours' || car.bill(['tyres', 'bar'], 1) !== partPrice('bar')) wrong.push(`costs ${row.text}`);
+        car.fit(['tyres']);
+        if (!car.level('tyres') || car.kept().length || car.offer(59, dice).free.length || car.offer(60, dice).ids.includes('tyres')) wrong.push('still there once it is on');
+        car.lose('tyres');
+        if (car.bill(['tyres'], 1) === 0) wrong.push('free for good');
+        car.keep('bar');
+        car.load(false);
+        if (car.kept().length) wrong.push('kept into the next run');
+        check(`event card: one kept for later is free in the garage until it goes on (${pack ? 'deck' : 'invoice'})`, wrong.length === 0, [...new Set(wrong)].join());
+      }
+      const top = prizeHop((B.hop + B.land) / 2);
+      check('event card: the hop leaves the road and comes back to it the way it stood, with the part on in the air',
+        prizeHop(0).up === 0 && prizeHop(B.land).up === 0 && prizeHop(B.end).up === 0 && top.up === 1
+        && prizeHop(0).turn === 0 && prizeHop(B.end).turn === 1 && Math.abs(prizeHop(B.end).squash) < 0.001
+        && B.hit > B.hop && B.hit < B.land);
+      check('event card: the city stops, and starts again when it is let go',
+        prizeScale(0) === 1 && prizeScale(B.down) === 0 && prizeScale(60000) === 0 && prizeScale(9000, 9000) === 0 && prizeScale(9000 + B.up, 9000) === 1);
+    }
     for (const p of PARTS) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
     // Everything there is room for: the back of the roof holds one of three, and the trunk one of four (Tyler, 2026-12-25).
@@ -11526,6 +11580,11 @@ function rideToPickup() {
     cv.setFromMatrixPosition(cm).sub(new THREE.Vector3(car.x, 0, car.z));
     return { along: cv.x * Math.cos(car.yaw) - cv.z * Math.sin(car.yaw), y: cv.y };
   };
+  const level = () => {
+    victim.pitch = victim.pitchV = victim.cornerRoll = victim.cornerRollV = 0;
+    cTraffic.update(1 / 60);
+  };
+  level();
   const nose0 = bumperLocal(victim, 0);
   const tail0 = bumperLocal(victim, 1);
   check('an undented car wears its two bumpers, one on each end',
@@ -11585,8 +11644,7 @@ function rideToPickup() {
   // Sat level, as the bar is hung for: a car pulling away rides 6° nose up, which takes a bar off its
   // nose 0.4 clear of the road, and whether it is doing that on this frame is the draw's business.
   victim.wear.bumper.lift = 0;
-  victim.pitch = victim.pitchV = victim.cornerRoll = victim.cornerRollV = 0;
-  cTraffic.update(1 / 60);
+  level();
   bumpers.getMatrixAt(victim.instanceIndex * 2, cm);
   const freeEnd = new THREE.Vector3(0, -BUMPER_H_PROBE / 2, -bumperLengthProbe(CAR_W) / 2).applyMatrix4(cm);
   const restNose = bumperLocal(victim, 0);
@@ -26819,6 +26877,70 @@ let chopperOrder; // likewise
     `retired ${retired}, guests ${fTraffic.cars.filter((c) => c.guest).length}, phase ${st.phase}`);
   setClosedLanes([], 'fire');
   clearCityOccluders();
+}
+
+// An engine on a call runs the all-way stops and cross traffic waits for it (`onCall`, sim/traffic.js).
+// Staged at every junction with a straight run through it: the engine a lane back, and a car on the
+// crossing street that gets to its line first, which is whose turn it would be. The same engine off its
+// call is the control, and has to stop.
+{
+  nativeLayout(seed);
+  setClosedLanes([]);
+  const run = (onCall) => {
+    const out = { crossings: 0, slowest: Infinity, stopped: 0, jumped: 0, released: 0, hit: 0 };
+    const net = cityNetwork();
+    for (const lane of net.lanes) {
+      const node = net.nodeById.get(lane.to);
+      const d = net.dirOfLane(lane);
+      if (!node.signal || lane.length < 12 || out.crossings >= 12) continue;
+      const turns = lane.exits.map((id) => net.turnById.get(id));
+      if (!turns.some((turn) => turn.hand === 'straight' && net.dirOfLane(net.laneById.get(turn.outLane)) === d)) continue;
+      const side = node.inbound.find((other) => other.phase !== lane.phase && other.length >= 10 && other.exits.length);
+      if (!side) continue;
+      const tr = createTraffic(makeRng(seed + 630), new THREE.Scene(), 2, 2);
+      const other = tr.cars.find((c) => !c.isTaxi);
+      stageCar(tr.taxi, 400, 400, 0);
+      const truck = tr.enterGuest({ x: node.x, z: node.z }, { clearance: 0 });
+      if (!truck || !other) continue;
+      truck.isTruck = true;
+      placeCar(truck, d, node.gi, node.gj, lane.length - 0.5);
+      placeCar(other, net.dirOfLane(side), node.gi, node.gj, 5);
+      truck.v = 8;
+      truck.route = [d, d];
+      truck.chase = onCall ? 0.6 : 0;
+      truck.onCall = onCall;
+      other.v = 2;
+      other.isTruck = false;
+      out.crossings += 1;
+      let low = Infinity;
+      let through = false;
+      let went = false;
+      for (let f = 0; f < 60 * 14 && !(went && through); f++) {
+        tr.update(1 / 60);
+        if (!through) {
+          low = Math.min(low, truck.v);
+          through = truck.lane !== lane && truck.state === 'drive';
+        }
+        if (Math.hypot(truck.x - other.x, truck.z - other.z) < (CAR_W + TRUCK_W) / 2) out.hit += 1;
+        if (other.state === 'turn' && other.i === node.gi && other.j === node.gj) {
+          went = true;
+          if (!through && truck.state !== 'turn') out.jumped += 1;
+        }
+      }
+      if (low < 0.5) out.stopped += 1;
+      out.slowest = Math.min(out.slowest, low);
+      if (went) out.released += 1;
+    }
+    return out;
+  };
+  const call = run(true);
+  const home = run(false);
+  check('an engine on a call runs the stop signs, and the car that got there first waits for it',
+    call.crossings >= 8 && call.stopped === 0 && call.slowest > 5 && call.jumped === 0 && call.hit === 0,
+    `${call.crossings} junctions, slowest ${call.slowest.toFixed(1)} u/s, ${call.jumped} cars went first`);
+  check('...that car drives on once it is by, and an engine going home stops like anyone',
+    call.released === call.crossings && home.stopped === home.crossings,
+    `${call.released} drove on; off its call it stopped at ${home.stopped} of ${home.crossings}`);
 }
 
 // The squall's cell (game/squall.js): no fire breaks out where it is raining or about to, and one the

@@ -280,6 +280,8 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?robbery=classic` | The robbery with no opening cut (straight to the drive-past). Also implies `?bankfare=classic` | #475, #478 | ported | [gameplay.md](gameplay.md) |
 | `?bankfare=classic` | The drive-past robbery instead of the bank rider fare | #499 | ported | [gameplay.md](gameplay.md) |
 | `?robberyskip=classic` | A tap (or Space/Enter) skips the bank job's cut, as it used to | | ported | [gameplay.md](gameplay.md#the-bank-job) |
+| `?eventcard=classic` | A won off-duty event pays its cash alone, with no free shop card. `?eventcard=tyres`, or any other part's id, is always that part, and is paid for a getaway outside a break too; with `?shop`, it is waiting in the garage | | web only | [gameplay.md](gameplay.md#a-won-events-card) |
+| `?eventwon` | Playtest: two seconds into the run a made-up robbery is over, $140 up, to look at the card it is won for. Add `&eventcard=tyres` to pick the part | | n/a | [gameplay.md](gameplay.md#a-won-events-card) |
 | `?robberycam=classic` | The bank job's cut framed the first way, averaged on the cab in the ground plane, a held Loco push-in left on, and the L's deck left solid over the shove | | ported | [gameplay.md](gameplay.md#the-cuts-framing) |
 | `?bankpickup=classic` | The bank rider is collected anywhere within `ARRIVE_RADIUS` of the bank's junction, from any side, instead of level with the steps on the bank's own street | | ported | [gameplay.md](gameplay.md#the-bank-robbery) |
 | `?robberclock=classic` | The getaway's clock: an urgency crystal over the roof, a robber who bails when it runs out, and a $50 bonus that shrinks with it | | ported | [gameplay.md](gameplay.md#no-clock-on-the-getaway) |
