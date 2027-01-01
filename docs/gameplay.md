@@ -3612,7 +3612,9 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   orders delivered where its fares do, beside a burger: "1:09 | 1/5" (`timer` in game/shiftpaper.js; Santa's counts the
   presents picked up, beside a present). Tyler, 2026-12-31: "when you're in an event the timer needs to be about that ... time
   first (like an active shift) and goal second". Red from 20 s, the 3D clock from 10, sprung open at nought. The orders still aboard stand in a row by the stick
-  ([the load](#the-load-is-carried-into-the-hud)), and the big edge arrow points at the nearest pad. Out of time, the rest are binned at no cost. No packages are up from the
+  ([the load](#the-load-is-carried-into-the-hud)), and the big edge arrow points at the nearest pad. Out of time, the rest are binned at no cost. It ends on the
+  event's newspaper in the middle of the screen until a tap (`updateEventPaper`): red "Lunch went cold!", or green "Lunch is served!" 0.9 s
+  after the last order, each over "3 of 5 delivered". No packages are up from the
   offer to the last bag (`lunchHasBoard`): one already aboard waits, and its pad comes back after. Cities
   with no burger joint never offer it; `?lunchrush=classic` leaves it out, and `?lunchdrive=classic` is the
   first build (three orders on the corner, to three bare pads two to five blocks out, on a flat 60 s).
@@ -3626,7 +3628,8 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   three blocks away under the "!". Driving through a present picks it up; it is paid for when it is
   handed back to Santa (Tyler: "help return presents to santa!"), $10 each (`PRESENT_PAY`), in as many
   trips as you like. Whatever is still in the road or the cab after 40 s (`COLLECT_SECONDS`) sinks
-  into the snow, unpaid. The shift bar reads "Presents · 4 aboard · 22" and the edge arrow points at
+  into the snow, unpaid. The shift bar reads "0:22 | 4/12" with a present for the rider, and once it is over counts the ones
+  Santa got back. It ends on the lunch rush's newspaper, "Presents saved!" or "Santa's gone!". The edge arrow points at
   the nearest present, then at Santa. `?santaevent=classic` leaves it out.
 - **The letter hunt** (game/letterhunt.js; Tyler, 2026-12-30: "collect letters in the street to spell a word
   Tony hawk style"; then DRIFT, "smaller and white only", "a slow rotation on the Y axis"). The D of DRIFT stands in a street 1.4 to 3.2 blocks from the taxi under the "!". Driving
@@ -3644,10 +3647,10 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   second"). Red from 20 s, the 3D clock from 10, sprung open at nought. Once it is over the last time and count
   stay (`spent`) until the next shift's strips, where "Next shift in 0:02" used to come back under the result.
   "Out of time" comes once the clock has gone, or the words cover it. That is the failed shift's
-  red pair made small, in the middle of the screen over "Tap to continue" (`event` in game/shiftstrips.js; Tyler, 2026-12-31:
+  red pair made small, in the middle of the screen, with "Tap to continue" at the bottom as on a shift's (`event` in game/shiftstrips.js; Tyler, 2026-12-31:
   "almost like a mini new shift newspaper ui", and of a first cut that flew by under the timer while he drove,
   "should be centered on the screen and have a tap to continue below it"). It stops the game until the tap, with the
-  timer left up (`body.event-strips`), and the next shift's strips come as it goes (`HUNT_BEAT`).
+  timer left up (`body.event-strips`), and the next shift's strips come as it goes (`PAPER_BEAT`).
   `?shiftstrips=classic` keeps the outlined words.
   The edge arrow points at the nearest one.
   `?letterhunt=classic` leaves it out.
