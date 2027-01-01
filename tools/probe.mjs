@@ -27501,7 +27501,6 @@ let chopperOrder; // likewise
       }
       if (lunch.timer()) page.push(lunch.timer());
     }
-    page.push(lunch.timer());
     for (let t = 0; t < 4; t += 0.1) lunch.update(0.1, far, { open: false });
     const gone = lunch.state.leaving.length === 0 && lScene.children.every((g) => !g.visible);
     lunch.update(0.1, far, { open: true });

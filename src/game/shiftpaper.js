@@ -87,7 +87,6 @@ export function createShiftPaper(el) {
   let shownCount = null;
   let shownDone = -1;
   let shownMood = '';
-  let shownMark = null;
 
   const knock = (node, scale, ms) => {
     if (!still?.matches) node.animate?.([{ scale: `${scale}` }, { scale: '1' }], { duration: ms, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
