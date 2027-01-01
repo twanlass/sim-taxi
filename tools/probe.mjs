@@ -27818,6 +27818,50 @@ let chopperOrder; // likewise
     for (const c of pRobos.cars()) pTraffic.retireGuest?.(c);
   }
 
+  // The street is rationed while robo-taxis are out (shiftplan.js `streetFor`): each empty one has a rider of its
+  // own turn up just ahead, never a special one, and the taxi's come a `gap` apart, with nobody waiting.
+  {
+    const kTraffic = createTraffic(makeRng(seed + 850), sScene, 24, 24);
+    for (let step = 0; step < 120; step++) kTraffic.update(1 / 60);
+    const kWaves = createWaves({ timed: true, start: 7 });
+    kWaves.begin();
+    let kRobos = null;
+    const kFares = createFareSystem(makeRng(seed + 851), sScene, {
+      race: () => true, waves: () => kWaves, hailer: () => kRobos?.hailer() ?? null,
+    });
+    kFares.state.delivered = 1;
+    kRobos = createRoboTaxis({
+      rng: makeRng(seed + 852), scene: sScene, traffic: kTraffic, fares: kFares, race: () => true,
+      shiftFleet: () => shiftRobos(7), spill: true, looks: ['blade'],
+    });
+    let most = 0;
+    let busy = 0;
+    let far = 0;
+    let hails = 0;
+    let odd = 0;
+    const street = [];
+    for (let step = 0; step < 60 * 110; step++) {
+      kTraffic.update(1 / 60);
+      const from = kRobos.hailer();
+      const was = kFares.state.lastStreetAt;
+      for (const { type, fare } of kFares.update(1 / 60, kTraffic.taxi)) {
+        if (type !== 'spawned') continue;
+        if (kFares.state.lastStreetAt !== was) { street.push(kFares.state.lastStreetAt); continue; }
+        hails += 1;
+        if (fare.special || fare.vip || fare.bank) odd += 1;
+        far = Math.max(far, blockDistance(fare.pickup, from));
+      }
+      kRobos.update(1 / 60);
+      most = Math.max(most, kFares.waitingAll().length);
+      busy += kRobos.state.robos.filter((r) => r.rides.length).length / (60 * 110);
+    }
+    check('shift robos: an empty one has a rider turn up ahead of it, and the street gets one only now and then',
+      hails >= 4 && odd === 0 && far <= 2 && street.length >= 1 && street.length <= 4 && most <= 3 && busy > 0.8,
+      `${hails} for the robo-taxis (at most ${far} blocks ahead, ${odd} special), ${street.length} for the street, `
+      + `${most} waiting at most, ${busy.toFixed(2)} cars of 2 busy`);
+    for (const c of kRobos.cars()) kTraffic.retireGuest?.(c);
+  }
+
   // What each body is for (STYLES): a Blade is quickest and a Prism slowest, only an Arrow ever has two
   // bookings aboard, only a Prism takes a group, and a ram tips everybody out, the group whole.
   {

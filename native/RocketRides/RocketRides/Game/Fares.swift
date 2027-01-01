@@ -94,6 +94,8 @@ let BEAT_EARLY_ETA = (1.0, 2.5)
 let BEAT_LATE_HOLD = (0.6, 1.6)
 let BEAT_ETA_MIN_SPEED = 4.0
 let FIRST_FARE_MAX_BLOCKS = 1
+/// How near the junction ahead of an empty robo-taxi its own rider turns up, in blocks.
+let HAIL_BLOCKS = 0
 /// The first rider is drawn ahead of the taxi: straight on, then right, then left at its next
 /// junction, then one legal move further on, before the old one-block draw (web FIRST_PICKUP_AHEAD,
 /// `?firstpickup=classic` there). The old draw put about one first rider in six behind the cab.
@@ -546,6 +548,8 @@ struct FareState {
     /// The buzzer has gone and the last ride is being driven out.
     var closing = false
     var lastSpawnAt = -Double.infinity
+    /// The last one who was not a robo-taxi's own (`FareSystem.Options.hailer`).
+    var lastStreetAt = -Double.infinity
     /// No refill before this time: a `late` hand-off beat's hold after a drop-off.
     var refillHold = -Double.infinity
     var gameOver = false

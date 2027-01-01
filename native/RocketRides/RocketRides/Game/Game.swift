@@ -400,6 +400,7 @@ final class Game {
             }
             // main.js `clockHeld`: a rider a robo-taxi has locked on to keeps their clock.
             o.clockHeld = { [unowned self] in self.robotaxis?.claimOf($0) != nil }
+            o.hailer = { [unowned self] in self.robotaxis?.hailer() }
             o.judgeRun = { [unowned self] _ in self.combo.judge() }
             o.reserved = { [unowned self] in self.errands?.parcels.occupiedSpots() ?? [] }   // L1648
             o.santaOn = { [unowned self] in self.weather?.holiday ?? false }                  // L1645: the holidays

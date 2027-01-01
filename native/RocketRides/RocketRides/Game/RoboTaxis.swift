@@ -206,6 +206,10 @@ final class RoboTaxi: TapedGuest {
     /// time they float and turn by.
     fileprivate(set) var markHeads = 0
     fileprivate var markTime = 0.0
+    /// The heads slid to the edge of the frame while the car is out of it (robotaxi.js `marks`), as a waiting
+    /// rider's icon is (`FareMarker.setShift`).
+    private var markShift = SIMD3<Double>(0, 0, 0), markScale = 1.0, markFade = 0.0
+    func setShift(_ offset: SIMD3<Double>, scale: Double = 1, fade: Double = 0) { markShift = offset; markScale = scale; markFade = fade }
     /// The heads: a copy of a rider's question mark and its outline, wearing the glyph's vertices, as the
     /// fare markers' own are (Game/FaresPose.swift).
     fileprivate var headsFill: KitNode?, headsRim: KitNode?
@@ -352,7 +356,9 @@ final class RoboTaxi: TapedGuest {
             fill.geometryKey = RiderGlyph.key(kind, rim: false)
             headsRim?.geometryKey = RiderGlyph.key(kind, rim: true)
             let turn = RiderGlyph.turn(markTime)
-            fill.streetSet(position: piePosition + SIMD3(0, RiderGlyph.float(markTime), 0) + turn.slide)
+            fill.streetSet(position: piePosition + SIMD3(0, RiderGlyph.float(markTime), 0) + turn.slide + markShift)
+            fill.streetSet(scale: SIMD3(repeating: markScale))
+            for n in [fill, headsRim].compactMap({ $0 }) { n.opacity = Float(1 - markFade) }
             let q = turn.quaternion
             fill.quaternion = simd_quatf(ix: Float(q.x), iy: Float(q.y), iz: Float(q.z), r: Float(q.w))
             // One hue at two strengths, in place of the question mark's own emissive.
@@ -560,6 +566,15 @@ final class RoboTaxis {
             if legs < bestLegs || (legs == bestLegs && d < bestD) { bestLegs = legs; bestD = d; best = fare }
         }
         return best
+    }
+
+    /// The junction ahead of a robo-taxi with an empty seat and nobody to go for, or nil.
+    func hailer() -> Spot? {
+        if o.offDuty() { return nil }
+        for r in robos {
+            if let car = r.car, r.phase == "hunt", r.target == nil, r.rides.isEmpty, !car.flat, !surplus(r) { return Spot(i: car.i, j: car.j) }
+        }
+        return nil
     }
 
     /// Re-plan only once it has run out of route, never per frame.

@@ -507,7 +507,7 @@ if (wanted('modules')) try {
     const { patrolsFor } = await import('../src/game/waves.js');
     const { perShift, SPECIAL_FROM_SHIFT } = await import('../src/game/specialriders.js');
     const { shiftRobos, SHIFT_ROBOS } = await import('../src/game/robotaxi.js');
-    const { planned, carsFor } = await import('../src/game/shiftplan.js');
+    const { planned, carsFor, streetFor } = await import('../src/game/shiftplan.js');
     const brings = { cops: patrolsFor, vips: perShift, robos: (n) => shiftRobos(n).count, parcels: (n) => planned('parcels', n) };
     const said = Array.from({ length: 12 }, (_, i) => freshFor(i + 1, brings));
     for (const key of Object.keys(FRESH)) {
@@ -521,6 +521,8 @@ if (wanted('modules')) try {
     // The road holds 12 vehicles, cops and robo-taxis counted, and 13 at the most for the 6 ordinary cars it keeps.
     const road = Array.from({ length: 12 }, (_, i) => carsFor(12, patrolsFor(i + 1), shiftRobos(i + 1).count));
     if (road.join() !== '12,10,12,10,12,10,8,7,6,6,6,6') throw new Error(`shiftplan: ordinary cars a shift: ${road}`);
+    // The street is rationed in every shift with robo-taxis, and in no other.
+    for (let n = 1; n < 14; n += 1) if (Boolean(streetFor(n)) !== shiftRobos(n).count > 0) throw new Error(`shiftplan: the street in shift ${n}`);
     if (freshFor(SHIFT_ROBOS.from, { ...brings, robos: () => 0 }) !== null) throw new Error('shiftstrips: robo-taxis announced with them switched off');
     if (stripWords({ kind: 'next', shift: 2, need: 3, seconds: 120, fresh: 'cops' }).line !== 'Cops' || stripWords({ kind: 'next', shift: 6, need: 7, seconds: 120 }).line !== 'Ready?') throw new Error('shiftstrips: the line of a next shift');
   }
