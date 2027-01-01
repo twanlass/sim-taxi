@@ -4810,9 +4810,16 @@ export function plannedTurn(car) {
   const entry = car.lane.path.at(car.lane.length);
   const exit = net.laneById.get(turn.outLane).path.at(0);
   const control = turn.control;
-  const turnLen = STOP_SETBACK + arcLength(entry, control, exit, turn);
-  return { entry, control, exit, leadIn: STOP_SETBACK, turnLen, turn };
+  const leadIn = runUp(car.lane);
+  return { entry, control, exit, leadIn, turnLen: leadIn + arcLength(entry, control, exit, turn), turn };
 }
+
+/**
+ * The straight run-up from the hold line to the junction: `STOP_SETBACK`, or the whole street where that is shorter.
+ * The stub between the swept street and the next junction on the south ring is 2.78 long, so its hold line is behind
+ * it, and every car that crossed it was put back there first: a hop of up to 0.7 the wrong way.
+ */
+const runUp = (lane) => Math.min(STOP_SETBACK, lane.length);
 
 export function turnPointAt(car, t) {
   return {
@@ -8581,7 +8588,8 @@ export function createTraffic(
             // call in the green branch above, which drops the intent under each of them.
             car.routeConsumed = false;
             if (vetoed) car.intentLane = null;
-            car.s = holdS - 0.02; // hold at the line, clear of the crosswalk
+            // Hold at the line, clear of the crosswalk, or where it is on a street with no room for one (`runUp`).
+            if (holdS > 0) car.s = holdS - 0.02;
             // Pinning `s` stops the car; it does not stop the *car*. Everything downstream reads
             // `v` — the wheels, the body bob, the pitch spring's nose dip, the Loco weave, which
             // paces itself off `v · dt` and would otherwise keep sliding a stationary taxi
@@ -8630,14 +8638,16 @@ export function createTraffic(
           // run-up followed by the arc. Keeping the arc itself anchored at the boundary is what
           // preserves crisp corners — starting the curve from the hold line instead would turn
           // every corner into a long lazy sweep.
-          car.hold = car.lane.path.at(holdS);
-          car.leadIn = STOP_SETBACK;
+          car.leadIn = runUp(car.lane);
+          car.hold = car.lane.path.at(car.lane.length - car.leadIn);
           car.turnLen = car.leadIn + arcLength(car.entry, car.control, car.exit, chosen);
           // Whatever this step carried past the hold line is the first of the run-up, rather than
           // lost: the same hitch as the landing's, at the other end of the junction (see where
           // `turnT` reaches 1). Never more than the step itself — a car that spawned past its
-          // line starts the run-up from the line, not from wherever it is.
-          car.turnT = Math.min(0.999, Math.max(0, Math.min(step, step - distToLine)) / car.turnLen);
+          // line starts the run-up from the line, not from wherever it is. On a street that is all run-up
+          // (`runUp`) the start of it is the line.
+          const into = car.leadIn < STOP_SETBACK ? car.s + step : Math.max(0, Math.min(step, step - distToLine));
+          car.turnT = Math.min(0.999, into / car.turnLen);
           car.state = 'turn';
           car.stopAt = null;
           stats.moving += 1;

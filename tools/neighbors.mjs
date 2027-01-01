@@ -5,7 +5,7 @@
  *   node tools/neighbors.mjs [cities]
  */
 import * as THREE from 'three';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createBuildings } from '../src/city/buildings.js';
 import { createProps } from '../src/city/props.js';
 import { collectPanes, entrances, lampKeepOff } from '../src/game/citylights.js';
@@ -41,7 +41,7 @@ let sameTwice = 0;
 let strange = 0;
 
 for (let seed = 1; seed <= cities; seed++) {
-  const layout = createLayout(makeRng(seed + 11));
+  const layout = nativeLayout(seed + 11);
   const stop = collectPanes();
   const city = createBuildings(makeRng(seed + 22), layout);
   const doors = entrances(stop());

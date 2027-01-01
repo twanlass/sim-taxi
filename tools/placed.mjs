@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { PLACED_PROPS } from '../src/city/blockswaps.js';
 import { STREET_KINDS, createPlacedProps, placedPlan } from '../src/city/placedprops.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createHydrants } from '../src/game/hydrants.js';
 import { createFences } from '../src/game/fencesmash.js';
 import { createStreetProps } from '../src/game/streetprops.js';
@@ -49,7 +49,7 @@ check('a fence turned 90 runs along z', runs[1].x0 === 0 && runs[1].x1 === 0 && 
 check('a kind switched off has none put down', placed.settle(['hydrant'], [], false).length === 0);
 
 {
-  const layout = createLayout(makeRng(296));
+  const layout = nativeLayout(296);
   const built = layout.find((b) => b.type === 'built' && b.bounds && kerbSpot(layout, b.bounds.x1 + 0.6, (b.bounds.z0 + b.bounds.z1) / 2));
   const { x1, z0, z1 } = built.bounds;
   const at = kerbSpot(layout, x1 + 0.6, (z0 + z1) / 2);

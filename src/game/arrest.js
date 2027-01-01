@@ -818,7 +818,9 @@ export function createArrest({ traffic, taxi, inShot = null }) {
     if (state.fanTime >= 0) state.fanTime += dt;
 
     const parked = crew.filter((m) => m.mode === 'parked');
-    const moving = crew.filter((m) => m.mode === 'arrive' || m.mode === 'in');
+    // One stood at the edge of the box with no slot it can get to is not on its way in: waited for, it held the
+    // standoff until SCENE_MAX, and the robber walked off with a police car parked beside them.
+    const moving = crew.filter((m) => m.mode === 'arrive' || (m.mode === 'in' && m.stuck < LATE_WAIT));
     const coming = crew.filter((m) => m.mode === 'inbound');
 
     // The figure: hands up once it is on the kerb, facing the middle of the junction — which is
