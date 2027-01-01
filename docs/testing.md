@@ -6,43 +6,39 @@
 npm run check
 ```
 
-Runs the whole headless suite in **under 20s** and prints one compact summary:
+Runs the whole headless suite and prints a line a tool as each finishes, with its seconds, then any notes and the verdict.
+On a four-core cloud box that is **five and a half minutes**, against 19 minutes one tool after another (2026-12-31).
 
-```
-ok    modules  all import and construct · sun 0.00→3.84
-ok    roadnet  250/250
-ok    probe    185/185
-ok    routing  30/30
-ok    eta      MAE 3.99s  bias -0.14s
-ok    fares    p10 7 · median 13 · p90 20
-ok    signals  7.16
-
-all green · 26.4s
+```bash
+npm run check -- probe fares     # only these, by the name in the first column
+CHECK_JOBS=2 npm run check       # fewer at once; the default is one a core
 ```
 
-(It was ~1.8s when the suite was four tools and 28 probe assertions. Most of the time now is the
-fare soak and the probe, both of which run real sim seconds.)
+**After a red run, re-run only what was red**: the last line gives the command. The tools share nothing and run in any
+order, longest first (`slow` in `tools/check.mjs` is a tool's seconds on its own), so a new tool must not lean on
+another having run. The probe is the longest and nothing finishes sooner than it does, however many cores there are.
 
-The point is round trips, not compute. The tools below total well under a second between them, but
-running them separately costs four exchanges — so `tools/check.mjs` runs them together and a change
-can be made and verified in a single step.
+A line starting `NOTE ` from any tool is printed again at the end. A note is not a failure.
+
+The point is round trips: one command, and a change is made and verified in a single step.
 
 ## What each step covers
 
 | Step | Tool | Asserts |
 |---|---|---|
 | **modules** | inline in `check.mjs` | Every browser-only module imports *and constructs* in node, and a full simulated day swings the sun from 0.00 to >3 |
-| **roadnet** | `tools/roadnet.mjs` | The road network reproduces the grid at 1e-9 — positions, lanes, turns, legal moves, signal phase across a cycle — plus diagonals, roundabouts and curves the grid can't express. Runs first: it is the control on every step below |
+| **roadnet** | `tools/roadnet.mjs` | The road network reproduces the grid at 1e-9 — positions, lanes, turns, legal moves, signal phase across a cycle — plus diagonals, roundabouts and curves the grid can't express. It is the control on every other step: read it first when several are red |
 | **yjunction** | `tools/yjunction.mjs` | The Y and the V: how many cities get them, always in opposite corners, their arms at the right angles, every way through driven with no red run, no wall over the kerb, taps name the drawn street, and free driving follows the bend. `--case <0-3>` runs one of its four cities. `roadnet` runs with `YJUNCTION=classic` |
 | **probe** | `tools/probe.mjs` | Traffic invariants: no car in a park, no car off-map, no signal violations, all 5,184 (approach, destination) pairs routable, front wheels locked through corners and straight on the straight |
 | **routing** | `tools/taxi.mjs 30` | Given a target, the routed taxi actually **arrives** — while still stopping at every red |
 | **steer** | `tools/steer.mjs 20` | Swipes read the way they look on screen; a steered taxi (one queued turn at a time) arrives with no red run; hands off it goes straight on and holds at a dead end |
 | **scores** | `tools/scores.mjs` | The high-score table against a fake `localStorage`: ranking by score with nothing else reordering it, the five-row cap, name normalising, and every way storage misbehaves — corrupt JSON, hand-edited entries, a store that throws on read, one that throws on write |
 | **tunesave** | `tools/tunesave.mjs` | The Edit mode Save button's source rewriter (`tools/tune-save.mjs`), run against the real files in memory without writing to them: the client and server name the same targets, each `*_DEFAULTS` is still exported where the server looks, every numeric leaf rewrites and reads back without moving a line, comments stay beside their values, a constant is followed, a missing key is inserted in the object's own layout, and an expression is refused |
-| **eta** | `tools/eta.mjs 40 3` | Fits and grades the trip-time estimator every fare deadline is budgeted from. Runs before the soak: a drifted estimator makes the soak's numbers a measurement of the drift |
+| **eta** | `tools/eta.mjs 40 3` | Fits and grades the trip-time estimator every fare deadline is budgeted from. If it is red, the soak's numbers are a measurement of the drift |
 | **fares** | `tools/soak.mjs 25 4 9` | Auto-plays the fare loop over **9 cities × 9 situations** with a fixed "player reaction" delay, and gates on a **band** around the median |
 | **signals** | `tools/signals.mjs` | Throughput, stationary fraction, green-wave hit rate. Informational — it reports rather than fails |
 | **nativedata** | `tools/nativedata.mjs` | The native app's `city.bin` and `kit.bin` against each other: one seed, the tree sway's runs count the meshes they move, and every mesh a holiday or snow city hides is in the bake |
+| **nativestale** | `tools/nativestale.mjs` | Whether the iPhone app's data is behind the source ([Re-baking](native.md#re-baking)). Prints a note naming what is, and never fails |
 | **wreckreplay** | `tools/wreckreplay.mjs` | Every kind of vehicle — car, truck, patrol cruiser, racer, fire engine — is wrecked and played back through [the crash replay](traffic.md#the-replay): something car-sized is drawn where it stands on every frame from 0.25s before the hit to 0.1s after. `OLDROOTS=1` tapes the taxi alone, the control: it goes red on the three skinned vehicles |
 | **bends** | `tools/bendsweep.mjs --check` | Hands off through every bent junction's continuation (the Y's arms, the V's arms into its stem), both ways, over three cities with no buildings, at 10, 16 and Loco from ±2 off the lane: every run gets 10 units down the far street, within a unit of its lane, touching no wall |
 | **skate** | `tools/skatesweep.mjs --check` | The skatepark ridden: drives in, through and out from every side and up each pipe from the floor, over three cities, never stranded (under 2 u/s for over a second on the gas), never touching a wall, out the far side every time |

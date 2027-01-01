@@ -38,7 +38,7 @@ look around.
 ## Test
 
 ```bash
-npm run check        # the whole headless suite, ~2s
+npm run check        # the whole headless suite, about 6 min on four cores
 ```
 
 The assertion that matters most is the one no screenshot can make: given a target, does the routed

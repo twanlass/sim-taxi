@@ -55,6 +55,26 @@ const heightsNonZero = (b64) => Buffer.from(b64, 'base64').some((v) => v !== 0);
 const base = arg('url', 'http://localhost:5199');
 const out = arg('out', 'native/RocketRides/Data/fares.json');
 
+const door0 = taxiDoorPoint({ x: 0, z: 0, yaw: 0 }, 1, 0);
+const consts = {
+  KERB_H, RING_R, RING_Y, PASSENGER_HIT, SKYLINE_CEILING,
+  MARKER_BASE, CRYSTAL_TOP, DIAMOND_HALF_H, MARKER_CLEARANCE, BOUNCE_HEIGHT, MARKER_SHAPE, PIE_SLICES,
+  ROCK_ANGLE, ROCK_RATE,
+  // geometry/taxi.js `taxiDoorPoint`: the rear door's middle in car-local x, and the flank's z.
+  DOOR_LOCAL_X: door0.x, DOOR_FLANK_Z: door0.z,
+  RIGHT: [RIGHT.x, RIGHT.y, RIGHT.z], VIEW_UP: [VIEW_UP.x, VIEW_UP.y, VIEW_UP.z], VIEW_DIR: [VIEW_DIR.x, VIEW_DIR.y, VIEW_DIR.z],
+  BILLBOARD: [BILLBOARD.x, BILLBOARD.y, BILLBOARD.z, BILLBOARD.w],
+};
+const paint = {
+  LUGGAGE_ODDS, LUGGAGE_COLORS,
+  palette: { urgency: PALETTE.urgency, vip: PALETTE.vip, parcel: PALETTE.parcel, roboGlow: PALETTE.roboGlow, routeLine: PALETTE.routeLine },
+};
+// What needs no page, alone: what tools/nativestale.mjs holds against the committed file.
+if (process.argv.includes('--headless')) {
+  writeFileSync(out, JSON.stringify({ seed, GRID_I, GRID_J, consts, ...paint }));
+  process.exit(0);
+}
+
 // --- the real game -------------------------------------------------------------------------------
 const query = `?seed=${seed}&run=${seed}&dev&matlite=on&msaa=off&ao=on&governor=off&fixedstep&seedrandom=1&holiday=off&people=classic${NOT_PORTED}`;
 // Launched here rather than through rrsc.mjs's `openGame`, to watch the page's requests: a module
@@ -238,7 +258,6 @@ for (let i = 0; i <= GRID_I; i++) for (let j = 0; j <= GRID_J; j++) {
 }
 if (wrong) { console.error(JSON.stringify(live.tap), JSON.stringify(tapBoxes), JSON.stringify(live.boxes)); throw new Error(`${wrong} corners disagree with the live game`); }
 
-const door0 = taxiDoorPoint({ x: 0, z: 0, yaw: 0 }, 1, 0);
 const state = {
   seed, GRID_I, GRID_J,
   field: live.field,
@@ -249,17 +268,8 @@ const state = {
   onTapSite: live.tap,
   parkBlocks, parkwayMid, riverBlocks,
   // Constants the fare modules import from mesh builders the port does not carry.
-  consts: {
-    KERB_H, RING_R, RING_Y, PASSENGER_HIT, SKYLINE_CEILING,
-    MARKER_BASE, CRYSTAL_TOP, DIAMOND_HALF_H, MARKER_CLEARANCE, BOUNCE_HEIGHT, MARKER_SHAPE, PIE_SLICES,
-    ROCK_ANGLE, ROCK_RATE,
-    // geometry/taxi.js `taxiDoorPoint`: the rear door's middle in car-local x, and the flank's z.
-    DOOR_LOCAL_X: door0.x, DOOR_FLANK_Z: door0.z,
-    RIGHT: [RIGHT.x, RIGHT.y, RIGHT.z], VIEW_UP: [VIEW_UP.x, VIEW_UP.y, VIEW_UP.z], VIEW_DIR: [VIEW_DIR.x, VIEW_DIR.y, VIEW_DIR.z],
-    BILLBOARD: [BILLBOARD.x, BILLBOARD.y, BILLBOARD.z, BILLBOARD.w],
-  },
-  LUGGAGE_ODDS, LUGGAGE_COLORS,
-  palette: { urgency: PALETTE.urgency, vip: PALETTE.vip, parcel: PALETTE.parcel, roboGlow: PALETTE.roboGlow, routeLine: PALETTE.routeLine },
+  consts,
+  ...paint,
 };
 writeFileSync(out, JSON.stringify(state));
 const seenCount = live.seen.flat().filter(Boolean).length;
