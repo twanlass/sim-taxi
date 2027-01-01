@@ -210,6 +210,8 @@ final class Collisions {
                 continue
             }
             if !armed {
+                // Met while the new taxi was flashing: not a fresh hit on the frame that ends.
+                if taxi.untouchable { lastTouch[ObjectIdentifier(other)] = (other, clock) }
                 if !other.staged {
                     shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth)
                     lean(other, pen)

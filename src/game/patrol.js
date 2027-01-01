@@ -272,6 +272,9 @@ export function createPin(taxi) {
     get held() { return held; },
     reset() { held = 0; },
     update(dt, cops) {
+      // A new taxi still flashing in (game/extralife.js) appears stopped, often with the cop that wrecked it alongside.
+      // Counted then, the arrest came while it could not be busted: refused, and the cop parked for good.
+      if (taxi.untouchable) { held = 0; return null; }
       let on = null;
       if (!taxi.crashed && !taxi.staged && Math.abs(taxi.v) < PIN_SPEED) {
         for (const cop of cops) {
