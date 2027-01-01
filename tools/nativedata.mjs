@@ -1,7 +1,7 @@
 /**
  * The native app's two baked files against each other (docs/native.md).
  *
- *   node tools/nativedata.mjs
+ *   node tools/nativedata.mjs [--data native/RocketRides/Data]
  *
  * `city.bin` and `kit.bin` are baked by different tools, and either can be re-baked or edited alone. What
  * the kit says about the city's meshes goes stale without a word when only the city moves: on 2026-12-26 a
@@ -12,7 +12,8 @@ import { readFileSync } from 'node:fs';
 import { readRRSC } from './rrsc.mjs';
 import { streetParts } from '../src/geometry/streettaxi.js';
 
-const DATA = new URL('../native/RocketRides/Data/', import.meta.url).pathname;
+const at = process.argv.indexOf('--data');
+const DATA = at !== -1 ? `${process.argv[at + 1]}/` : new URL('../native/RocketRides/Data/', import.meta.url).pathname;
 const files = await Promise.all(['city', 'kit'].map((n) => readRRSC(`${DATA}${n}.bin`)));
 const [city, kit] = files.map((f) => f.header);
 

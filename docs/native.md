@@ -94,6 +94,29 @@ This is the one the Sheep port proved, applied here.
 | `native/RocketRides/shots/` | The committed comparison sheets, one per slice |
 | `native/MetalSpike/` | The GPU spike. Kept as the measuring stick; not developed further. |
 
+## Re-baking
+
+The app builds no city. It reads `Data/`, so a change to the map, or to a number that data carries, reaches it with:
+
+```bash
+npm run bake:native     # about two minutes on a four-core cloud box; then commit what it changed
+```
+
+`tools/bakenative.mjs` starts a dev server of its own, runs every bake in the order they need each other, holds
+`city.bin`, `kit.bin` and the JSON against each other (`tools/nativedata.mjs`), and only then copies over the files that
+changed. If a step fails, `Data/` is as it was. With nothing changed it writes nothing.
+
+- **The kit is not replaced.** A whole new one brings in every web change since, and a mesh with no Swift behind it stands
+  in the city unposed. `tools/kitmap.mjs` lists what the map places (the lamps, the lit windows, the hydrants, the police
+  station, the snowy and holiday cities and so on) and the pivots the app turns things about, and copies over only those
+  that differ. **Something new that the map places needs a name on its list**, once the app has the code for it.
+- **The taxi, the shop's parts and the people are not covered.** They go in by graft (`tools/kitgraft.mjs`) with the Swift
+  that draws them.
+- **`npm run check` says when the data is behind**, in a note at the end and never as a failure, since a web change is free
+  to land first. `tools/nativestale.mjs` runs the bakes that need no browser again and compares the values, and holds
+  each builder of the city against its fingerprint in `native/RocketRides/baked.json`, which the command rewrites.
+- **Two branches that both bake conflict** in files git cannot merge. Take either side and run the command again.
+
 ## Launch arguments
 
 The app reads these through `UserDefaults` (`-name value`), as the spike does:
@@ -3928,7 +3951,9 @@ Four web changes of 2026-12-30, in the app the same night.
 
 **The kit was not re-baked whole.** A full bake carries in web changes the app has no code for, so a scratch bake was made and
 only what the trade moves was copied over from it with `swapSubtree`: the lit windows, the lamps, the trash, the hydrants, the
-holiday lights and the snowy and holiday cities, with `litRuns` and `cityVariants`.
+holiday lights and the snowy and holiday cities, with `litRuns` and `cityVariants`. `npm run bake:native` does this now
+([Re-baking](#re-baking)). By hand it had missed that the crane's block moved: the mast went with the city and
+`crane-slew` stayed 4.7 units away, until the first run of the command.
 
 ## The map shaped by hand (port of #1185)
 

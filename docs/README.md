@@ -130,5 +130,5 @@ replaced, is listed in [params.md](params.md).
 - **Comments carry the "why".** Most non-obvious lines already explain themselves in place —
   particularly the ones recording a measurement or a failed first attempt. These docs summarise;
   the code is the detail.
-- **`npm run check` before believing anything.** The whole headless suite is under two seconds.
+- **`npm run check` before believing anything.** It runs the whole headless suite, one tool a core.
   See [testing.md](testing.md).

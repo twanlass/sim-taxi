@@ -449,6 +449,9 @@ export function createCollisions(cars, taxi, {
         continue;
       }
       if (!armed) {
+        // Met while it was flashing: a car it is still against when that ends is one it has already hit, or the first
+        // frame after the last flash charged it in full.
+        if (taxi.untouchable) lastTouch.set(other, clock);
         if (!other.staged) {
           shoveCar(other, pen.nx * pen.depth, pen.nz * pen.depth);
           lean(other, pen);
