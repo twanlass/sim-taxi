@@ -26797,6 +26797,70 @@ let chopperOrder; // likewise
   clearCityOccluders();
 }
 
+// An engine on a call runs the all-way stops and cross traffic waits for it (`onCall`, sim/traffic.js).
+// Staged at every junction with a straight run through it: the engine a lane back, and a car on the
+// crossing street that gets to its line first, which is whose turn it would be. The same engine off its
+// call is the control, and has to stop.
+{
+  nativeLayout(seed);
+  setClosedLanes([]);
+  const run = (onCall) => {
+    const out = { crossings: 0, slowest: Infinity, stopped: 0, jumped: 0, released: 0, hit: 0 };
+    const net = cityNetwork();
+    for (const lane of net.lanes) {
+      const node = net.nodeById.get(lane.to);
+      const d = net.dirOfLane(lane);
+      if (!node.signal || lane.length < 12 || out.crossings >= 12) continue;
+      const turns = lane.exits.map((id) => net.turnById.get(id));
+      if (!turns.some((turn) => turn.hand === 'straight' && net.dirOfLane(net.laneById.get(turn.outLane)) === d)) continue;
+      const side = node.inbound.find((other) => other.phase !== lane.phase && other.length >= 10 && other.exits.length);
+      if (!side) continue;
+      const tr = createTraffic(makeRng(seed + 630), new THREE.Scene(), 2, 2);
+      const other = tr.cars.find((c) => !c.isTaxi);
+      stageCar(tr.taxi, 400, 400, 0);
+      const truck = tr.enterGuest({ x: node.x, z: node.z }, { clearance: 0 });
+      if (!truck || !other) continue;
+      truck.isTruck = true;
+      placeCar(truck, d, node.gi, node.gj, lane.length - 0.5);
+      placeCar(other, net.dirOfLane(side), node.gi, node.gj, 5);
+      truck.v = 8;
+      truck.route = [d, d];
+      truck.chase = onCall ? 0.6 : 0;
+      truck.onCall = onCall;
+      other.v = 2;
+      other.isTruck = false;
+      out.crossings += 1;
+      let low = Infinity;
+      let through = false;
+      let went = false;
+      for (let f = 0; f < 60 * 14 && !(went && through); f++) {
+        tr.update(1 / 60);
+        if (!through) {
+          low = Math.min(low, truck.v);
+          through = truck.lane !== lane && truck.state === 'drive';
+        }
+        if (Math.hypot(truck.x - other.x, truck.z - other.z) < (CAR_W + TRUCK_W) / 2) out.hit += 1;
+        if (other.state === 'turn' && other.i === node.gi && other.j === node.gj) {
+          went = true;
+          if (!through && truck.state !== 'turn') out.jumped += 1;
+        }
+      }
+      if (low < 0.5) out.stopped += 1;
+      out.slowest = Math.min(out.slowest, low);
+      if (went) out.released += 1;
+    }
+    return out;
+  };
+  const call = run(true);
+  const home = run(false);
+  check('an engine on a call runs the stop signs, and the car that got there first waits for it',
+    call.crossings >= 8 && call.stopped === 0 && call.slowest > 5 && call.jumped === 0 && call.hit === 0,
+    `${call.crossings} junctions, slowest ${call.slowest.toFixed(1)} u/s, ${call.jumped} cars went first`);
+  check('...that car drives on once it is by, and an engine going home stops like anyone',
+    call.released === call.crossings && home.stopped === home.crossings,
+    `${call.released} drove on; off its call it stopped at ${home.stopped} of ${home.crossings}`);
+}
+
 // The squall's cell (game/squall.js): no fire breaks out where it is raining or about to, and one the
 // rain reaches anyway goes out in steam with the engine sent home — a building burning away under a
 // rain cell read as a mistake. Fake weather rather than a real squall, so the check does not ride on

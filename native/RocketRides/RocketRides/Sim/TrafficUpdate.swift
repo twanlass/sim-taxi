@@ -7,6 +7,42 @@ import simd
 // Each JS block is one method here so the type checker sees them one at a time.
 
 extension Traffic {
+    /// Who holds which junction this frame: the chasing patrol, the race's rival, and an engine on a call, which
+    /// gets the junction after its next one too. The reasons and the measurements are in traffic.js.
+    private func takeSirenHolds(_ dt: Double) {
+        sirenHolds = []
+        func holdFor(_ car: Car) {
+            if car.crashed || car.state != "drive" { return }
+            if car.lane.length - car.s > SIREN_HOLD_REACH { return }
+            if priorityCovers(car.i, car.j) || sirenHoldAt(car.i, car.j) != nil { return }
+            let left = car.onCall && !car.route.isEmpty && car.route[0] == leftOf(car.d)
+            sirenHolds.append(SirenHold(i: car.i, j: car.j, axis: isXAxis(car.d) ? "x" : "z", block: left ? opposite(car.d) : nil, car: car))
+        }
+        for cop in policeCars where cop.patrol && cop.siren { holdFor(cop) }
+        for car in cars where car.onCall { car.callStood = car.v < 0.1 ? car.callStood + dt : 0 }
+        func calling(_ car: Car) -> Bool { car.onCall && !car.route.isEmpty && car.callStood < CALL_PATIENCE }
+        for car in cars {
+            if car.racer || calling(car) { holdFor(car) }
+            // Kept until it is out of the box.
+            if car.onCall, car.state == "turn", !car.crashed, !priorityCovers(car.i, car.j), sirenHoldAt(car.i, car.j) == nil {
+                sirenHolds.append(SirenHold(i: car.i, j: car.j, axis: isXAxis(car.d) ? "x" : "z", block: car.turn?.hand == "left" ? opposite(car.d) : nil, car: car))
+            }
+        }
+        for car in cars {
+            if !calling(car) || car.crashed { continue }
+            let turning = car.state == "turn"
+            let at = turning ? 0 : 1   // the turn it makes there, in its route: a turn is off it once begun
+            if car.route.count <= at { continue }
+            guard let turn = turning ? car.turn : exitToward(net, car.lane, car.route[0]),
+                  let lane = net.laneById[turn.outLane], let to = net.nodeById[lane.to] else { continue }
+            let toTurn = turning ? (1 - car.turnT) * car.turnLen : car.lane.length - car.s + 2 * HALF_ROAD
+            if toTurn + lane.length > SIREN_HOLD_REACH { continue }
+            if priorityCovers(to.gi, to.gj) || sirenHoldAt(to.gi, to.gj) != nil { continue }
+            let d = net.dirOfLane(lane)
+            sirenHolds.append(SirenHold(i: to.gi, j: to.gj, axis: isXAxis(d) ? "x" : "z", block: car.route[at] == leftOf(d) ? opposite(d) : nil, car: car))
+        }
+    }
+
     func update(_ dt: Double) {
         stats.time += dt
         let t = stats.time
@@ -16,22 +52,7 @@ extension Traffic {
         setPriorityJunction(taxiActive && (taxi.boost || onDriftLaunch(taxi))
             ? PriorityJunction(i: taxi.i, j: taxi.j, axis: isXAxis(taxi.d) ? "x" : "z", block: taxiTurningLeft ? opposite(taxi.d) : nil)
             : nil)
-        sirenHold = nil
-        for cop in policeCars {
-            if !cop.patrol || !cop.siren || cop.crashed || cop.state != "drive" { continue }
-            if cop.lane.length - cop.s > SIREN_HOLD_REACH { continue }
-            if let p = priorityJunction, p.i == cop.i, p.j == cop.j { continue }
-            sirenHold = (cop.i, cop.j, isXAxis(cop.d) ? "x" : "z")
-        }
-        if sirenHold == nil {
-            for car in cars {
-                if !car.racer || car.crashed || car.state != "drive" { continue }
-                if car.lane.length - car.s > SIREN_HOLD_REACH { continue }
-                if let p = priorityJunction, p.i == car.i, p.j == car.j { continue }
-                sirenHold = (car.i, car.j, isXAxis(car.d) ? "x" : "z")
-                break
-            }
-        }
+        takeSirenHolds(dt)
         if taxiActive && taxi.boost && !taxi.wasBoosting {
             taxi.v = max(taxi.v, SPEED * loco.kick)
         }
@@ -205,7 +226,7 @@ extension Traffic {
     func exitLaneFull(_ car: Car, _ exitLane: Lane) -> Bool {
         (lanes[exitLane.id] ?? []).contains { m in
             if m.car === car || m.car.state != "drive" || (car.isTaxi && asideNow(m.car)) { return false }
-            let clearance = followGap(car, m.car) * (car.boost ? 1 : 1.5)
+            let clearance = followGap(car, m.car) * (car.boost || (car.onCall && m.car.v > 3) ? 1 : 1.5)
             return abs(m.laneS) < clearance
         }
     }
@@ -214,12 +235,21 @@ extension Traffic {
         car.v < 0.05 && car.state == "drive" && !car.route.isEmpty && car.lane.length - car.s < STOP_SETBACK + 0.1
             && exitToward(net, car.lane, car.route[0])?.hand == "left"
     }
+    /// Is anything in the box ahead turning across `car`, and still going to be there in `within` seconds?
+    private func crossingFor(_ car: Car, _ within: Double = 0) -> Bool {
+        cars.contains { other in
+            other !== car && !other.crashed && other.state == "turn" && other.i == car.i && other.j == car.j && other.d != car.d
+                && !(car.onCall && other.d == opposite(car.d) && other.turn?.hand != "left" && car.route.first != leftOf(car.d))
+                && (1 - other.turnT) * other.turnLen >= other.v * within
+        }
+    }
     func leftYieldBlocked(_ car: Car) -> Bool {
         if car.boost && priorityCovers(car.i, car.j) {
             return cars.contains { other in
                 other !== car && other.state == "turn" && other.i == car.i && other.j == car.j && !other.crashed && other.d == opposite(car.d)
             }
         }
+        if car.onCall, let h = sirenHoldAt(car.i, car.j), h.car === car { return false }
         let facing = net.laneByGrid(opposite(car.d), car.i, car.j)
         let oncoming = facing.flatMap { approaching[$0.id] } ?? []
         return oncoming.contains { other in
@@ -266,6 +296,8 @@ extension Traffic {
     }
     func entryRefused(_ car: Car) -> Bool {
         if bargesThrough(car) { return false }
+        if car.onCall, let h = sirenHoldAt(car.i, car.j), h.car === car,
+           crossingFor(car, (car.lane.length - STOP_SETBACK - car.s) / max(car.v, 1)) { return true }
         if heldAt.contains("\(car.i),\(car.j)") && !joinsBlock(car) { return true }
         if sealedFor(car) { return true }
         if let routed = car.route.isEmpty ? nil : exitToward(net, car.lane, car.route[0]) {
@@ -769,7 +801,7 @@ extension Traffic {
                 let isRight = turn.hand == "right"
                 let chaseTurn = CORNER_SPEED + (cruise * CHASE_CORNER_SPEED - CORNER_SPEED) * car.chase
                 let boostTurn = fullPower ? (isRight ? cruise * 0.75 : cruise)
-                    : car.isTruck ? (isRight ? TRUCK_RIGHT_TURN_SPEED : TRUCK_CORNER_SPEED)
+                    : car.isTruck ? (isRight ? TRUCK_RIGHT_TURN_SPEED : TRUCK_CORNER_SPEED) * (car.onCall ? CALL_CORNER : 1)
                     : car.robo ? ROBO_CORNER_SPEED * (car.roboPace ?? 1) : chaseTurn
                 let cornerTarget = driftHolds(car) ? car.drift!.v : straightOn2 ? straightTop : boostTurn
                 var target = cornerTarget
@@ -827,14 +859,9 @@ extension Traffic {
             green = (arrive.open || ringGapClear(car)) && !held2
         } else {
             green = (arrive.open || taxiClearsYellow(car, arrive, distToLine)) && !held2
-            if green && ((car.patrol && car.siren) || car.racer), let h = sirenHold, h.i == car.i, h.j == car.j,
-               cars.contains(where: { other in
-                   other !== car && !other.crashed && other.state == "turn" && other.i == car.i && other.j == car.j && other.d != car.d
-               }) {
-                green = false
-            }
+            if green, let h = sirenHoldAt(car.i, car.j), h.car === car, crossingFor(car) { green = false }
             let rightTurn = exitToward(net, car.lane, rightOf(car.d))
-            if !green && !held2, let rightTurn, !closedLanes.contains(rightTurn.outLane), rightOnRedClear(car, arrive) {
+            if !green && !held2, sirenHoldAt(car.i, car.j)?.car.onCall != true, let rightTurn, !closedLanes.contains(rightTurn.outLane), rightOnRedClear(car, arrive) {
                 viaRightOnRed = true
             }
             if !green && !held2 && car.chase > 0 && streetIsClear(car, arrive.street, CHASE_RED_YIELD)

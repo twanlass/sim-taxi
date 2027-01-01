@@ -446,6 +446,7 @@ final class Fire: TapedGuest {
         lastWreck = nil         // one group: a new engine takes it back from a wreck still lying (a crush)
         truck.route = []
         truck.chase = RESPONSE_CHASE
+        truck.onCall = true
         state.truck = truck
         enginePosition = SIMD3(truck.x, 0, truck.z)
         shellVisible = true
@@ -477,6 +478,7 @@ final class Fire: TapedGuest {
         let site = state.site!
         state.parked = true
         state.truck!.chase = 0
+        state.truck!.onCall = false
         state.arrived += 1
         setClosedLanes([site.lane.id], "fire")
         setHazardLanes([site.lane.id])
@@ -505,6 +507,7 @@ final class Fire: TapedGuest {
         truck.roadblock = 0
         truck.braking = false
         truck.chase = 0
+        truck.onCall = false
         truck.route = []
         // Off the far side of the map from the taxi.
         let taxi = self.taxi

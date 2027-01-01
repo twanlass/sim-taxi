@@ -234,7 +234,7 @@ from spreading the offsets, not from slowing the cycle. Cycle is now **16s** wit
 Checked in this order, first match wins:
 
 1. `priorityJunction` — the boosting taxi's next junction
-2. `sirenHold` — the junction a chasing patrol is about to reach (see
+2. `sirenHolds` — the junction a chasing patrol, a racer or an engine on a call is about to reach (see
    [a siren gets the lights](#a-siren-gets-the-lights))
 3. `node.signal === null` — the ring, its corners, or anything with nothing to arbitrate
 4. the normal phase for this junction
@@ -2864,9 +2864,10 @@ manners and spawned on the nearest lane off screen:
 
 - **A share of the chase.** On the way in it drives with `car.chase = 0.6` — a fraction of what a
   chasing cop gets from the same field: its cruise ceiling lifted (a truck's 5.5 u/s to 10.6, a touch
-  over a car's 8.5), the car in front pulling out of its way (the guest loop beside the cops' in
-  `clearAhead`), and the licence to cross a red on a provably empty junction, with all of that
-  licence's fencing. Cleared to 0 the moment it parks.
+  over a car's 8.5) and the car in front pulling out of its way (the guest loop beside the cops' in
+  `clearAhead`). Cleared to 0 the moment it parks.
+- **The stop signs are for everybody else.** On the way in the engine is `onCall`, and nobody has to
+  be taught to get out of its way: see [An engine on a call](#an-engine-on-a-call).
 - **Spawned upstream, not nearby.** `enterGuest` ranks lanes by straight-line distance, and the
   nearest lane off screen was as often as not pointed the wrong way — one engine spawned 22 units
   from the fire drove 107 to reach it, a five-leg lap. `dispatch` walks the network backwards from
@@ -3841,7 +3842,7 @@ both boxes, at least 6 units from any car, and with no reds run after it.
 
 ### A siren gets the lights
 
-`sirenHold` in `sim/traffic.js`. While the patrol is chasing, the junction it is driving into — once
+`sirenHolds` in `sim/traffic.js`. While the patrol is chasing, the junction it is driving into — once
 it is within `SIREN_HOLD_REACH` (30) of its line — reads green for its axis and red across it,
 through the same layer the boosting taxi's own hold uses (and the taxi's outranks it at the one
 junction they could both want). It is invisible on the lamps, like the taxi's.
@@ -3861,6 +3862,33 @@ the hold making the chase *worse*: 4 of 10).
 
 With the hold in place a patrol catches a taxi off the pill every time; what the pill buys against
 it is the table above.
+
+### An engine on a call
+
+`onCall` on a car (sim/traffic.js), set by `game/fire.js` from the moment the engine comes onto the map
+until it parks or is sent home. It is a flag and not a fire-engine rule, so anything else with a
+blue light can wear it. It takes the same hold as the patrol (`sirenHolds`, one junction a holder),
+and a little more:
+
+- **Cross traffic waits at its line**, whoever got there first, and nobody turns right on red in front
+  of it. The boosting taxi's own hold still outranks it. A taxi on rails waits like any car; one
+  driven by the stick can do what it likes.
+- **Two junctions, not one.** It also holds the junction after the next one on its route, once that is within
+  the same 30 units. A block is 14 long, so a hold taken on arriving in the lane is about a second's
+  notice, and a car that had just set off was still in the box.
+- **The oncoming lane too, when it turns left**, as the taxi's hold does, and until it is out of the box.
+- **It slows for a box that is not going to be empty in time**, and rolls on as it clears.
+- **It corners 1.6 times quicker than a box truck** (`CALL_CORNER`). At a truck's pace it ran the sign
+  and then sat in the junction for four or five seconds with everybody waiting.
+- **It gives up its junctions after 4 seconds standing still** (`CALL_PATIENCE`): with the taxi parked
+  across the lane it wants, it would otherwise shut the crossing street for as long as the taxi stayed.
+
+Lights off, it is a truck: going home it stops at every sign.
+
+Measured on the shipped city over 40 calls in 24 cars, 79 junctions: stopped at 68 of them before and
+11 now, nearly all of them the first junction it meets, off screen. Called to parked went from a median
+12.7s to 6.8s (worst 23.8 to 14.5). The probe stages it at twelve junctions against a car that gets to
+its line first, with the same engine off its call as the control.
 
 ### Pulling over for the fake siren
 
