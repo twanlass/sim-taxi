@@ -111,6 +111,7 @@ final class UIPreview: GameUIActions {
                 LoadDiscs.want(&model.loads, "food", 5 - done, now: now)
                 if model.shiftBar?.timerDone != done { model.shiftBar?.timerDone = done }
                 if model.shiftBar?.timerSecs != 26 - Int(t) { model.shiftBar?.timerSecs = 26 - Int(t) }
+                model.shiftMeterLive.feed(26 - t, timed: true)
                 model.tendLoads()
             }
         case "pops":
