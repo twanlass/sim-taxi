@@ -16,24 +16,21 @@
  * a 30% harder game once read as a 75% harder one. The suite reports the median of a fixed sweep.
  */
 import { play, pct, mean } from './autoplay.mjs';
+import { NATIVE_CITY } from './nativecity.mjs';
 
 const FARES = Number(process.argv[2] ?? 40);
 const REACTION = Number(process.argv[3] ?? 1.5);   // seconds before the "player" reacts
 const RUNS = Number(process.argv[4] ?? 9);
 const FIRST_SEED = Number(process.argv[5] ?? 71624);
-// The city, separately from the situation. It defaults to the shipped screenshot seed so the
-// suite's number does not move, but it has to be reachable: everything below averages over
-// trip-length luck within ONE city, so a change that shifts that city's signal offsets reads as a
-// difficulty change with no way to tell whether it generalises. It usually doesn't.
-const CITY_SEED = Number(process.argv[6] ?? 71624);
-// Cities are spread the same way situations are, and for the same reason.
-const CITY_STRIDE = 7919;
+// The city, separately from the situation: every run is on the game's one map, and nine situations on it. Name
+// another here to see whether a change is about the map or about the game.
+const CITY_SEED = Number(process.argv[6] ?? NATIVE_CITY);
 // Spread rather than consecutive: adjacent seeds through this RNG produce visibly similar first
 // fares, and a sweep of near-duplicates measures one situation nine times.
 const SEED_STRIDE = 613;
 
 const runs = Array.from({ length: RUNS }, (_, k) => play(
-  FIRST_SEED + k * SEED_STRIDE, CITY_SEED + k * CITY_STRIDE,
+  FIRST_SEED + k * SEED_STRIDE, CITY_SEED,
   { fares: FARES, reaction: REACTION },
 ));
 

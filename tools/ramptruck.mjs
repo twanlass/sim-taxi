@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createTraffic, boostCruise, airborneHeight, setParkedRigs, CAR_LEN, CAR_W, TRUCK_LEN, TRUCK_W, HOP_MIN_V } from '../src/sim/traffic.js';
 import { createFreeDrive } from '../src/game/freedrive.js';
 import { planRampTrucks, rampTruckLaunches, rampTruckCapsules, parkRampTrucks } from '../src/game/ramptruck.js';
@@ -26,7 +26,7 @@ const check = (name, pass, detail = '') => {
 let fewest = Infinity;
 let shortest = Infinity;
 for (let seed = 1; seed <= 60; seed++) {
-  const plan = planRampTrucks(makeRng(seed + 811), createLayout(makeRng(seed)));
+  const plan = planRampTrucks(makeRng(seed + 811), nativeLayout(seed));
   fewest = Math.min(fewest, plan.length);
   for (const p of plan) shortest = Math.min(shortest, p.window.max - p.window.min);
 }
@@ -59,7 +59,7 @@ function traffickRun(park, seeds, seconds) {
   let passed = 0;
   let oncoming = Infinity;
   for (const seed of seeds) {
-    const plan = planRampTrucks(makeRng(seed + 811), createLayout(makeRng(seed)));
+    const plan = planRampTrucks(makeRng(seed + 811), nativeLayout(seed));
     if (park) parkRampTrucks(plan); else setParkedRigs([]);
     const traffic = createTraffic(makeRng(seed + 4), new THREE.Scene(), 34, { truckChance: 0.2 });
     const taxi = traffic.taxi;
@@ -95,7 +95,7 @@ check('...by more than it would without the move over', straight.worst < round.w
 
 // --- The taxi.
 const seed = 11;
-const plan = planRampTrucks(makeRng(seed + 811), createLayout(makeRng(seed)));
+const plan = planRampTrucks(makeRng(seed + 811), nativeLayout(seed));
 parkRampTrucks(plan);
 const traffic = createTraffic(makeRng(44), new THREE.Scene(), 1);
 const taxi = traffic.taxi;

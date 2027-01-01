@@ -928,7 +928,7 @@ extension Traffic {
         guard let chosen else {
             car.routeConsumed = false
             if vetoed { car.intentLane = nil }
-            car.s = holdS - 0.02
+            if holdS > 0 { car.s = holdS - 0.02 }   // else where it is: no room for a line (`runUp`)
             car.v = max(0, car.v - brake() * dt)
             car.speedFactor = car.v / SPEED
             stats.waiting += 1
@@ -948,10 +948,11 @@ extension Traffic {
         car.control = chosen.control
         car.dOut = net.dirOfLane(exitLane)
         car.turnT = 0
-        car.hold = car.lane.path.at(holdS)
-        car.leadIn = STOP_SETBACK
+        car.leadIn = runUp(car.lane)
+        car.hold = car.lane.path.at(car.lane.length - car.leadIn)
         car.turnLen = car.leadIn + arcLength(car.entry!, car.control!, car.exit!, chosen)
-        car.turnT = min(0.999, max(0, min(step, step - distToLine)) / car.turnLen)
+        let into = car.leadIn < STOP_SETBACK ? car.s + step : max(0, min(step, step - distToLine))
+        car.turnT = min(0.999, into / car.turnLen)
         car.state = "turn"
         car.stopAt = nil
         return true

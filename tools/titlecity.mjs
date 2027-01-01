@@ -6,7 +6,7 @@
  * `rampTrucks: false` leaves the parked ramp trucks out, for the app, which has none.
  */
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createBuildings } from '../src/city/buildings.js';
 import { createGround } from '../src/city/ground.js';
 import { bikeLines } from '../src/city/markings.js';
@@ -24,7 +24,7 @@ import { setCityOccluders, sightlineClear } from '../src/game/sightline.js';
 import { kerbTraffic } from '../src/game/titlespots.js';
 
 export function titleCity(seed, { rampTrucks = true } = {}) {
-  const layout = createLayout(makeRng(seed));
+  const layout = nativeLayout(seed);
   createGround(makeRng(seed + 11), layout);
   const city = createBuildings(makeRng(seed + 22), layout);
   const props = createProps(makeRng(seed + 33), layout);

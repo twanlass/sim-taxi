@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { createTraffic, lightPhase, signalCycle } from '../src/sim/traffic.js';
-import { createLayout } from '../src/city/layout.js';
+import { NATIVE_CITY } from './nativecity.mjs';
+import { nativeLayout } from './nativelayout.mjs';
 import { GRID_I, GRID_J } from '../src/city/grid.js';
 import { cityNetwork } from '../src/city/roadnet.js';
 
-createLayout(makeRng(71624));
-const traffic = createTraffic(makeRng(71624 + 44), new THREE.Scene(), 24);
+nativeLayout(NATIVE_CITY);
+const traffic = createTraffic(makeRng(NATIVE_CITY + 44), new THREE.Scene(), 24);
 
 // --- 1. How many genuinely distinct signal timings exist?
 // Sample each junction's state across the cycle; identical signatures mean identical timing.
