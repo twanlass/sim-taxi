@@ -72,7 +72,7 @@ export function planRampTrucks(rng, blocks, { keepOut = [] } = {}) {
   const span = drawbridgeLine();
   const atDrawbridge = (n) => n.gi === span && (isRiverGap(n.gj) || isRiverGap(n.gj - 1));
   for (const lane of net.lanes) {
-    if (lane.degenerate || lane.path?.kind !== 'line' || lane.edge.oneway || lane.length < MIN_LANE) continue;
+    if (lane.degenerate || lane.path?.kind !== 'line' || lane.edge.oneway || lane.edge.bare || lane.length < MIN_LANE) continue;
     const a = net.nodeById.get(lane.edge.a);
     const b = net.nodeById.get(lane.edge.b);
     if (!a || !b || (a.gi === b.gi && isRiverGap(Math.min(a.gj, b.gj)))) continue;

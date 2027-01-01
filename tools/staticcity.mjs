@@ -33,6 +33,7 @@ import { setEdgeFogLine } from '../src/game/edgefog.js';
 import { createChainlink } from '../src/city/chainlink.js';
 import { createHospitalBridge } from '../src/city/hospital.js';
 import { createPoliceYard } from '../src/city/policestation.js';
+import { createRoboDepot } from '../src/city/robodepot.js';
 import { BASE as LOT_BASE } from '../src/city/lots/kits.js';
 import { createBillboard } from '../src/city/billboard.js';
 import { createCrane } from '../src/city/crane.js';
@@ -130,6 +131,7 @@ export function buildCity(seed) {
   if (city.vet) add('vet', createVetClinic(city.vet).group);
   if (city.donut) add('donut', createDonutShop(city.donut, { makeCruiser: parkedCruiser }).group);
   add('police-yard', createPoliceYard({ makeCruiser: parkedCruiser, y: LOT_BASE })?.group);
+  add('robo-depot', createRoboDepot({ y: LOT_BASE })?.group);
   add('chainlink', createChainlink(LOT_BASE)?.mesh);
   add('hospital-bridge', createHospitalBridge({ y: LOT_BASE })?.group);
   city.billboards.forEach((b, i) => add(`billboard-${i}`, createBillboard(b).group));

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../palette.js';
-import { hash01, propMaterial, stampEntry, unlitMaterial } from '../util/geo.js';
+import { FINISH, hash01, propMaterial, setFinish, stampEntry, unlitMaterial } from '../util/geo.js';
 import { LOGO_GLYPHS } from '../game/logoglyphs.js';
 import { lettering } from '../geometry/lettering.js';
 import { SIGN_GLYPHS } from '../geometry/signglyphs.js';
 import { MAT, fillMat, patchProc } from './procmat.js';
+import { GLASS_MIRROR } from './buildings.js';
 import { edgeLots } from './grid.js';
 import { B, CY, INK, fin } from './lots/structures.js';
 
@@ -38,8 +39,6 @@ export const HELIPAD = { x: 1.75, z: WING.z, r: 3.25, y: WING.h + 0.95 };
 const turnX = (g, x) => g.rotateY(Math.PI / 2).translate(x, 0, 0);
 const word = (text, cap, col) => fin(lettering(text, cap, Infinity, GLYPHS), col);
 
-/** A window on a wall facing +Z at the origin, `y` up, in a white frame. */
-const sash = (y, w, h) => [B(w + 0.36, h + 0.36, 0.14, 0, y - 0.18, 0.07, FRAME), B(w, h, 0.24, 0, y, 0.12, GLASS)];
 const onZ = (parts, x, z) => parts.map((g) => g.translate(x, 0, z));
 const onX = (parts, x, z) => parts.map((g) => turnX(g, 0).translate(x, 0, z));
 /** A cross `s` tall, standing on `y`, `t` thick. */
@@ -53,17 +52,14 @@ export function hospitalParts() {
     B(w, h, d, x, 0, 0, WHITE, 0, MAT.STUCCO), B(w - 0.5, 0.12, d - 0.5, x, h, 0, ROOF),
     ...[-1, 1].flatMap((s) => [B(0.35, 0.6, d, x + s * (w / 2 - 0.175), h, 0, WHITE), B(w - 0.7, 0.6, 0.35, x, h, s * (d / 2 - 0.175), WHITE)]),
     B(2.6, 1.3, 2.4, x - 1.4, h + 0.12, -3.0, PALETTE.rooftop), acUnit(x + 1.5, h + 0.12, -3.3, 1.2, 1.5, 0.75), acUnit(x - 1.9, h + 0.12, 1.2, 1.1, 1.1, 0.6),
+    B(w + 0.5, 0.5, d + 0.5, x, 5.55, 0, CORAL),
     // The blade, past the roof.
     B(BLADE.w, BLADE.h, BLADE.d, BLADE.x, BLADE.y, BLADE.z, CORAL),
   ];
-  // The front: two ribbons of glass with a coral band between, over a dark glass lobby under a deep canopy.
+  // The front: a coral band between the two strips of glass (`hospitalGlass`), over a lobby under a deep canopy.
   const mid = x - 0.35;
-  parts.push(...onZ([...[3.6, 6.4].flatMap((y) => [B(w - 1.2, 1.6, 0.2, 0, y, 0.1, GLASS), ...[-1, 1].map((s) => B(0.25, 1.56, 0.28, s * (w - 1.2) / 6, y, 0.14, WHITE))]),
-    B(w - 0.6, 0.8, 0.3, 0, 5.4, 0.15, CORAL), B(w - 1.2, 2.5, 0.2, 0, 0, 0.1, INK), ...[-1, 1].map((s) => B(0.2, 2.5, 0.28, s * (w - 1.2) / 6, 0, 0.14, WHITE)),
+  parts.push(...onZ([B(w - 1.2, 2.5, 0.2, 0, 0, 0.1, INK), ...[-1, 1].map((s) => B(0.2, 2.5, 0.28, s * (w - 1.2) / 6, 0, 0.14, WHITE)),
     B(w - 0.1, 0.4, 2.1, 0, 2.6, 1.05, CORAL), ...[-1, 1].map((s) => CY(0.14, 0.14, 2.6, s * (w / 2 - 0.5), 0, 1.75, WHITE, 10))], mid, MAIN_Z));
-  // The street side.
-  for (const y of [4.25, 6.7]) for (const z of [-4.4, -2.95, 1.3, 3.1]) parts.push(...onX(sash(y, 1.2, 1.4), STREET_X, z));
-  for (const z of [-4.4, -2.7]) parts.push(...onX(sash(0.9, 1.2, 1.5), STREET_X, z));
   // Emergency, on the street under the bridge.
   parts.push(...onX([B(3.5, 2.75, 0.14, 0, 0, 0.07, FRAME), ...[-1, 1].map((s) => B(1.55, 2.6, 0.2, s * 0.82, 0, 0.1, INK)),
     B(4.2, 0.95, 0.4, 0, ER.y, 0.2, RED)], STREET_X, ER.z));
@@ -100,11 +96,10 @@ function slab(by, h, y, col, { inner = null, side = MAT.NONE } = {}) {
 
 /** What the new wing merges into the city's mesh. */
 export function hospitalWingParts() {
-  const { w, d, z, h, r } = WING;
+  const { d, z, h } = WING;
   const parts = [
     slab(0, h, 0, WHITE, { side: MAT.STUCCO }), slab(0.16, 0.35, 0, FRAME), slab(0.3, 0.4, 3.45, CORAL),
     slab(0.3, 0.3, h, CORAL), slab(0, 0.55, h + 0.3, WHITE, { inner: -0.35 }), slab(-0.3, 0.1, h + 0.3, ROOF),
-    ...[1.25, 4.85].map((y) => slab(0.06, 1.55, y, GLASS)),
     ...cross(2.4, -3.5, h + 0.4, 0.9, TEAL, 0.4), B(1.9, 1.2, 1.9, -3.6, h + 0.4, -3.6, PALETTE.rooftop),
     // The helipad, standing just clear of the parapet: a yellow ring and an H.
     ...[[1, 0], [0.86, 0.05], [0.74, 0.1]].map(([k, up]) => CY(HELIPAD.r * k, HELIPAD.r * k, HELIPAD.y - h - 0.5 + up, HELIPAD.x, h + 0.4, HELIPAD.z, k === 0.86 ? PALETTE.hospitalPadRing : PALETTE.hospitalPad, 36)),
@@ -112,12 +107,6 @@ export function hospitalWingParts() {
     // The door to the garden side.
     ...onZ([B(2.3, 2.7, 0.3, 0, 0, 0.15, CORAL), B(1.8, 2.35, 0.36, 0, 0.1, 0.18, INK), B(0.12, 2.35, 0.42, 0, 0.1, 0.21, CORAL)], -3.2, z + d / 2),
   ];
-  const [ex, ez] = [w / 2 - r, z + d / 2 - r];
-  for (const y of [1.25, 4.85]) {
-    for (let x = -w / 2 + 1.2; x < ex + 0.1; x += 1.72) if (y > 3 || Math.abs(x + 3.2) > 1.3) parts.push(B(0.22, 1.51, 0.16, x, y, z + d / 2 + 0.08, WHITE));
-    for (let k = 1; k < 3; k++) parts.push(B(0.22, 1.51, 0.16, 0, y, r + 0.08, WHITE).rotateY((k * Math.PI) / 6).translate(ex, 0, ez));
-    for (let at = ez; at > z - d / 2 + 0.5; at -= 1.6) parts.push(B(0.16, 1.51, 0.22, w / 2 + 0.08, y, at, WHITE));
-  }
   return parts;
 }
 
@@ -126,15 +115,45 @@ function bridgeParts(reach) {
   const [x0, x1] = [STREET_X, reach - WING.w / 2];
   const [len, x] = [x1 - x0, (x0 + x1) / 2];
   const { y, h, d, z } = BRIDGE;
-  const n = Math.round(len / 2.4);
-  return [B(len, 0.5, d, x, y, z, CORAL), B(len, h - 0.9, d - 0.3, x, y + 0.5, z, GLASS), B(len, 0.4, d + 0.24, x, y + h - 0.4, z, WHITE),
-    ...Array.from({ length: n + 1 }, (_, k) => B(0.26, h - 0.9, d - 0.04, x0 + 0.13 + (k * (len - 0.26)) / n, y + 0.5, z, WHITE))];
+  return [B(len, 0.5, d, x, y, z, CORAL), B(len, 0.4, d + 0.24, x, y + h - 0.4, z, WHITE),
+    ...[x0 + 0.2, x1 - 0.2].map((at) => B(0.4, h - 0.9, d - 0.04, at, y + 0.5, z, WHITE))];
+}
+
+/** The glass, about the main building's origin: one unbroken strip a floor right round both buildings, and the bridge's
+ *  sides (Tyler, 2027-01-01: "a single horz strip of reflective windows office building style"). */
+function glassParts(reach) {
+  const { w, d, x } = MAIN;
+  const [x0, x1] = [STREET_X, reach - WING.w / 2];
+  return [
+    ...[3.7, 6.5].map((y) => B(w + 0.12, 1.6, d + 0.12, x, y, 0, GLASS)), B(0.12, 1.6, 4.2, STREET_X + 0.06, 0.9, -3.0, GLASS),
+    ...[1.25, 4.85].map((y) => slab(0.06, 1.55, y, GLASS).translate(reach, 0, 0)),
+    B(x1 - x0, BRIDGE.h - 0.9, BRIDGE.d - 0.3, (x0 + x1) / 2, BRIDGE.y + 0.5, BRIDGE.z, GLASS),
+  ];
+}
+
+/**
+ * Window glass but for the wing's rounded corner, which is plain: the streaks run along a flat pane, and each facet of a
+ * curve started its own, which came out as a barcode. `SHEEN` is the sky the glass shader lays over the rest of it
+ * (WINDOW_SHEEN, util/geo.js), so the two meet in one colour.
+ */
+const SHEEN = [0.066, 0.086, 0.114];
+function clearCorner(g) {
+  setFinish(g, FINISH.WINDOW);
+  const { normal, color, aFinish } = g.attributes;
+  for (let k = 0; k < normal.count; k += 3) {
+    const bent = [0, 1, 2].some((n) => Math.abs(normal.getX(k + n)) > 0.01 && Math.abs(normal.getZ(k + n)) > 0.01);
+    if (bent) for (let n = k; n < k + 3; n++) {
+      aFinish.setX(n, FINISH.MATTE);
+      color.setXYZ(n, color.getX(n) + SHEEN[0], color.getY(n) + SHEEN[1], color.getZ(n) + SHEEN[2]);
+    }
+  }
+  return g;
 }
 
 const standing = (name) => edgeLots().flatMap((l) => l.builds).find((b) => b.structure === name) ?? null;
 
 /**
- * What cannot merge into the city: the bridge (above), and the letters of its two signs, which are lit. Null
+ * What cannot merge into the city: the bridge (above), the glass, and the letters of its two signs, which are lit. Null
  * without a hospital. `at` and `wing` are where its two halves stand.
  */
 export function createHospitalBridge({ y, at = standing('hospital'), wing = standing('hospitalWing') }) {
@@ -155,6 +174,11 @@ export function createHospitalBridge({ y, at = standing('hospital'), wing = stan
   mesh.name = 'hospital-bridge';
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  // On the skyline's own glass (`glaze`, city/buildings.js): hard streaks of sky across it, and no rooms behind.
+  const panes = merged(glassParts(wing.x - at.x).map(clearCorner), [...plain, 'aFinish']);
+  const glass = new THREE.Mesh(panes, propMaterial({ smooth: true, gloss: { geometry: panes, mirror: GLASS_MIRROR.curtain } }));
+  glass.name = 'hospital-glass';
+  glass.receiveShadow = true;
   const letters = [...'HOSPITAL'].map((ch, k) => turnX(word(ch, 1.02, WHITE), 0)
     .translate(BLADE.x + BLADE.w / 2 + 0.04, BLADE.y + BLADE.h - 1.1 - k * 1.34, BLADE.z));
   const er = turnX(word('EMERGENCY', 0.56, WHITE), 0).translate(STREET_X + 0.44, ER.y + 0.475, ER.z);
@@ -163,6 +187,6 @@ export function createHospitalBridge({ y, at = standing('hospital'), wing = stan
   sign.name = 'hospital-sign';
   const group = new THREE.Group();
   group.name = 'hospital';
-  group.add(mesh, sign);
-  return { group, mesh, sign };
+  group.add(mesh, glass, sign);
+  return { group, mesh, glass, sign };
 }

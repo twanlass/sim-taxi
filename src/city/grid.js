@@ -369,14 +369,14 @@ export function turnControl(dIn, dOut, i, j) {
  */
 export function nearestJunction(x, z) {
   const near = (v, half, top) => Math.min(top, Math.max(0, Math.round((v + half) / PITCH)));
-  return { i: near(x, HALF_SPAN_X, GRID_I), j: Math.min(GRID_J, Math.max(0, lineIndexZ(z))) };
+  return { i: near(x, HALF_SPAN_X, GRID_I), j: Math.min(GRID_J, Math.max(northRow(), lineIndexZ(z))) };
 }
 
 /** Intersection reached by leaving (i, j) along d, or null if it would leave the grid. */
 export function nextIntersection(d, i, j) {
   const ni = i + (d === DIR.PX ? 1 : d === DIR.NX ? -1 : 0);
   const nj = j + (d === DIR.PZ ? 1 : d === DIR.NZ ? -1 : 0);
-  if (ni < 0 || ni > GRID_I || nj < 0 || nj > GRID_J) return null;
+  if (ni < 0 || ni > GRID_I || nj < northRow() || nj > GRID_J) return null;
   return { i: ni, j: nj };
 }
 
@@ -391,7 +391,7 @@ export function nextIntersection(d, i, j) {
  * junction, or a corner, where both ring roads run through and neither axis is the answer.
  */
 export function ringAxisAt(i, j) {
-  const onX = j === 0 || j === GRID_J;   // road running along X
+  const onX = j <= 0 || j === GRID_J;    // road running along X; the north row's street is one too
   const onZ = i === 0 || i === GRID_I;   // road running along Z
   if (onX && onZ) return null;         // a corner: on both, so no one axis has priority
   if (onX) return 'x';
@@ -400,7 +400,7 @@ export function ringAxisAt(i, j) {
 }
 
 /** The four points where the ring meets itself. Two arms apiece, at a right angle. */
-export const isRingCorner = (i, j) => (i === 0 || i === GRID_I) && (j === 0 || j === GRID_J);
+export const isRingCorner = (i, j) => (i === 0 || i === GRID_I) && (j <= 0 || j === GRID_J);
 
 // Both halves of the ring are light-free: the long runs, where cross traffic yields into a gap,
 // and the corners, where there is no cross traffic to yield to.
@@ -602,12 +602,19 @@ export const setRiverBend = (bend) => { handBend = bend; };
 export const riverBend = () => handBend;
 
 /**
- * Lots put outside the west ring road by hand (`EDGE_LOTS`, city/blockswaps.js), or an empty list. No road
- * reaches them and nothing on the grid moves for them. City data, set by `createLayout`.
+ * Lots put outside the ring road by hand, west of it or north (`EDGE_LOTS`, city/blockswaps.js), or an empty list. Nothing
+ * on the grid moves for them. No road reaches the west ones; the north ones stand in a street grid of their own (`northRow`).
+ * City data, set by `createLayout`.
  */
 let handLots = [];
 export const setEdgeLots = (lots) => { handLots = lots; };
 export const edgeLots = () => handLots;
+/**
+ * The first line of roads along X: 0, or -1 in a city with a row of lots past the north ring road. Line -1 is the street
+ * behind them, one pitch on, where `lineZ(-1)` already puts it. Its junctions and streets are in the network and cars drive
+ * them, but `GRID_J` and every loop from 0 still mean the city proper: fares, parks and buildings stay off the row.
+ */
+export const northRow = () => (handLots.some((l) => l.north) ? -1 : 0);
 
 /** The loading bay put beside the west ring road by hand (`LAY_BYS`, city/blockswaps.js), or null. It is cut from the
  *  land of the river's bend, so there is none without that. City data, set by `createLayout`. */
@@ -713,10 +720,18 @@ export const NORTH_PARK_DEPTH = 46;
 export const WEST_CORNER = WEST_EDGE && NORTH_PARK && (typeof location !== 'undefined'
   ? new URLSearchParams(location.search).get('westcorner') !== 'classic'
   : globalThis.process?.env?.WESTCORNER !== 'classic');
+/**
+ * How much further the island runs north for a row of lots put past the north ring road (`EDGE_LOTS`, city/blockswaps.js):
+ * to the far kerb of the street behind them, where the ring road's own far kerb is without one.
+ */
+export const northReach = () => {
+  const far = Math.min(0, ...handLots.filter((l) => l.north).map((l) => l.z0));
+  return far < 0 ? lineZ(0) - halfRoadX(0) - (far - ROAD_W) : 0;
+};
 /** The same pair along z: the north edge and the south one, measured as z (north is negative). */
 export const coastNorth = () => (NORTH_PARK
   ? lineZ(0) - halfRoadX(0) - NORTH_PARK_DEPTH
-  : -(SPAN_Z + SLAB_MARGIN) / 2);
+  : -(SPAN_Z + SLAB_MARGIN) / 2 - northReach());
 export const coastSouth = () => (SPAN_Z + SLAB_MARGIN) / 2;
 // The south shore (city/southshore.js, `?southshore=classic` for the old apron): the harbor's rocky
 // shore carried on round the south end, with a strip of park between the ring road and the water.
@@ -802,12 +817,14 @@ export function isCityConnected() {
   // The central park's middle junction (`?city=big`) has every grid road closed round it — its road
   // only exists in the network — so it is left out of both ends of the question rather than failing
   // every city that has one.
-  const N = ((GRID_I + 1) * (GRID_J + 1) - (parkwayMid ? 1 : 0)) * 4;
-  const key = (i, j, d) => (i * (GRID_J + 1) + j) * 4 + d;
+  const top = northRow();
+  const rows = GRID_J + 1 - top;
+  const N = ((GRID_I + 1) * rows - (parkwayMid ? 1 : 0)) * 4;
+  const key = (i, j, d) => (i * rows + j - top) * 4 + d;
 
   const preds = new Array(N);
   for (let i = 0; i <= GRID_I; i++) {
-    for (let j = 0; j <= GRID_J; j++) {
+    for (let j = top; j <= GRID_J; j++) {
       for (let dIn = 0; dIn < 4; dIn++) {
         for (const dOut of legalExits(dIn, i, j)) {
           const n = nextIntersection(dOut, i, j);
@@ -820,9 +837,9 @@ export function isCityConnected() {
   }
 
   for (let ti = 0; ti <= GRID_I; ti++) {
-    for (let tj = 0; tj <= GRID_J; tj++) {
+    for (let tj = top; tj <= GRID_J; tj++) {
       if (isParkwayMid(ti, tj)) continue;
-      const seen = new Uint8Array((GRID_I + 1) * (GRID_J + 1) * 4);
+      const seen = new Uint8Array((GRID_I + 1) * rows * 4);
       const queue = [];
       for (let d = 0; d < 4; d++) {
         const k = key(ti, tj, d);

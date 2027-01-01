@@ -516,6 +516,10 @@ export const PALETTE = {
   roboLit: '#F4FDFF',
   roboCabin: '#7FCFDB',
   roboArc: '#BFE9FF',
+  // Its depot's ramp (city/robodepot.js): the deck, and the walls from the street down to the light at the bottom.
+  roboDepotDeck: '#2A3038',
+  roboDepotDark: '#18222C',
+  roboDepotLight: '#3FB9CC',
   // A robo-taxi the taxi rammed, standing down (game/robotaxi.js DOWN_SECONDS): its lamps blink this.
   roboDown: '#FF8A1F',
   // Ghost outline (geometry/ghostoutline.js): the silver itself, already at the lightness the

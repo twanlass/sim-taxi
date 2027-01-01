@@ -310,7 +310,7 @@ import {
 } from '../src/game/route.js';
 import { streetAt, routeDrives, STREET_TAP_MAX_DETOUR } from '../src/game/streettap.js';
 import { GRAB_RADIUS } from '../src/game/pathdrag.js';
-import { nearestJunction, nextIntersection, isSegmentClosed } from '../src/city/grid.js';
+import { nearestJunction, nextIntersection, northRow, isSegmentClosed } from '../src/city/grid.js';
 import { DIR, dirYaw, laneOffsetCoord } from '../src/city/grid.js';
 import { PALETTE, BUILDING_COLORS, color } from '../src/palette.js';
 import { createVanish } from '../src/game/vanish.js';
@@ -3571,7 +3571,9 @@ const positions = traffic.cars.map((c) => ({
 // lane is legitimately LANE units beyond that. The original bound here was simply too tight.
 const limitX = HALF_SPAN_X + LANE + 1;
 const limitZ = HALF_SPAN_Z + LANE + 1;
-const inBounds = positions.every((p) => Math.abs(p.x) <= limitX && Math.abs(p.z) <= limitZ);
+// ...and a row further north where the city has one past the ring road (`northRow`).
+const limitNorth = limitZ - northRow() * PITCH;
+const inBounds = positions.every((p) => Math.abs(p.x) <= limitX && p.z <= limitZ && p.z >= -limitNorth);
 check('every car is inside the city', inBounds);
 
 // Distance from a coordinate to the nearest road centreline, and the index of that centreline.
@@ -3588,7 +3590,7 @@ const distToLineX = (x) => {
 };
 const distToLineZ = (z) => {
   let best = Infinity;
-  for (let j = 0; j <= GRID_J; j++) best = Math.min(best, Math.abs(z - lineZ(j)));
+  for (let j = northRow(); j <= GRID_J; j++) best = Math.min(best, Math.abs(z - lineZ(j)));
   return best;
 };
 
@@ -3598,7 +3600,7 @@ const distToLineZ = (z) => {
  * distance is no longer enough to say whether a car is where it should be.
  */
 const lineIndexX = (x) => Math.min(GRID_I, Math.max(0, Math.round((x + HALF_SPAN_X) / PITCH)));
-const lineIndexZ = (z) => Math.min(GRID_J, Math.max(0, gridLineIndexZ(z)));
+const lineIndexZ = (z) => Math.min(GRID_J, Math.max(northRow(), gridLineIndexZ(z)));
 
 /**
  * Whether junction (i, j) is a square one: it and its neighbours on the grid's own crossings, with straight streets
@@ -7503,7 +7505,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   // be testing a function no car consults.
   const net = cityNetwork();
   const signalled = (i, j) => net.nodeByGrid(i, j).signal !== null;
-  const ringCorners = [[0, 0], [0, GRID_J], [GRID_I, 0], [GRID_I, GRID_J]];
+  // The north pair is the north row's on a city that has one: the ring road's own are T-junctions there (tools/northrow.mjs).
+  const ringCorners = [[0, northRow()], [0, GRID_J], [GRID_I, northRow()], [GRID_I, GRID_J]];
   // The whole ring is light-free, corners included. A corner has two arms meeting at a right
   // angle, so both movements through it are bends that sweep opposite sides and never cross —
   // `buildConflicts` returns nothing for either, and `bakeSignals` drops the signal on that
@@ -10313,7 +10316,10 @@ function rideToPickup() {
   cTraffic.warmup(3);
 
   // Park the taxi on top of an ambient car and start boosting.
-  const target = cTraffic.cars.find((c) => !c.isTaxi && c.state === 'drive');
+  // With seven cars there can be a moment when every one of them is in a junction: run on to where one is not.
+  const onRoad = () => cTraffic.cars.find((c) => !c.isTaxi && c.state === 'drive');
+  for (let step = 0; step < 600 && !onRoad(); step++) cTraffic.update(1 / 60);
+  const target = onRoad();
   cTaxi.x = target.x;
   cTaxi.z = target.z;
   cTaxi.boost = true;
