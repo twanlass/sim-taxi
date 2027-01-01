@@ -82,6 +82,7 @@ import { createVetClinic, VET_CLASSIC } from './city/vetclinic.js';
 import { createDonutShop, DONUT_CLASSIC } from './city/donutshop.js';
 import { createChainlink } from './city/chainlink.js';
 import { createPoliceYard } from './city/policestation.js';
+import { createRoboDepot } from './city/robodepot.js';
 import { BASE as LOT_BASE } from './city/lots/kits.js';
 import { createBillboard, BILLBOARD_CLASSIC } from './city/billboard.js';
 import { createCrane, CRANE_CLASSIC } from './city/crane.js';
@@ -1555,6 +1556,12 @@ if (policeYard) {
   scene.add(policeYard.group);
   policeYard.occluders.forEach(markOccluder);
 }
+// The robo-taxis' depot, past the north ring road, and the ramp down under it.
+const roboDepot = createRoboDepot({ y: LOT_BASE });
+if (roboDepot) {
+  scene.add(roboDepot.group);
+  roboDepot.occluders.forEach(markOccluder);
+}
 const chainlink = createChainlink(LOT_BASE);   // across the alley beside it
 if (chainlink) scene.add(chainlink.mesh);
 // The rooftop billboards: the robo-taxi company's and the action movie's, on the widest flat roofs (city/billboard.js).
@@ -1629,7 +1636,7 @@ const occluders = setCityOccluders(
   ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
   ...(roadside?.sign ? [roadside.sign.shell] : []),
   ...(vet ? [vet.shell] : []), ...(donut ? [donut.sign] : []), ...billboards.flatMap((b) => b.solids),
-  ...(crane ? [crane.solid] : []),
+  ...(crane ? [crane.solid] : []), ...(roboDepot ? [roboDepot.shell] : []),
 );
 // The same field is what the cars' paint reflects (`propMaterial({ gloss })`, util/geo.js).
 setGlossCity(occluders, SKYLINE_CEILING);
@@ -2977,6 +2984,7 @@ if (vet) markEmissive(vet.glow, 'window');
 // ...and the donut shop's, which is the same sign.
 if (donut?.glow) markEmissive(donut.glow, 'window');
 if (policeYard) markEmissive(policeYard.glow, 'window');
+if (roboDepot) for (const [mesh, kind] of roboDepot.glow) markEmissive(mesh, kind);
 // Dub Burger's three lamps, the same, and AUTO MATE's neon and face.
 for (const board of billboards) for (const [mesh, kind] of board.glow) markEmissive(mesh, kind);
 // The crane's two aircraft-warning lamps, the same.
@@ -3317,7 +3325,7 @@ const freeSolid = steerFree && stick ? buildHeightField(
   city.mesh, ...(city.domeMesh ? [city.domeMesh] : []), ...(garage?.meshes ?? []),
   ...(burger?.meshes ?? []), ...(graveyard && !graveyard.wall ? graveyard.meshes : []), ...(roadside?.meshes ?? []),
   ...(!SIGN_SWAY && roadside?.sign ? [roadside.sign.shell] : []),
-  ...(vet ? [vet.shell] : []),
+  ...(vet ? [vet.shell] : []), ...(roboDepot ? [roboDepot.shell] : []),
 ) : null;
 // And two things smaller than a building that still stop it (Tyler, 2026-12-02: "skate park ramps
 // need collision", "big trees should prob get collision"). The skatepark's two quarter pipes and its
@@ -3428,7 +3436,7 @@ const BRIDGE_WALL = new URLSearchParams(window.location.search).get('bridgewall'
 const freeBoxes = steerFree && stick ? [
   ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H, outlines: city.flatironWall ? [city.flatironWall] : [] }),
   ...(SKATE_WALL && !SKATE_RIDE && props.skatepark ? skateSolids(props.skatepark) : []),
-  ...(chainlink ? [chainlink.box] : []),
+  ...(chainlink ? [chainlink.box] : []), ...(roboDepot ? [roboDepot.box] : []),
 ] : [];
 const freeDrive = steerFree && stick ? createFreeDrive({
   drawbridge: () => freeBridge,
@@ -3918,7 +3926,7 @@ const cityEntry = createCityEntry({
   // depot's sign and the burger over the drive-through. See the `objects` note in
   // game/cityentry.js.
   objects: [...(garage ? [garage.entryObject] : []), ...(burger ? [burger.entryObject, { ...burger.entryObject, object: burgerSmoke.mesh }] : []),
-    ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(policeYard?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []), ...(pigeons ? [pigeons.entryObject] : []),
+    ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(policeYard?.entryObjects ?? []), ...(roboDepot ? [roboDepot.entryObject] : []), ...(crane ? [crane.entryObject] : []), ...(pigeons ? [pigeons.entryObject] : []),
     ...(graveyard ? [graveyard.entryObject] : []),
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
     ...(neighbors?.entryObjects ?? []),

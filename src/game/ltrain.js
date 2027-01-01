@@ -6,7 +6,7 @@ import {
 import { PALETTE, color } from '../palette.js';
 import { coneGeometry, coneMaterial, coneQuat } from '../geometry/lights.js';
 import {
-  GRID_I, GRID_J, lineX, lineZ, isArterialX, isArterialZ, laneOffX, laneOffZ, medianRuns, MEDIAN_W,
+  GRID_I, GRID_J, northRow, lineX, lineZ, isArterialX, isArterialZ, laneOffX, laneOffZ, medianRuns, MEDIAN_W,
   LTRAIN_NS, LTRAIN_WEST, MEDIAN_END_GAP, PITCH, HALF_ROAD, halfRoadZ, halfRoadX, WEST_EDGE, WEST_COLUMNS,
   HALF_SPAN_X, HALF_SPAN_Z,
 } from '../city/grid.js';
@@ -599,7 +599,15 @@ function planStraight(line) {
   const firstOffshore = Math.max(ringFrom + OFFSHORE_PITCH, ringKerb + RING_CLEAR);
   for (const side of [-1, 1]) {
     const end = LINE_END(ends[side < 0 ? 0 : 1]);
-    for (let x = firstOffshore; x < end; x += OFFSHORE_PITCH) columns.push(side * x);
+    let first = firstOffshore;
+    // Over the north row (`northRow` in grid.js) it is still in the street: a bent clear of each junction where an island's
+    // noses would be, and on its own pitch from past the street behind. On that pitch all the way, one stood in the turns.
+    if (ns && side > 0 && northRow() < 0) {
+      const clear = MEDIAN_END_GAP + COLUMN_NOSE;
+      columns.push(-lineZ(0) + halfRoadX(0) + clear, -lineZ(-1) - halfRoadX(-1) - clear);
+      first = -lineZ(-1) + halfRoadX(-1) + RING_CLEAR;
+    }
+    for (let x = first; x < end; x += OFFSHORE_PITCH) columns.push(side * x);
   }
   columns.sort((a, b) => a - b);
   const from = -LINE_END(ends[0]);
@@ -1035,6 +1043,8 @@ export function createTrainMesh() {
 export function createLTrain(scene, rng, { sparks = null, lights = true, intro = true } = {}) {
   const plan = planLTrain();
   if (!plan) return null;
+  // The north coast moves with the lots put past the ring road, which are not known when this file loads.
+  FADE_UNIFORMS.uLCoast.value.z = COAST_FROM('north');
 
   // Standing at the line's focus, unturned, so the city's entrance can grow it as one object from
   // there (`?trainintro=classic`). Everything in it is built in world coordinates less that.

@@ -10,10 +10,10 @@ import { makeRng } from '../util/rng.js';
 import { MAT, fillMat, groundMat, patchProc } from './procmat.js';
 import { MARKINGS_CLASSIC, keepClearBox, streetMarkings, wornPaint } from './markings.js';
 import {
-  GRID_I, GRID_J, ROAD_W, SPAN_X, SPAN_Z, lineX, lineZ,
+  GRID_I, GRID_J, ROAD_W, HALF_ROAD, SPAN_X, SPAN_Z, lineX, lineZ,
   isUnsignalised, isSegmentClosed, halfRoadX, halfRoadZ, isArterialX, isArterialZ,
   isRiverGap, riverRoadKerbs, riverRow, BANK_LAND, BANK_CORNER, isBentSegment, isBendEnd, medianRuns, MEDIAN_W, SLAB_MARGIN, coastWest, coastEast,
-  SIDEWALK_EXTRA, PARK_WALK, riverBend, bendLand, edgeLots, layBy,
+  SIDEWALK_EXTRA, PARK_WALK, riverBend, bendLand, edgeLots, layBy, northReach,
 } from './grid.js';
 import {
   harborPiers, islandHalf, seaStartX, coastArcStart, coastArcZ, SEA_BLEND, southShore, onShoreline,
@@ -37,14 +37,15 @@ function paint(w, d, x, z, col, y = MARK_Y) {
 const CURB_RADIUS = 0.6;
 const CURB_SEGMENTS = 8;
 
-/** A rectangle with rounded corners, centred on the origin. */
-function roundedRectShape(w, d, radius) {
+/** A rectangle with rounded corners, centred on the origin. `notch` is `{ x, y0, y1 }`, cut in from its +x side as far as `x`. */
+function roundedRectShape(w, d, radius, notch = null) {
   const hw = w / 2;
   const hd = d / 2;
   const shape = new THREE.Shape();
   shape.moveTo(-hw + radius, -hd);
   shape.lineTo(hw - radius, -hd);
   shape.absarc(hw - radius, -hd + radius, radius, -Math.PI / 2, 0, false);
+  if (notch) for (const [x, y] of [[hw, notch.y0], [notch.x, notch.y0], [notch.x, notch.y1], [hw, notch.y1]]) shape.lineTo(x, y);
   shape.lineTo(hw, hd - radius);
   shape.absarc(hw - radius, hd - radius, radius, 0, Math.PI / 2, false);
   shape.lineTo(-hw + radius, hd);
@@ -54,9 +55,12 @@ function roundedRectShape(w, d, radius) {
   return shape;
 }
 
+/** A lot's `pit` as a notch in its platform, which is laid flat about (x, z). */
+const notchFor = (pit, x, z) => ({ x: pit.x0 - x, y0: z - pit.z1, y1: z - pit.z0 });
+
 /** A kerb block: a rounded-corner rectangle in plan, extruded up to height h. */
-function curbBox(w, h, d, x, y, z, col, radius = CURB_RADIUS) {
-  const geo = new THREE.ExtrudeGeometry(roundedRectShape(w, d, radius), {
+function curbBox(w, h, d, x, y, z, col, radius = CURB_RADIUS, pit = null) {
+  const geo = new THREE.ExtrudeGeometry(roundedRectShape(w, d, radius, pit && notchFor(pit, x, z)), {
     depth: h, bevelEnabled: false, curveSegments: CURB_SEGMENTS,
   });
   geo.rotateX(-Math.PI / 2);
@@ -72,8 +76,8 @@ export const BUILT_WALK = 0.85 + SIDEWALK_EXTRA - PAVE_INSET;
 const PAVE_RADIUS = CURB_RADIUS - PAVE_INSET;
 
 /** The flat sidewalk surface on top of a kerb block, rounded to match its corners. */
-function roundedPaint(w, d, x, z, col, y, radius = PAVE_RADIUS) {
-  const geo = new THREE.ShapeGeometry(roundedRectShape(w, d, radius), CURB_SEGMENTS);
+function roundedPaint(w, d, x, z, col, y, radius = PAVE_RADIUS, pit = null) {
+  const geo = new THREE.ShapeGeometry(roundedRectShape(w, d, radius, pit && notchFor(pit, x, z)), CURB_SEGMENTS);
   geo.rotateX(-Math.PI / 2);
   geo.translate(x, y, z);
   return bakeColor(geo, col);
@@ -251,9 +255,13 @@ function slabPieceShape(x0, x1, d, radius, cutZ, keep, notch = null) {
     shape.moveTo(x0, cut);
     shape.lineTo(x1, cut);
     shape.lineTo(x1, hd - radius);
-    shape.absarc(x1 - radius, hd - radius, radius, 0, Math.PI / 2, false);
-    shape.lineTo(x0 + radius, hd);
-    shape.absarc(x0 + radius, hd - radius, radius, Math.PI / 2, Math.PI, false);
+    // With a row past the ring road (`northRowGround`) this side is square, and the row's asphalt starts at it.
+    if (northReach()) shape.lineTo(x0, hd - radius);
+    else {
+      shape.absarc(x1 - radius, hd - radius, radius, 0, Math.PI / 2, false);
+      shape.lineTo(x0 + radius, hd);
+      shape.absarc(x0 + radius, hd - radius, radius, Math.PI / 2, Math.PI, false);
+    }
     shape.lineTo(x0, cut);
   }
   return shape;
@@ -300,27 +308,65 @@ function slabShapes(x0, x1, d, radius) {
 const YARD_PAST = 14;
 
 /**
- * The yards of the lots across the west ring road (`EDGE_LOTS`, city/blockswaps.js). One on the bend's land is a
+ * The yards of the lots outside the ring road (`EDGE_LOTS`, city/blockswaps.js). One on the bend's land is a
  * plate of paving over its lawn; one past the end of that is a kerbed block, like the city's, on asphalt carried
  * out under the slab's own fade. That asphalt lies 0.02 low, so where the two overlap they do not share a plane.
  */
 function edgeLotGround() {
   const parts = [];
   const land = riverBend() ? riverRoadKerbs().z0 - bendLand(-1) : Infinity;
-  const out = edgeLots().filter((lot) => lot.z0 < land);
-  for (const { x0, x1, z0, z1 } of edgeLots()) {
+  const out = edgeLots().filter((lot) => !lot.north && lot.z0 < land);
+  for (const { x0, x1, z0, z1, pit = null } of edgeLots()) {
     const [w, d, cx, cz] = [x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2];
     const raised = z0 < land;
-    if (raised) parts.push(curbBox(w, KERB_H, d, cx, 0, cz, color('kerb')));
+    if (raised) parts.push(curbBox(w, KERB_H, d, cx, 0, cz, color('kerb'), CURB_RADIUS, pit));
     const inset = raised ? PAVE_INSET * 2 : 0;
-    parts.push(paveWalk(roundedPaint(w - inset, d - inset, cx, cz, color('sidewalk'), KERB_H + (raised ? 0.01 : 0.03)),
+    parts.push(paveWalk(roundedPaint(w - inset, d - inset, cx, cz, color('sidewalk'), KERB_H + (raised ? 0.01 : 0.03), PAVE_RADIUS, pit),
       { x0, x1, z0, z1 }, BUILT_WALK));
   }
   if (out.length) {
     const x0 = Math.min(...out.map((l) => l.x0)) - YARD_PAST;
     const x1 = lineX(0) - halfRoadZ(0);
-    const z0 = Math.min(...out.map((l) => l.z0)) - YARD_PAST;
+    // Not in under the north row's, which starts here and is the same asphalt.
+    const z0 = Math.max(Math.min(...out.map((l) => l.z0)) - YARD_PAST, northReach() ? NORTH_PLATE_Z : -Infinity);
     parts.push(groundMat(paint(x1 - x0, land - z0, (x0 + x1) / 2, (z0 + land) / 2, color('asphalt'), -0.02), MAT.ASPHALT));
+  }
+  return parts;
+}
+
+/** Where the slab stops for the north row's asphalt, which is level with it: short of its round corners. */
+const NORTH_PLATE_Z = -SLAB_Z / 2 + SLAB_RADIUS;
+
+/**
+ * The streets round the lots past the north ring road (`north` in `EDGE_LOTS`): their asphalt and centre lines. The
+ * asphalt butts up to the slab and is level with it: run in under it 0.02 low, like the west yards', it drew the slab's edge as
+ * a line across every street, and the slab would have shut the depot's pit. The slab has no fade on this side (`asphaltFade`). The city's own streets carried on between the lots, and one more behind them.
+ */
+function northRowGround(linePaint) {
+  const lots = edgeLots().filter((lot) => lot.north);
+  if (!lots.length) return [];
+  const z0 = Math.min(...lots.map((l) => l.z0));
+  const z1 = Math.max(...lots.map((l) => l.z1));
+  // As far past the last street as the slab and its fade go past the ring road.
+  const past = SLAB_MARGIN / 2 - HALF_ROAD + EDGE_FADE;
+  const [west, east] = [lineX(0) - halfRoadZ(0) - past - YARD_PAST, lineX(GRID_I) + halfRoadZ(GRID_I) + past];
+  const top = z0 - ROAD_W - past;
+  const plate = polygonShape([[west, top], [east, top], [east, NORTH_PLATE_Z], [west, NORTH_PLATE_Z]]);
+  for (const { pit } of lots) {
+    if (pit) plate.holes.push(new THREE.Path([[pit.x0, pit.z0], [pit.x1, pit.z0], [pit.x1, pit.z1], [pit.x0, pit.z1]].map(([x, z]) => new THREE.Vector2(x, -z))));
+  }
+  const parts = [groundMat(bakeColor(roundedSlab(plate), color('asphalt')), MAT.ASPHALT)];
+
+  const [dash, gap, mark] = [1.6, 1.4, color('laneMark')];
+  for (let i = 0; i <= GRID_I; i++) {
+    const offs = isArterialZ(i) ? [-1, 1].map((s) => s * (MEDIAN_W / 2 - 0.3)) : null;
+    for (const off of offs ?? []) parts.push(linePaint(0.16, z1 - z0, lineX(i) + off, (z0 + z1) / 2, mark));
+    for (let z = z0 + gap; !offs && z + dash < z1; z += dash + gap) parts.push(linePaint(0.18, dash, lineX(i), z + dash / 2, mark));
+    if (i === GRID_I) break;
+    const to = lineX(i + 1) - halfRoadZ(i + 1);
+    for (let x = lineX(i) + halfRoadZ(i) + gap; x + dash < to; x += dash + gap) {
+      parts.push(linePaint(dash, 0.18, x + dash / 2, z0 - HALF_ROAD, mark));
+    }
   }
   return parts;
 }
@@ -444,6 +490,7 @@ function asphaltFade(shape, x0, x1, d, radius) {
   const pos = [];
   const col = [];
 
+  const rowed = (i) => northReach() > 0 && -outline[i].y <= NORTH_PLATE_Z + 1e-6;
   const vertex = (i, ring) => {
     const t = ring / FADE_RINGS;
     pos.push(outline[i].x + normals[i].x * EDGE_FADE * t, outline[i].y + normals[i].y * EDGE_FADE * t, 0);
@@ -454,6 +501,7 @@ function asphaltFade(shape, x0, x1, d, radius) {
     for (let i = 0; i < outline.length; i++) {
       const j = (i + 1) % outline.length;
       if (onCut[i] && onCut[j]) continue;                 // the river bank, not the coast
+      if (rowed(i) && rowed(j)) continue;                 // the north row's streets, which run on from here
       // Wound to match ShapeGeometry's own front face, so both survive the same rotateX below.
       vertex(i, ring); vertex(i, ring + 1); vertex(j, ring + 1);
       vertex(i, ring); vertex(j, ring + 1); vertex(j, ring);
@@ -734,6 +782,7 @@ export function createGround(rng, blocks) {
 
   for (let i = 0; i <= GRID_I; i++) markRoad('z', i);
   for (let j = 0; j <= GRID_J; j++) markRoad('x', j);
+  parts.push(...northRowGround(linePaint));
   for (const b of blocks.bends) parts.push(...yJunctionDashes(b, cityNetwork(), linePaint, { dash: DASH, gap: GAP }));
 
   // --- Crosswalks, stop lines and bike lanes (city/markings.js); the loop below is the first pass,
