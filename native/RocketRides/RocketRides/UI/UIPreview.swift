@@ -99,8 +99,9 @@ final class UIPreview: GameUIActions {
             LoadDiscs.want(&model.loads, "food", 1, now: CACurrentMediaTime(), from: CGSize(width: -110, height: -48))
         case "lunch":
             // The lunch rush under way: five orders, one of them handed over every four seconds, and round again.
+            // Opens at 26 s so one lap passes the plain clock, the red one (20) and the 3D one (10).
             run(.arcade)
-            model.shiftBar = .init(shift: 3, done: 4, quota: 4, breakSecs: 12, event: "Lunch rush", timer: "Lunch rush", timerSecs: 69, timerDone: 0, timerGoal: 5, timerMark: "food")
+            model.shiftBar = .init(shift: 3, done: 4, quota: 4, breakSecs: 12, event: "Lunch rush", timer: "Lunch rush", timerSecs: 26, timerDone: 0, timerGoal: 5, timerMark: "food")
             model.farePointers = [.init(id: 9, screen: CGPoint(x: size.width * 0.45, y: size.height + 300), dropoff: true, color: 0x22C3D6)]
             let began = CACurrentMediaTime()
             portraitTicker = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak model] _ in
@@ -109,7 +110,7 @@ final class UIPreview: GameUIActions {
                 let t = (now - began).truncatingRemainder(dividingBy: 24), done = Int(t / 4)
                 LoadDiscs.want(&model.loads, "food", 5 - done, now: now)
                 if model.shiftBar?.timerDone != done { model.shiftBar?.timerDone = done }
-                if model.shiftBar?.timerSecs != 69 - Int(t) { model.shiftBar?.timerSecs = 69 - Int(t) }
+                if model.shiftBar?.timerSecs != 26 - Int(t) { model.shiftBar?.timerSecs = 26 - Int(t) }
                 model.tendLoads()
             }
         case "pops":
