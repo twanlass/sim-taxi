@@ -211,10 +211,10 @@ export function drawParts(rng, parts, count, not = []) {
  * The part an off-duty event is won for (game/eventprize.js), or null with nothing left to win: any the garage could
  * deal, by the same tickets, but for three things. It is never one of the $8 jokes, which is no pay for outrunning the
  * police. It never takes another part off the taxi, since the player has not asked for it. And a part it `needs` is as
- * needed here.
+ * needed here. `kept` is what was won before and is waiting in the garage.
  */
-export function drawPrize(rng, parts, owned = parts) {
-  const drum = tickets(PARTS.filter((p) => sells(p, owned) && p.cost > STARTER && !replaces(parts, p.id)));
+export function drawPrize(rng, parts, owned = parts, kept = []) {
+  const drum = tickets(PARTS.filter((p) => sells(p, owned) && !kept.includes(p.id) && p.cost > STARTER && !replaces(parts, p.id)));
   return drum.length ? drum[rng.int(0, drum.length - 1)].id : null;
 }
 /** Whether a pack could hold anything beside the cards dealt. */
@@ -286,11 +286,18 @@ export function createTaxiParts(store, { pack = true } = {}) {
   };
   const owned = () => Object.values(under).reduce((all, id) => ({ ...all, [id]: 1 }), parts);
   let offer = null;
+  // Won and not put on yet ("use later", game/eventprize.js): free in every offer until it is.
+  let kept = [];
+  const waiting = () => kept.filter((id) => sells(partOf(id), owned()));
   // No deck dealt yet this run.
   let first = true;
   const showing = () => {
-    const ids = offer.ids.filter((id) => !parts[id]);
-    return { ids, reroll: (pack ? !offer.rolls && canOpen(owned(), offer.ids) : canReroll(owned(), offer.ids)) ? rerollPrice(offer.rolls) : null };
+    const free = waiting();
+    const seen = [...kept, ...offer.ids];
+    return {
+      free, ids: [...free, ...offer.ids.filter((id) => !parts[id] && !kept.includes(id))],
+      reroll: (pack ? !offer.rolls && canOpen(owned(), seen) : canReroll(owned(), seen)) ? rerollPrice(offer.rolls) : null,
+    };
   };
   return {
     parts: () => ({ ...parts }),
@@ -303,12 +310,14 @@ export function createTaxiParts(store, { pack = true } = {}) {
       first = true;
       under = {};
       bought = {};
+      kept = [];
       if (!saved) { parts = clean(null); return; }
       try { parts = clean(JSON.parse(store?.getItem(PARTS_KEY) ?? 'null')); } catch { parts = clean(null); }
     },
     /** Bolt on each of `ids`, and take off what one of them replaces. */
     fit(ids) {
       for (const id of ids) if (partOf(id)) bolt(id);
+      kept = kept.filter((id) => !ids.includes(id));
       if (saves) try { store?.setItem(PARTS_KEY, JSON.stringify(parts)); } catch { /* see read() in days.js */ }
     },
     /** One torn off by a crash (game/partloss.js) or worn out: for sale again, with nothing back for it but what it went on over. */
@@ -328,27 +337,31 @@ export function createTaxiParts(store, { pack = true } = {}) {
       return ids;
     },
     /** What an event won right now would put on it (`drawPrize`). */
-    prize: (rng) => drawPrize(rng, parts, owned()),
+    prize: (rng) => drawPrize(rng, parts, owned(), kept),
+    /** Leave one that was won at the garage, to be put on for nothing on any visit. For this run: it is never saved. */
+    keep(id) { if (partOf(id) && !kept.includes(id)) kept = [...kept, id]; },
+    /** What is waiting there. */
+    kept: () => [...kept],
     /** Any set of parts, for the tools: on the car, never in the store. */
     put(next) { for (const id of Object.keys(next)) if (partOf(id)) { if (next[id] > 0) bolt(id); else { parts = { ...parts, [id]: 0 }; delete under[id]; } } },
     /** What `ids` cost right now. */
     bill: (ids, health) => ids.reduce((sum, id) => sum
-      + (id === REPAIR_ID ? repairPrice(health) : parts[id] ? 0 : partPrice(id)), 0),
+      + (id === REPAIR_ID ? repairPrice(health) : parts[id] || kept.includes(id) ? 0 : partPrice(id)), 0),
     /**
-     * What is for sale: `{ ids, reroll }`, `reroll` the price of the pack, or the dice, or null when there is
+     * What is for sale: `{ ids, free, reroll }`, `free` the ones of them that were won and cost nothing, first in the list, `reroll` the price of the pack, or the dice, or null when there is
      * nothing new to show or the pack has been opened. `key` names the break. **The offer stands for the whole of it**, so driving out and
      * back in is not a free roll.
      */
     offer(key, rng) {
       if (offer?.key !== key) {
-        offer = { key, ids: pack ? drawParts(rng, owned(), DEALT, first ? NOT_FIRST : []) : drawOffer(rng, owned()), rolls: 0 };
+        offer = { key, ids: pack ? drawParts(rng, owned(), DEALT, first ? [...NOT_FIRST, ...kept] : kept) : drawOffer(rng, owned(), kept), rolls: 0 };
         first = false;
       }
       return showing();
     },
     /** Open the break's one pack, which adds to the offer, or roll the dice on it. Whoever calls it has taken the money. */
     reroll(rng) {
-      offer = { ...offer, ids: pack ? [...offer.ids, ...drawParts(rng, owned(), PACKED, offer.ids)] : drawOffer(rng, owned(), offer.ids), rolls: offer.rolls + 1 };
+      offer = { ...offer, ids: pack ? [...offer.ids, ...drawParts(rng, owned(), PACKED, [...kept, ...offer.ids])] : drawOffer(rng, owned(), [...kept, ...offer.ids]), rolls: offer.rolls + 1 };
       return showing();
     },
     clear() {
@@ -356,6 +369,7 @@ export function createTaxiParts(store, { pack = true } = {}) {
       under = {};
       bought = {};
       offer = null;
+      kept = [];
       first = true;
       try { store?.removeItem(PARTS_KEY); } catch { /* soft */ }
     },

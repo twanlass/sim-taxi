@@ -2364,7 +2364,9 @@ function shopBench() {
   const parts = createTaxiParts(null, { pack: garagePack });
   parts.load(false);
   // `?shop&parts=monster` drives in with them on, a shift old.
-  const visit = () => { parts.put(urlParts); open(parts.wearOut(`bench ${garageVisits}`)); };
+  // `?shop&eventcard=tyres` has one waiting that was won and kept for later.
+  const won = new URLSearchParams(window.location.search).get('eventcard');
+  const visit = () => { parts.put(urlParts); if (won) parts.keep(won); open(parts.wearOut(`bench ${garageVisits}`)); };
   const open = (worn) => garageShop.open({
     cash: 600, parts: parts.parts(), offer: parts.offer(`bench ${garageVisits}`, shopRng), health: 0.5, no: 417 + garageVisits++, worn,
   }, {
@@ -5009,7 +5011,7 @@ function updateEventPaper(dt) {
   else shiftCard(title.charAt(0) + title.slice(1).toLowerCase(), line);
 }
 /**
- * A won event's card (game/eventprize.js): a part off the garage's shelf, free, put on where the taxi stands. It is
+ * A won event's card (game/eventprize.js): a part off the garage's shelf, free, put on where the taxi stands or kept there. It is
  * the break's own, so an event in the middle of a shift (`?getaway=now`) pays its cash and no more, unless a part is
  * asked for. `?eventcard=classic` is cash alone, `?eventcard=tyres` is always that part, and `?eventwon` ends a
  * robbery two seconds into the run, to look at it.
@@ -5043,11 +5045,12 @@ function winEvent(title) {
 }
 /** The break waits for a card that is due: a taxi still in the air, or an arrest being watched. */
 const prizeHolds = () => Boolean(eventWon) && waves.breakLeft(fares.state.elapsed) <= PRIZE_AT;
-/** The taxi as it stood at the tap, and how far into the hop it is. */
+/** The taxi as it stood at Equip, and how far into the hop it is. */
 let prizePose = null;
 const eventPrize = garageShopOn && !shot && EVENT_CARD !== 'classic' ? createEventPrize({
   taxiAt: () => projectToScreen(traffic.taxiGroup.position.x, 1.2, traffic.taxiGroup.position.z),
-  onTap: () => {
+  garageAt: () => projectToScreen(garage.site.curtainX, 2, garage.site.doorZ),
+  onEquip: () => {
     const { position, quaternion, scale } = traffic.taxiGroup;
     prizePose = { at: position.clone(), turn: quaternion.clone(), scale: scale.clone(), ride: traffic.taxiRideHeight(), ms: 0 };
     raceZoomHome ??= controller.state.zoom;
@@ -5067,10 +5070,12 @@ const eventPrize = garageShopOn && !shot && EVENT_CARD !== 'classic' ? createEve
     glint?.fire();
     haptic('smash');
   },
-  onDone: (id) => {
-    traffic.taxiGroup.scale.copy(prizePose.scale);
+  onKeep: (id) => { garageParts.keep(id); haptic('card'); },
+  onDone: (id, equipped) => {
+    if (prizePose) traffic.taxiGroup.scale.copy(prizePose.scale);
     prizePose = null;
-    const [lesson] = shopLesson([id]);
+    // One kept for later has its page when it goes on, in the garage.
+    const [lesson] = equipped ? shopLesson([id]) : [];
     if (lesson) prizeLesson = lesson(document.body, { onClose: () => { prizeLesson = null; } });
     waves.endBreak(fares.state.elapsed, PRIZE_AFTER);
   },

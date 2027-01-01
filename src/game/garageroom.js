@@ -503,7 +503,7 @@ export function createGarageVisit({
     const had = visit.cash;
     visit.cash -= sum;
     draw();
-    bill.spend(had, visit.cash);
+    if (sum) bill.spend(had, visit.cash);
     haptic('buy');
     if (!lands.length) { bump(-2.2); spark(0, 1.9, 0, 40, 4); }
   }

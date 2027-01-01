@@ -4804,6 +4804,28 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       all.load(false);
       for (let k = 0; k < 60; k++) { const id = all.prize(dice); if (!id) break; all.fit([id]); }
       check('event card: nothing left to win is no card', all.prize(dice) === null);
+      // Use later: free, first in the hand, at every visit until it is on, and never for sale or won beside that.
+      for (const pack of [true, false]) {
+        const car = createTaxiParts(null, { pack });
+        car.load(false);
+        car.keep('tyres');
+        const wrong = [];
+        for (let k = 0; k < 60; k++) {
+          const hand = k % 2 ? car.offer(k, dice) : (car.offer(k, dice), car.reroll(dice));
+          if (hand.ids[0] !== 'tyres' || String(hand.free) !== 'tyres' || new Set(hand.ids).size !== hand.ids.length) wrong.push(`hand ${hand.ids}`);
+          if (car.prize(dice) === 'tyres') wrong.push('won twice');
+        }
+        const [, row] = billRows({ offer: car.offer(59, dice), own: car.parts(), health: 1 });
+        if (row.id !== 'tyres' || row.price !== 0 || row.text !== 'FREE' || car.bill(['tyres', 'bar'], 1) !== partPrice('bar')) wrong.push(`costs ${row.text}`);
+        car.fit(['tyres']);
+        if (!car.level('tyres') || car.kept().length || car.offer(59, dice).free.length || car.offer(60, dice).ids.includes('tyres')) wrong.push('still there once it is on');
+        car.lose('tyres');
+        if (car.bill(['tyres'], 1) === 0) wrong.push('free for good');
+        car.keep('bar');
+        car.load(false);
+        if (car.kept().length) wrong.push('kept into the next run');
+        check(`event card: one kept for later is free in the garage until it goes on (${pack ? 'deck' : 'invoice'})`, wrong.length === 0, [...new Set(wrong)].join());
+      }
       const top = prizeHop((B.hop + B.land) / 2);
       check('event card: the hop leaves the road and comes back to it the way it stood, with the part on in the air',
         prizeHop(0).up === 0 && prizeHop(B.land).up === 0 && prizeHop(B.end).up === 0 && top.up === 1

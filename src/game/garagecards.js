@@ -383,7 +383,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       set('.gc-name', name);
       set('.gc-does', does.join(' '));
       set('.gc-warn', warn ?? '');
-      const cost = price === null ? 'OK' : usd(price);
+      const cost = price === null ? 'OK' : price === 0 ? 'FREE' : usd(price);
       set('.gc-price', cost);
       const poor = picks.includes(c) ? 0 : missing(c);
       c.el.classList.toggle('gc-poor', poor > 0);
@@ -396,7 +396,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     payEl.hidden = !picks.length;
     payEl.classList.toggle('short', n > have);
     if (payEl.hidden) payEl.classList.remove('gc-shake');
-    if (BUY_PAPER) { payWords.textContent = `Buy ${usd(n)}`; scrap(); } else payEl.textContent = n > have ? `${usd(n - have)} short` : `Buy ${usd(n)}`;
+    const buy = n ? `Buy ${usd(n)}` : 'Equip';
+    if (BUY_PAPER) { payWords.textContent = buy; scrap(); } else payEl.textContent = n > have ? `${usd(n - have)} short` : buy;
   }
   function shake(el) {
     el.classList.remove('gc-shake');
@@ -687,7 +688,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     draw({ rows, cash: left, roll, paid }) {
       have = left;
       paidNow = paid;
-      const list = rows.filter((r) => r.price !== null && !r.sold);
+      // One that was won comes up first, over the repair too: the player was told it would be here.
+      const list = rows.filter((r) => r.price !== null && !r.sold).sort((a, b) => (b.price === 0) - (a.price === 0));
       const whole = rows.find((r) => r.id === REPAIR_ID && r.price === null && !r.sold);
       if (whole) list.push(whole);
       if (roll !== null) list.push({ id: PACK, name: 'Mystery pack', does: ['Two more', 'cards'], price: roll, warn: null });
