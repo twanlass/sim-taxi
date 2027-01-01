@@ -88,6 +88,13 @@ final class FareSystem {
         slots = (0..<(MAX_FARES + RACE_SPARE_SLOTS)).map { FareSlot(index: $0) }
     }
 
+    /// The pin on a spot of its own rather than a junction's corner (`fare.stand`).
+    private func placeAtStand(_ pin: PinView, _ stand: XZ) {
+        pin.groupPosition = SIMD3(stand.x, 0.12, stand.z)
+        pin.postPosition = SIMD3(0, FareConsts.KERB_H, 0)
+        pin.postScale = 1
+        pin.groupVisible = true
+    }
     /// The pin's group at the junction's centre, its post at the kerb corner.
     private func place(_ pin: PinView, _ i: Int, _ j: Int) {
         let centre = intersectionCentre(i, j)
@@ -416,10 +423,7 @@ final class FareSystem {
         }
         fare.timeLeft = fare.limit
         if bank {
-            slot.passenger.groupPosition = SIMD3(fare.stand!.x, 0.12, fare.stand!.z)
-            slot.passenger.postPosition = SIMD3(0, FareConsts.KERB_H, 0)
-            slot.passenger.postScale = 1
-            slot.passenger.groupVisible = true
+            placeAtStand(slot.passenger, fare.stand!)
             lastBankAt = state.elapsed
         } else { place(slot.passenger, spot.i, spot.j) }
         slot.passenger.standing?.rest()
@@ -704,18 +708,18 @@ final class FareSystem {
         return true
     }
     /// The robo-taxi carrying (or boarding) this ride was rammed: the rider pops out and lands on the
-    /// nearest free kerb corner, back on the board as an ordinary waiting fare with the same trip.
+    /// pavement ahead of the taxi, back on the board as an ordinary waiting fare with the same trip.
     /// Off the board for the hop, on it once they land. nil if there was nowhere free to put them.
     @discardableResult
-    func robotSpill(_ ride: FareRide, _ car: Car) -> Fare? {
+    func robotSpill(_ ride: FareRide, _ car: Car, _ yaw: Double) -> Fare? {
         guard let at = exits.firstIndex(where: { $0.ride === ride }), !state.gameOver, let dropoff = ride.fare.dropoff else { return nil }
         let fare = ride.fare
-        // The corner the taxi is standing at counts (nil): that is where a ram usually happens, and the
-        // nearest corner is the one the player expects them to run to.
+        // With no road ahead (the edge of the map), the nearest free corner, the one the taxi is at too (nil).
+        let landing = landingAhead(car, yaw, dropoff)
         let free = freeCorner(nil, dropoff)
-        var spot: Spot? = nil
+        var spot: Spot? = landing?.spot
         var best = Double.infinity
-        for i in 0...GRID_I {
+        for i in 0...GRID_I where landing == nil {
             for j in 0...GRID_J {
                 if !free(i, j) || (i == dropoff.i && j == dropoff.j) { continue }
                 let kerb = cornerFor(i, j)
@@ -729,19 +733,20 @@ final class FareSystem {
         fare.stage = "waiting"
         fare.target = spot
         fare.pickup = spot
+        fare.stand = landing?.stand
         fare.directed = false
         fare.spilled = true
         fare.timeLeft = fare.limit
         fare.blocks = blockDistance(spot, dropoff)
-        place(slot.passenger, spot.i, spot.j)
+        if let stand = fare.stand { placeAtStand(slot.passenger, stand) } else { place(slot.passenger, spot.i, spot.j) }
         slot.passenger.standing?.rest()
         slot.passenger.groupVisible = true
-        let kerb = cornerFor(spot.i, spot.j)
+        let kerb = kerbFor(fare)
         let dx = car.x - kerb.x, dz = car.z - kerb.z
         // A group comes out together, each to their own spot on this kerb.
         if fare.party > 1 {
             let s = cornerSigns(spot.i, spot.j)
-            slot.party.show(fare.party - 1, s.sx, s.sz)
+            slot.party.show(fare.party - 1, landing?.sx ?? s.sx, landing?.sz ?? s.sz)
         }
         // The somersault and the run (Game/SpillRun.swift). Posed now, so they do not stand on the kerb for a frame.
         let e = FareExit(slot: slot)
@@ -752,6 +757,56 @@ final class FareSystem {
         if let standing = slot.passenger.standing { poseSpill(standing, 0, dx, dz) }
         if fare.party > 1 { slot.party.spill(0, dx, dz) }
         return fare
+    }
+    /// fares.js `landingAhead`: the pavement a rider thrown from `car` the way `yaw` points comes down on, the junction
+    /// their lane runs into, and the signs the way their friends step off. Nil with none in sight, off the bridges and
+    /// clear of everybody else.
+    private func landingAhead(_ car: Car, _ yaw: Double, _ dropoff: Spot) -> (stand: XZ, spot: Spot, sx: Double, sz: Double)? {
+        guard let net = cityNet else { return nil }
+        let banks = riverBanks()
+        var others = [cornerFor(dropoff.i, dropoff.j)] + o.reserved().map { cornerFor($0.i, $0.j) }
+        for f in state.fares { others.append(f.stage == "waiting" ? kerbFor(f) : cornerFor(f.target.i, f.target.j)) }
+        for e in exits { if let f = e.spill { others.append(kerbFor(f)) } }
+        var found: (stand: XZ, spot: Spot, sx: Double, sz: Double)? = nil
+        var best = Double.infinity
+        func inLane(_ at: XZ) -> Bool {
+            for lane in net.lanes where !lane.degenerate {
+                var s = 0.0
+                while s <= lane.length {
+                    let p = lane.path.at(s)
+                    if hypot(p.x - at.x, p.z - at.z) < SPILL_CLEAR { return true }
+                    s += SPILL_STEP
+                }
+            }
+            return false
+        }
+        for lane in net.lanes where !lane.degenerate {
+            var s = 1.0
+            while s < lane.length {
+                defer { s += SPILL_STEP }
+                let p = lane.path.at(s), t = lane.path.tangentAt(s)
+                // Right of the way the lane runs: the near kerb.
+                let nx = -t.z, nz = t.x
+                let stand = XZ(x: p.x + nx * SPILL_KERB, z: p.z + nz * SPILL_KERB)
+                let x = stand.x - car.x, z = stand.z - car.z
+                let on = x * cos(yaw) - z * sin(yaw)
+                let off = abs(x * sin(yaw) + z * cos(yaw))
+                if on < SPILL_NEAR || on > SPILL_FAR || off > SPILL_OFF { continue }
+                let cost = abs(on - SPILL_ON) + SPILL_SIDE * off
+                if cost >= best { continue }
+                if let banks, stand.z > banks.z0 - 1, stand.z < banks.z1 + 1 { continue }
+                if others.contains(where: { hypot($0.x - stand.x, $0.z - stand.z) < SPILL_APART }) { continue }
+                // The river banks' rounded corners and the lay-by are road outside every lane.
+                if LayBy.contains(stand.x, stand.z) || [-2.0, 0, 2].contains(where: { Sandbar.onCutCorner(stand.x + t.x * $0, stand.z + t.z * $0) }) { continue }
+                if !pointSeen(stand) || pointOnTapSite(stand) || inLane(stand) { continue }
+                let to = net.nodeById[lane.to]!
+                let onto = abs(t.x) > abs(t.z) ? (t.x > 0 ? 0 : 2) : (t.z > 0 ? 1 : 3)
+                if net.laneByGrid(onto, to.gi, to.gj) !== lane { continue }
+                best = cost
+                found = (stand, Spot(i: to.gi, j: to.gj, onto: onto), nx < 0 ? -1 : 1, nz < 0 ? -1 : 1)
+            }
+        }
+        return found
     }
     /// The spilled rider has landed: on the board, marker up, waiting.
     private func landSpill(_ e: FareExit, _ fare: Fare) {
@@ -836,7 +891,7 @@ final class FareSystem {
         } else {
             let centre = intersectionCentre(fare.pickup.i, fare.pickup.j)
             let corner = cornerFor(fare.pickup.i, fare.pickup.j)
-            if fare.stand != nil, let stop = bankStop { run = (stop.away.x * BAIL_RUN, stop.away.z * BAIL_RUN) }
+            if fare.bank, fare.stand != nil, let stop = bankStop { run = (stop.away.x * BAIL_RUN, stop.away.z * BAIL_RUN) }
             else {
                 let sgn = { (v: Double) -> Double in v > 0 ? 1 : v < 0 ? -1 : v }
                 run = (fare.pickup.i + fare.pickup.j) % 2 == 0
@@ -913,7 +968,8 @@ final class FareSystem {
         }
     }
     private func distanceToTarget(_ fare: Fare, _ taxiCar: Car) -> Double {
-        let c = intersectionCentre(fare.target.i, fare.target.j)
+        // Someone thrown out of a robo-taxi is where they landed, not at the junction.
+        let c = (fare.bank ? nil : fare.stand) ?? intersectionCentre(fare.target.i, fare.target.j)
         return hypot(taxiCar.x - c.x, taxiCar.z - c.z)
     }
     /// Bookings a robo-taxi has: climbing in, aboard, or just knocked out of one and not on the kerb yet.
@@ -931,7 +987,8 @@ final class FareSystem {
                 // A shift with robo-taxis rations the street: a robo-taxi with nobody to go for gets a rider of
                 // its own (`hailing`), and one for the taxi turns up only now and then.
                 if let hailer = o.hailer, let street = wave.street() {
-                    let waiting = waitingAll().count
+                    // One thrown out of a robo-taxi is over and above the street's: only the taxi can take them.
+                    let waiting = waitingAll().filter { !$0.spilled }.count
                     if waiting >= wave.kerb() { return false }
                     if state.delivered >= 1 && hailer() != nil { hailing = true; return true }
                     if state.fares.count + withRobots() == 0 { return true }
@@ -1150,7 +1207,7 @@ final class FareSystem {
             if !fare.directed && !(steered && (fare.stage == "riding" || carrying() == nil)) { continue }
             // Nowhere to arrive at yet: a robber still hot (`reveal`), a thrill seeker who has not named it.
             if fare.hot || fare.veiled { continue }
-            if fare.stage == "waiting" && fare.stand != nil && bankStop?.tight == true {
+            if fare.stage == "waiting" && fare.bank && fare.stand != nil && bankStop?.tight == true {
                 if !atBankSteps(taxiCar) { continue }
             } else if distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS {
                 let pulled = fare.stage == "waiting" && o.magnet?.reaches(taxiCar, kerbFor(fare)) == true

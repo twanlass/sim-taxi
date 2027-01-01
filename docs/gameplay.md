@@ -3865,15 +3865,23 @@ day and the mode.
 
 **Ram one with a rider in it and the rider pops out** (Tyler, 2026-12-24: "We should have the rider
 pop out so you can steal em"). The rider aboard, or one still climbing in, hops out of the stood-down
-robo-taxi: up through the roof, two somersaults in a ball, down on their feet and off at a sprint to
-the nearest free kerb corner (game/spillrun.js, `robotSpill` in game/fares.js; Tyler, 2026-12-28). The
-corner the taxi is standing at counts, never their own drop-off or a corner somebody is already on. A
-group comes out one after the next and stays a group, and two riders out of an Arrow go to a corner
-each. They join the board once they are there (one to two and a half seconds)
-as an ordinary waiting rider on the same trip, same drop-off and price. Whoever gets there first has
-them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.spilled`), a
+robo-taxi: up through the roof, two somersaults in a ball, and down on the pavement ahead, **thrown the way
+the taxi was driving** (Tyler, 2026-12-31: "have the rider go flying out of the robo in the taxis direction
+of travel would help with easier stealing"; game/spillrun.js, `robotSpill` and `landingAhead` in game/fares.js).
+They land about 17 units on, beside the road on the taxi's own side where there is room, so the taxi drives on
+and takes them without turning round. Never on a bridge, in a lane, out of sight, or within 11 units of
+somebody else or their own drop-off. On the real map 51 throws of 58 find such a spot, all of them 12 or more
+ahead; with no road left ahead (the map's edge) it is the nearest free street corner. A group comes out one
+after the next and stays a group, and two riders out of an Arrow get a spot each. They join the board once
+they are down, as an ordinary waiting rider on the same trip, same drop-off and price. They stand mid-block
+(`fare.stand`) and robo-taxis stop only at corners, so they are **the taxi's alone**, and they do not count
+against the riders the street may have out. Picking one up lands **Snatched!** (`fare.spilled`), a
 half step. Writing one off with a rider in it spills them the same way. With
 nowhere free to land them, the rider stays aboard as before. `?robospill=classic` keeps them aboard.
+
+**Ramming one costs the taxi next to nothing**: 4 HP at most (`ROBO_DAMAGE` in sim/collisions.js), whatever the
+speed, where the same hit on an ordinary car takes 24 to 37. It is the move the shift asks for (Tyler,
+2026-12-31: "taxi should take minimal damage from ramming robos").
 
 **What one is.** A guest car in traffic wearing one of three bodies (geometry/robofleet.js), picked
 by Tyler out of six rounds of mockups (2026-12-28: "Could we use all three to mix it up?"). They are

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PERSON_HIP } from '../geometry/person.js';
 
 // The rider knocked out of a rammed robo-taxi (game/robotaxi.js `disable`): up through the roof, two
-// somersaults in a ball, down on their feet, and off to the corner at a sprint (Tyler, 2026-12-28: "the
+// somersaults in a ball, down on their feet, and the last of the way at a sprint (Tyler, 2026-12-28: "the
 // rider should pop out in a fun somersault flip and run to the nearest corner for pickup").
 //
 // The old spill was the delivered rider's exit, whose run is a fixed 0.7 s whatever the distance. From
@@ -10,13 +10,15 @@ import { PERSON_HIP } from '../geometry/person.js';
 
 const ROOF = 2.7;          // units up, about the roof they come out of
 const APEX = 3.4;          // units over that at the top: clear of the tallest of them and its sign
-const AIR = 0.95;          // s
+const AIR = 1.05;          // s
 const FLIPS = 2;
-const LEAP = 4.6;          // units of ground the flight covers, at most...
-const LEAP_SHARE = 0.6;    // ...and never more of the way to the corner than this
+// Long, since they are thrown the way the taxi was driving (fares.js `robotSpill`): at the old 4.6 it
+// was nearly all run, and read as a hop.
+const LEAP = 16;           // units of ground the flight covers, at most...
+const LEAP_SHARE = 0.85;   // ...and never more of the way than this
 const GIVE = 0.14;         // s crouched on the landing
 const RUN_SPEED = 11;      // units/s
-const RUN_MOST = 1.5;      // s: someone a long way from a corner sprints harder
+const RUN_MOST = 1.5;      // s: someone with a long way to go sprints harder
 
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
