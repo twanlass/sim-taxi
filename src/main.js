@@ -267,7 +267,6 @@ import { createGarageShop } from './game/garageshop.js';
 import { createGarageVisit } from './game/garageroom.js';
 import { createGarageBill } from './game/garagebill.js';
 import { showDayCard } from './game/daycard.js';
-import { createNewsScrap, SCRAP_BEATS } from './game/newsscrap.js';
 import { createShiftBar } from './game/shiftbar.js';
 import { createShiftMeter } from './game/shiftmeter.js';
 import { createShiftPaper } from './game/shiftpaper.js';
@@ -1961,9 +1960,9 @@ const eventShut = (name) => storyOnlyEvents() && !breakEvents.open(name);
 const breakEndClassic = new URLSearchParams(window.location.search).get('breakend') === 'classic';
 // How long an event's result gets before the shift's screen takes over: its card and its money.
 const EVENT_BEAT = 2.5;
-// ...and the letter hunt's when its time runs out, about 3.7 s: the clock springs open, and then its scrap of
-// newspaper stands and flies off, clear of the next shift's strips.
-const HUNT_BEAT = BUZZ_SECS + (SCRAP_BEATS.hold + SCRAP_BEATS.out) / 1000 + 0.05;
+// ...and the letter hunt's when its time runs out: the clock springs open, its newspaper stops the game until a tap
+// (game/shiftstrips.js `event`), and the rest, in sim time, is that paper gone before the next shift's lands.
+const HUNT_BEAT = BUZZ_SECS + 0.6;
 // ...and a delivered robber's starts once they are in a police car, if the player stays to watch: the arrest
 // is the end of that event. About 11 s; driving off out of sight of it starts the beat there and then. This
 // is the most it waits, and ARREST_START the most with nobody at the corner yet: no car goes into a junction
@@ -4962,7 +4961,6 @@ function updateSantaRun(dt) {
 
 /** The hunt's "Out of time", held until the clock it would cover has sprung open and gone (`letterHunt.timer`). */
 let huntOver = null;
-const huntScrap = shiftStrips ? createNewsScrap() : null;
 /** The letter hunt's frame: a dollar pop and a letter of the word on screen for each. */
 function updateLetterHunt(dt) {
   if (!letterHunt) return;
@@ -4990,9 +4988,9 @@ function updateLetterHunt(dt) {
       haptic(e.whole ? 'perfect' : 'snap');
     } else if (e.type === 'withdrawn') letterWord?.hide();
   }
-  if (huntOver && !letterHunt.timer()) {
+  if (huntOver && (letterHunt.timer()?.spent ?? true)) {
     if (!fares.state.gameOver) {
-      if (huntScrap) huntScrap.show('OUT OF TIME!', huntOver);
+      if (shiftStrips) shiftStrips.show({ kind: 'event', title: 'OUT OF TIME!', line: huntOver });
       else shiftCard('Out of time', huntOver);
     }
     huntOver = null;
@@ -11514,7 +11512,6 @@ function resetRun({ toTitle = false } = {}) {
   santaRun?.reset();
   letterHunt?.reset();
   huntOver = null;
-  huntScrap?.reset();
   letterWord?.hide();
   cargoChip?.setCarrying(false);
   fences.restore();
@@ -11978,6 +11975,13 @@ function tick() {
     stillDrawn = true;
     return;
   }
+  // An event's bad news: the same freeze, with nothing wiped, and the timer over it kept.
+  if (shiftStrips?.isUp('event') && shiftStrips.scale() === 0 && !fares.state.gameOver) {
+    sfx?.still();
+    if (!stillDrawn) renderFrame();
+    stillDrawn = true;
+    return;
+  }
   stillDrawn = false;
   // `?debug`'s inspect mode: the same freeze as the pause with nothing drawn over the city, and the
   // camera handed to game/inspect.js — which moves it from input events, so all this has to do is
@@ -12142,6 +12146,10 @@ function tick() {
   if (shiftStart) {
     if (fares.state.gameOver || (traffic.taxi.crashed && !extraLife.waiting())) shiftStart.reset();
     dt *= shiftStart.scale();
+  }
+  if (shiftStrips?.isUp('event')) {
+    if (fares.state.gameOver || (traffic.taxi.crashed && !extraLife.waiting())) shiftStrips.reset();
+    dt *= shiftStrips.scale();
   }
   updateShiftDone();
   beginFirstShift();

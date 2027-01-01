@@ -20,7 +20,9 @@ struct ShiftStripsView: View {
     private static let TILT = -2.5
 
     var body: some View {
-        if let card = live.card, !paused {
+        if let card = live.card, card.news.kind == .event, !paused {
+            SmallPair(card: card, layout: layout).id(card.serial)
+        } else if let card = live.card, !paused {
             let s = PressStage(layout.size)
             let lay = s.tall ? ShiftStripsView.TALL : ShiftStripsView.WIDE
             let still = UIAccessibility.isReduceMotionEnabled
@@ -163,6 +165,7 @@ struct ShiftStripsView: View {
     @ViewBuilder private func stats(_ n: StripNews, _ ms: Double, _ s: PressStage) -> some View {
         let k = s.k, icon = (s.tall ? 32 : 40) * k, bill = (s.tall ? 50 : 66) * k
         switch n.kind {
+        case .event: EmptyView()
         case .failed:
             // The count that fell short: red, and shaking its head once the strip is down.
             HStack(spacing: 12 * k) {
@@ -230,49 +233,42 @@ struct ShiftStripsView: View {
     }
 }
 
-/// Off every HUD view but its own, as `ShiftStripsLive`.
-final class NewsScrapLive: ObservableObject {
-    @Published var scrap: NewsScrap? = nil
-}
-
-/// game/newsscrap.js: the red pair small, slapped in under the shift timer while the game goes on, and off to
-/// the right as the big strips go. It takes no touches and hides nothing.
-struct NewsScrapView: View {
-    @ObservedObject var live: NewsScrapLive
-    var paused: Bool
+/// shiftstrips.js `SMALL`: an off-duty event's bad news, the red pair small in the middle of the screen, with
+/// "Tap to continue" under it. The shift timer stays up over it (`eventStrips` in UI/HUDModel.swift).
+private struct SmallPair: View {
+    var card: ShiftStrips.Card
     var layout: HUDLayout
 
-    /// newsscrap.js `LAY`, the second piece's corner from the first's. It ends above the taxi, which is still being driven.
+    /// The second piece's corner is from the first's.
     private static let A = CGSize(width: 320, height: 74), B = CGRect(x: 196, y: 50, width: 158, height: 36)
-    private static let TOP: CGFloat = 62, TOP_TALL: CGFloat = 128
+    private static let TAP: CGFloat = 22
     private static let SEED: UInt32 = 47
 
     var body: some View {
-        if let scrap = live.scrap, !paused {
-            let s = PressStage(layout.size), k = s.k
-            let still = UIAccessibility.isReduceMotionEnabled
-            let ms = still ? 1e6 : scrap.ms, out = still ? -1 : scrap.ms - NewsScrap.HOLD
-            let a = NewsScrapView.A, b = NewsScrapView.B
-            let x = (s.w - a.width) / 2, y = s.tall ? NewsScrapView.TOP_TALL : NewsScrapView.TOP
-            ZStack(alignment: .topLeading) {
-                Color.clear
-                piece(headline(scrap.title, k), CGRect(origin: CGPoint(x: x, y: y), size: a), Press.red, NewsScrapView.SEED, dots: true, s,
-                      ShiftStripsView.move(ms, out, down: true, s))
-                    .foregroundColor(Color(hex: Press.torn))
-                piece(PressLine(scrap.line, .name, 19 * k, b.height * k).frame(width: b.width * k), b.offsetBy(dx: x, dy: y), Press.paper, NewsScrapView.SEED + 7, dots: false, s,
-                      ShiftStripsView.move(ms - 220, out < 0 ? -1 : out - 100, down: false, s))
-                    .foregroundColor(Color(hex: Press.ink))
-            }
-            .frame(width: layout.size.width, height: layout.size.height)
-            .clipped()
-            .allowsHitTesting(false)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(scrap.title) \(scrap.line)")
+        let s = PressStage(layout.size), k = s.k
+        let still = UIAccessibility.isReduceMotionEnabled
+        let ms = still ? 1e6 : card.ms, out = still || !card.leaving ? -1 : card.ms - card.leftAt
+        let a = SmallPair.A, b = SmallPair.B
+        let x = (s.w - b.maxX) / 2, y = (s.h - b.maxY) / 2
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            piece(headline(card.news.title, k), CGRect(origin: CGPoint(x: x, y: y), size: a), Press.red, SmallPair.SEED, dots: true, s,
+                  ShiftStripsView.move(ms, out, down: true, s))
+                .foregroundColor(Color(hex: Press.torn))
+            piece(PressLine(card.news.line, .name, 19 * k, b.height * k).frame(width: b.width * k), b.offsetBy(dx: x, dy: y), Press.paper, SmallPair.SEED + 7, dots: false, s,
+                  ShiftStripsView.move(ms - 350, out < 0 ? -1 : out - 100, down: false, s))
+                .foregroundColor(Color(hex: Press.ink))
+            if !card.leaving { TapLine(stage: s, ms: ms - StripBeats.arm, foot: s.h - y - b.maxY - SmallPair.TAP - TapLine.LINE) }
         }
+        .frame(width: layout.size.width, height: layout.size.height)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(card.news.label)
     }
 
     private func headline(_ title: String, _ k: CGFloat) -> some View {
-        let inner = (NewsScrapView.A.width - 36) * k
+        let inner = (SmallPair.A.width - 36) * k
         return ZStack(alignment: .topLeading) {
             VStack(spacing: k) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -284,7 +280,7 @@ struct NewsScrapView: View {
             }
             .frame(width: inner)
             .offset(x: 18 * k, y: 6 * k)
-            PressLine(title, .headline, Press.fit(title, 42 * k, width: (NewsScrapView.B.minX - 22) * k), 50 * k)
+            PressLine(title, .headline, Press.fit(title, 42 * k, width: (SmallPair.B.minX - 22) * k), 50 * k)
                 .offset(x: 18 * k, y: 20 * k)
         }
     }

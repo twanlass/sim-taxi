@@ -2817,7 +2817,7 @@ clone could not resolve the older commits.
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | 06361d3 |
 | `Game/Sandbar.swift` | `src/city/sandbar.js`, `src/city/grid.js` (`riverBanks`, `riverRoadKerbs`) | 06361d3 |
-| `Game/LetterHunt.swift`, `UI/LetterWordView.swift`, `Game/OffDuty.swift` (`letterEvent`, `NewsScrap`), `UI/ShiftStripsView.swift` (`NewsScrapView`) | `src/game/letterhunt.js`, `letterword.js`, `newsscrap.js`, `src/newspaper.css` (`#letter-word`), `src/main.js` (`updateLetterHunt`) | d8064a6 |
+| `Game/LetterHunt.swift`, `UI/LetterWordView.swift`, `Game/OffDuty.swift` (`letterEvent`), `UI/ShiftStripsView.swift` (`SmallPair`) | `src/game/letterhunt.js`, `letterword.js`, `shiftstrips.js` (`event`), `src/newspaper.css` (`#letter-word`), `src/main.js` (`updateLetterHunt`) | d8064a6 |
 | `Game/Hydrants.swift`, `StreetProps.swift` (the benches), `tools/worldtrace` | `src/city/hydrants.js`, `src/game/hydrants.js`, `src/game/streetprops.js`, `src/city/riverwalk.js`, `src/main.js` (`hydrants.onSmash`) | 06361d3 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
 | `Sim/RoadNet.swift` | `src/city/roadnet.js` (queries; the network is baked), `src/city/river.js` (`deckHeightAt`) | b5753cb5 |
@@ -3786,8 +3786,8 @@ holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake 
 **The letter hunt.** Its five letters are the web's `letter-hunt` group, grafted (`tools/kitgraft.mjs --names letter-hunt`),
 and the streets and bridges they may stand in are baked for the app's one city as `letters` in opening.json
 (`tools/openingstate.mjs`): re-run that after moving anything that stands in the road, the parked ramp truck included.
-The word at the bottom center is `UI/LetterWordView.swift`, fed by `OffDuty.letterRow`, and its time is
-`OffDuty.timer`, on `UI/ShiftPaperView.swift` and its clock. `offdutytrace` runs the hunt on the
+The word at the bottom center is `UI/LetterWordView.swift`, fed by `OffDuty.letterRow`, and its time and count are
+`OffDuty.timer` (`EventTimer`), on `UI/ShiftPaperView.swift` and its clock. `offdutytrace` runs the hunt on the
 same three seeds: identical events, worst number 5e-13 apart (2026-12-30). Compiled for iPhone and Apple TV and played
 in the iPhone simulator that day (offer, four letters); the bridge jump, the bonus and the time-out are not seen there.
 
