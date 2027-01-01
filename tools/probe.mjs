@@ -62,6 +62,7 @@ import { checkerWidth, clockUp, looseness, timerMood, WARN_SECS } from '../src/g
 import { ALARM_SECS, CLOCK_SHEET, clockFrames, clockPose, faceMatrix } from '../src/game/shiftclock.js';
 import { shiftStartScale, shiftStartCount, shiftStartFlight, shiftStartWords, START_BEATS, START_MS, FLY_AT } from '../src/game/shiftstart.js';
 import { createWaves, quotaFor, kerbSize, gapFor, paceFor, PATIENCE_SWING, GAP_SWING, BREAK_SECONDS, timedQuotaFor, shiftClockFor, patrolsFor } from '../src/game/waves.js';
+import { townFor } from '../src/game/shiftplan.js';
 import { createBreakEvents, EVENTS } from '../src/game/breakevents.js';
 import { createLunchRush, offDutyCorner, BAGS, BAG_PAY, CLEAR_BONUS, lunchSeconds } from '../src/game/lunchrush.js';
 import { createSantaRun, PRESENTS, PRESENT_PAY, COLLECT_SECONDS } from '../src/game/santarun.js';
@@ -27729,6 +27730,38 @@ let chopperOrder; // likewise
     check('shift robos: back before shift 4 the fleet leaves the road',
       pRobos.cars().length === 0, `${pRobos.cars().length} still on ${pRobos.state.robos.filter((r) => r.car).map((r) => `${r.phase} ${r.rides.length} aboard at ${r.car.v.toFixed(1)}`).join(', ')}`);
     for (const c of pRobos.cars()) pTraffic.retireGuest?.(c);
+  }
+
+  // Riders in robo-taxis count towards a shift's (shiftplan.js `townFor`): three in town in shift 4, so the kerb
+  // is down to one while both cars are full, and is topped up again once they have let somebody out.
+  {
+    const kTraffic = createTraffic(makeRng(seed + 850), sScene, 24, 24);
+    for (let step = 0; step < 120; step++) kTraffic.update(1 / 60);
+    const kWaves = createWaves({ timed: true, start: 4 });
+    kWaves.begin();
+    const kFares = createFareSystem(makeRng(seed + 851), sScene, { race: () => true, waves: () => kWaves });
+    kFares.state.delivered = 1;
+    const kRobos = createRoboTaxis({
+      rng: makeRng(seed + 852), scene: sScene, traffic: kTraffic, fares: kFares, race: () => true,
+      shiftFleet: () => shiftRobos(4), spill: true, looks: ['blade'],
+    });
+    let most = 0;
+    let fewest = Infinity;
+    let refilled = false;
+    for (let step = 0; step < 60 * 110; step++) {
+      kTraffic.update(1 / 60);
+      kFares.update(1 / 60, kTraffic.taxi);
+      kRobos.update(1 / 60);
+      const kerb = kFares.waitingAll().length;
+      const away = kRobos.state.robos.reduce((n, r) => n + r.rides.length, 0);
+      most = Math.max(most, kerb + away);
+      if (away === 2) fewest = Math.min(fewest, kerb);
+      if (fewest < 3 && kerb === 3) refilled = true;
+    }
+    check('shift robos: a rider driven off is not replaced until they are out again',
+      townFor(4) === 3 && most === 3 && fewest === 1 && refilled && kRobos.state.stolen > 2,
+      `${most} in town at most, ${fewest} on the kerb with both full, ${kRobos.state.stolen} taken, refilled ${refilled}`);
+    for (const c of kRobos.cars()) kTraffic.retireGuest?.(c);
   }
 
   // What each body is for (STYLES): a Blade is quickest and a Prism slowest, only an Arrow ever has two

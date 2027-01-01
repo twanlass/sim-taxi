@@ -226,7 +226,7 @@ for (let n = 1; n <= 14; n++) {
     else if (n % 100 === 99) waves.reset();
     const s = waves.state;
     row.state = [s.wave, s.cleared, r(s.heat), r(s.holdUntil), s.best];
-    row.read = [waves.kerb(), r(waves.gap(hp)), waves.holding(elapsed), r(waves.breakLeft(elapsed)), waves.clocksHeld(elapsed), r(waves.heat(hp))];
+    row.read = [waves.kerb(), r(waves.gap(hp)), waves.holding(elapsed), r(waves.breakLeft(elapsed)), waves.clocksHeld(elapsed), r(waves.heat(hp)), Math.min(99, waves.town())];
     emit(row);
   }
 }

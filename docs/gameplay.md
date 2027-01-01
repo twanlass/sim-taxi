@@ -3416,6 +3416,18 @@ shift without them starts finishes what it is doing and goes: a robo-taxi was go
 cities of 8, a good part of which is the break. An event in a break is still an event, so a robbery
 before shift 3 or 4 has its cops.
 
+**A shift with robo-taxis has fewer riders waiting** (`townFor`; Tyler, 2027-01-01: "when we introduce robos we
+should scale back the number of pickups to force more robo fumbling to snag riders"). Riders on the kerb and in
+robo-taxis are counted together, and there is one more of them than there are robo-taxis: 3 in shifts 4 and 7, 4 in
+8 and 9, 5 from 10, with never more than the usual three on the kerb (`TIMED_KERB`). So a rider driven off is not
+replaced until that robo-taxi drops them or is rammed, and with both cars of shift 4 full there is one rider on the
+street and two to knock out. A smaller kerb on its own was measured first and did the reverse: the taxi reached
+those one or two before the robots could, and the robots drove round empty. In shift 4 over 12 cities, headless:
+about 2 riders waiting on average instead of 2.8, robo-taxis still taking 4 to 5 riders, twice as many of the
+ramming player's drop-offs out of a robo-taxi (1.3 against 0.6), about 7% fewer drop-offs in all (9.7 against 10.5
+on Loco, quota 5: 11 cities in 12 cleared, was 12), and 1 to 2 s of the two minutes with nobody on the kerb (8 s for
+a player who never boosts), always with somebody in a robo-taxi then. `?robokerb=classic` keeps three on the kerb.
+
 **The road holds about 12 vehicles in every shift** (`carsFor`; Tyler, 2026-12-30: "i think ~12 is our
 sweet spot (and should take into account robos + cops as they are added). Shift 3 starts to feel like you're
 stuck in rush our traffic"). Each cruiser and robo-taxi stands in for one ordinary car, never below

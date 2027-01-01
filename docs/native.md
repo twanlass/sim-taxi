@@ -3480,6 +3480,8 @@ claims them, boards, drives them to their drop-off and pays nobody. Nobody is ta
 - **The belly band's trace** is a shader effect of its own (`EFFECT_ROBO_BAND`). The web reads it off an
   `aTrace` attribute the kit does not carry, so the app derives it from the vertex's x and z, within 0.013
   of a lap of the web's.
+- **Riders in town**: `ShiftPlan.town` is the web's `townFor`, riders on the kerb and in robo-taxis counted
+  together ([gameplay.md](gameplay.md#the-shift-plan)). `-robokerb classic` is `?robokerb=classic`.
 - **Debug**: `-robotaxi soon` brings them on from the start, and `-crashguest robo` stages a wreck with one.
 - **Not ported**: the claim ring on the road (the rider race never draws it) and the first-lock
   follow-cam's half-a-block spawn (`?lockbeat=classic`, off by default).

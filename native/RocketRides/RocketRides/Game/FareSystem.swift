@@ -907,6 +907,8 @@ final class FareSystem {
         let c = intersectionCentre(fare.target.i, fare.target.j)
         return hypot(taxiCar.x - c.x, taxiCar.z - c.z)
     }
+    /// Bookings a robo-taxi has: climbing in, aboard, or just knocked out of one and not on the kerb yet.
+    private func withRobots() -> Int { exits.reduce(0) { $0 + ($1.ride != nil || $1.spill != nil ? 1 : 0) } }
     private func shouldRefill(_ taxiCar: Car) -> Bool {
         if state.closing { return false }
         if concealed() { return false }
@@ -914,6 +916,8 @@ final class FareSystem {
         if o.race() && (state.delivered >= 1 || o.waves()?.begun() == true) {
             if let wave = o.waves() {
                 if wave.holding(state.elapsed) { return false }
+                // A rider in a robo-taxi still holds their place, so the kerb thins out as the robots fill up.
+                if waitingAll().count + withRobots() >= wave.town() { return false }
                 if state.fares.isEmpty { return true }
                 if waitingAll().count >= wave.kerb() { return false }
                 return state.elapsed - state.lastSpawnAt >= wave.gap(o.taxiHealth())

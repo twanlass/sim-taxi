@@ -2641,6 +2641,9 @@ export function createFareSystem(rng, scene, {
     return Math.hypot(taxiCar.x - c.x, taxiCar.z - c.z);
   };
 
+  /** Bookings a robo-taxi has: climbing in, aboard, or just knocked out of one and not on the kerb yet. */
+  const withRobots = () => exits.reduce((n, e) => n + (e.ride || e.spill ? 1 : 0), 0);
+
   /**
    * Should the board be topped up this frame?
    *
@@ -2667,6 +2670,8 @@ export function createFareSystem(rng, scene, {
       const wave = waves();
       if (wave) {
         if (wave.holding(state.elapsed)) return false;
+        // A rider in a robo-taxi still holds their place, so the kerb thins out as the robots fill up.
+        if (waitingAll().length + withRobots() >= wave.town()) return false;
         // An empty board — nobody waiting, nobody aboard — refills at once, as the ordinary loop does.
         if (state.fares.length === 0) return true;
         if (waitingAll().length >= wave.kerb()) return false;

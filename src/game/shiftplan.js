@@ -52,6 +52,24 @@ export function planned(key, n) {
   return SHIFT_PLAN[Math.min(n, SHIFT_PLAN.length) - 1][key];
 }
 
+/**
+ * Riders a shift with robo-taxis has in town at once: on the kerb and in the robots together, one more than
+ * there are robots (Tyler, 2027-01-01: "when we introduce robos we should scale back the number of pickups to
+ * force more robo fumbling to snag riders"). A robot driving off with one is not replaced, so the kerb falls
+ * from three to one as they fill up, and the rest are in cars to be rammed. No cap without robots, whose kerb
+ * is waves.js `TIMED_KERB`; nor with `?robokerb=classic`, which tops the kerb back to three every time.
+ *
+ * Counted together and not as a smaller kerb, which was measured first and did the reverse: with one or two
+ * on the kerb the taxi got to them before the robots did, and in shift 4 they took 0.5 to 2 riders rather
+ * than 4 or 5, so there was nobody in them to knock out.
+ */
+const kerbAsked = (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('robokerb') : null)
+  ?? globalThis.process?.env?.ROBOKERB ?? null;
+export const townFor = (n) => {
+  const robos = planned('robos', n);
+  return robos && kerbAsked !== 'classic' ? robos + 1 : Infinity;
+};
+
 /** The first shift with any of `key`. */
 export function firstShift(key) {
   let n = 1;
