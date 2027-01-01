@@ -150,6 +150,8 @@ final class Game {
     private var peopleRig: T3Rig?
     /// The people who live here (Game/Neighbors.swift): nil under `-neighbors classic`.
     private(set) var neighbors: Neighbors?
+    /// The keeper and the birds on the pigeon roof (Game/PigeonKeeper.swift).
+    private(set) var pigeons: PigeonKeeper?
     /// The Snow Day's city, rink, plow and lights (Game/SnowDay.swift), rebuilt with the weather.
     private(set) var snowScene: SnowDay?
     private var people: PeopleState?
@@ -365,6 +367,9 @@ final class Game {
             traffic.onTaxiLand { e in f.taxiFx.landed(x: e.x, z: e.z, yaw: e.yaw, v: e.v, deck: e.deck, big: e.big) }
             if let kit { let m = f.missing(kit: kit); if !m.isEmpty { print("[native] fx: the kit lacks \(m): re-bake it") } }
             fx = f
+            // main.js `createPigeonKeeper`.
+            if let kit, !PIGEONS_CLASSIC { pigeons = PigeonKeeper(site: f.ambient.section("pigeons"), rng: Rng(Int(runSeed) + 971)); pigeons?.bind(kit) }
+            else { kit?.node("pigeon-keeper")?.visible = false }
         }
         if let furl = Bundle.main.url(forResource: "fares", withExtension: "json") {
             try FareCity.load(furl)
@@ -1414,6 +1419,10 @@ final class Game {
             let p = camera.project(at)
             return abs(p.x) < 1 + r / across && abs(p.y) < 1 + r / up
         }
+        pigeons?.update(dt) { [camera] at, r in
+            let p = camera.project(at)
+            return abs(p.x) < 1 + r / across && abs(p.y) < 1 + r / up
+        }
         snowScene?.updatePeople(dt)                            // the rink (L9422 on a Snow Day)
         ltrain?.update(dt)                                   // main.js L9426
         ltrain?.setFadePoints(ltrainFadePoints())            // L9431 (GameShaders.swift)
@@ -1977,6 +1986,7 @@ final class Game {
         }
         fx?.airTrails?.aside = crash?.replaying ?? false         // main.js: the crash replay's `hide`
         fx?.pose(kit: kit)
+        pigeons?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
         errands?.pose(kit: kit)
         paparazzi?.pose(kit: kit)                            // the photographers' flashes
@@ -2042,6 +2052,7 @@ final class Game {
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
         if let kit { PeopleSkins.geometries(kit, into: &out) }
         if let neighbors { out[Neighbors.KEY] = neighbors.geometry() }
+        if let pigeons { out[PigeonKeeper.KEY] = pigeons.geometry() }
         // The special riders' glyphs, while one is up (Game/RiderGlyph.swift).
         for slot in fares?.slots ?? [] {
             guard slot.marker.groupVisible, let kind = slot.marker.glyph else { continue }
@@ -2072,6 +2083,7 @@ final class Game {
             out["boat-wake"] = InstanceSet(count: wake.alphas.count, matrices: wake.matrices, colors: [], alphas: wake.alphas)
         }
         for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
+        if let pigeons { out.merge(pigeons.instances()) { a, _ in a } }
         if let parts { out.merge(parts.slobber.instances()) { a, _ in a } }
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
         if let offDuty { out.merge(offDuty.instances()) { a, _ in a } }   // Santa's presents

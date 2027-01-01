@@ -286,6 +286,13 @@ final class BlockBody {
         out.scale = bagPivot.scale
     }
 
+    /// A wrist in the rig's own frame (the web's `joints.handL` and `handR`), for what is held in it.
+    func wrist(_ k: Side) -> T3Vec {
+        let arm = chest.quaternion * k.arm.quaternion
+        return chest.position + chest.quaternion.apply(k.arm.position) + arm.apply(k.fore.position)
+            + (arm * k.fore.quaternion).apply(k.hand.position)
+    }
+
     func setLook(_ next: PersonLook) {
         if next === look { return }
         look = next

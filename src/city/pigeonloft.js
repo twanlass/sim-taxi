@@ -92,21 +92,25 @@ export function chooseLoftSite(towers, { taken = [], pad = null, billboards = []
   // The roomiest roof, then the lowest ring, then a hash.
   const key = (c) => -Math.min(c.deck.cw * c.deck.cd, 40) * 0.2 - c.w * 2 + (c.lapY - c.deck.deck)
     + (Math.max(Math.abs(c.deck.cx) / HALF_SPAN_X, Math.abs(c.deck.cz) / HALF_SPAN_Z) > OUTER ? 6 : 0)
-    + c.deck.keep.length * 1.2 + hash01(c.deck.cx * 0.41, c.deck.cz * 0.67);
+    + standing(c.deck).length * 1.2 + hash01(c.deck.cx * 0.41, c.deck.cz * 0.67);
   const best = found.map((c) => ({ c, k: key(c) })).sort((a, b) => a.k - b.k)[0].c;
   const { t, deck, at, w, keeper, lapY } = best;
-  const keep = deck.keep.map((k) => ({ ...k }));
+  const keep = standing(deck).map(({ x0, x1, z0, z1 }) => ({ x0, x1, z0, z1 }));
+  const cleared = deck.keep.flatMap((k) => k.parts ?? []);
   const y = deck.deck;
   const bounds = { x0: deck.cx - deck.cw / 2, x1: deck.cx + deck.cw / 2, z0: deck.cz - deck.cd / 2, z1: deck.cz + deck.cd / 2 };
   // The park flocks roost on decks (game/birds.js): this one is somebody's.
   deck.keep.push({ ...bounds });
   return {
-    bounds, keep, y, at, w, keeper, lapY,
+    bounds, keep, cleared, y, at, w, keeper, lapY,
     centre: { x: deck.cx, z: deck.cz },
     anchor: { x: t.cx, z: t.cz, rand: hash01(t.cx, t.cz) },
     focus: { x: deck.cx, y: y + 2, z: deck.cz },
   };
 }
+
+/** What stays on a deck that gets the loft: everything but a water tower, which `createBuildings` takes down. */
+const standing = (deck) => deck.keep.filter((k) => !k.waterTower);
 
 /** Where on a deck the shed and its keeper go: `at` is the middle of the shed's front, on the deck. */
 function fit(deck) {
@@ -115,7 +119,7 @@ function fit(deck) {
   const z0 = deck.cz - deck.cd / 2 + EDGE;
   const z1 = deck.cz + deck.cd / 2 - EDGE;
   const free = (a) => a.x0 >= x0 - 1e-6 && a.x1 <= x1 + 1e-6 && a.z0 >= z0 - 1e-6 && a.z1 <= z1 + 1e-6
-    && deck.keep.every((k) => a.x1 < k.x0 || a.x0 > k.x1 || a.z1 < k.z0 || a.z0 > k.z1);
+    && standing(deck).every((k) => a.x1 < k.x0 || a.x0 > k.x1 || a.z1 < k.z0 || a.z0 > k.z1);
   const rect = (at, u0, u1, v0, v1) => {
     const a = toWorld(at, u0, v0);
     const b = toWorld(at, u1, v1);
