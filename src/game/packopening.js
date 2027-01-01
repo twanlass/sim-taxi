@@ -8,12 +8,15 @@
  */
 
 import { createStage, stageFor } from './newsprint.js';
+import { tap as haptic } from '../util/haptics.js';
 
 /** The pack as laid out, and where on it the foil tears: just under the checks its picture opens with. */
 export const PACK = { w: 300, h: 438 };
 const CUT = 68;
 const BIG = 0.71;
 const TOOTH = 6;
+/** How much of the strip goes to each click under the finger. */
+const TEAR_STEP = 0.07;
 const FOIL = ['#e5342a', '#f7bd1c', '#ffffff', '#cfd6e0', '#1d2433', '#ff8a3c'];
 const LIGHT = '#fff3c4';
 
@@ -145,6 +148,7 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
   after(380, () => { if (phase === 'in') phase = 'tear'; });
 
   function burst() {
+    haptic('burst');
     phase = 'burst';
     gripped = false;
     cutTo = 1;
@@ -182,6 +186,7 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
   }
   function flip(c) {
     if (!c || c.turned || phase !== 'reveal') return;
+    haptic('card');
     Object.assign(c, { turned: true, z: 740, vs: c.vs + 1.3 });
     after(110, () => spray(c.to.x, c.to.y, 22, 380, 60));
     if (cards.some((o) => !o.turned)) return;
@@ -244,6 +249,7 @@ export function createOpening({ stage, width, height, pack, calm, onPaid, onDone
         const u = (g.x - (cx - wide / 2)) / wide;
         const had = cutTo;
         cutTo = clamp(Math.max(cutTo, dir > 0 ? u : 1 - u), 0, 1);
+        if (Math.floor(cutTo / TEAR_STEP) > Math.floor(had / TEAR_STEP)) haptic('tear');
         if (cutTo > had) spray(cx + ((dir > 0 ? cutTo : 1 - cutTo) - 0.5) * wide, slit, Math.ceil((cutTo - had) * 26), 260, 60, 2.4);
         if (cutTo > 0.93) burst();
       }

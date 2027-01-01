@@ -992,7 +992,22 @@ through the same scripted run (`native/RocketRides/tools/audiotrace/`, Foundatio
 
 - the schedule: **206,302 lines, 771,446 numbers, worst difference 2.4e-15**;
 - the governor over eight scripted cases: **4,437 lines, 13,199 numbers, difference 0**;
-- haptics: all **17 events** resolve to the same knock or pattern as the web's tables.
+- haptics: the **46 events** the web names are the 46 `HapticPatterns.swift` answers.
+
+#### The haptics
+
+Every event is a name, and `HapticPatterns.swift` holds what each one feels like: a knock, or a Core Haptics
+pattern. The 2027-01-01 pass gave everything added since the combos an event of its own (the fare, landings,
+smashes, the wreck, the shop parts, the garage); before it a mailbox, a fence and a hydrant all borrowed
+`drift-kick`, the shop parts borrowed `bump`, and the wreck, the landings and the garage had nothing.
+
+- **Told apart by rhythm and sharpness**, never by strength alone: the player is mid-drive.
+- **A burst is not a buzz.** `HAPTIC_GAPS` is the least time between two of the same event, for the ones that
+  come several at a time (fence boards, boxes, rubble).
+- **A warning is felt once.** `heart` plays when a red band comes on and not for as long as it lasts, and `tick`
+  only counts the last ten seconds of a shift that is still short of its money.
+- **One moment, one event.** A delivery with a combo plays `perfect` and not `fare-out`; a hit that wrecks the
+  taxi plays `wreck` over whatever it hit.
 
 `GameAudio`'s event glue is a transcription of main.js, checked by reading against its line
 references rather than traced: it is the *calls* main.js makes, and the trace covers what each call

@@ -159,6 +159,10 @@ final class TaxiDamage {
     private var lastV = 0.0
     private var flashT = Double.infinity
     private var pulseT = -1.0
+    /// Which red pulse the hand has been told of: 1 the slow one, 2 the last hit's. One beat as each comes on and no more:
+    /// a car is red for a minute at a time, and a buzz that never stops is one nobody feels.
+    private var felt = 0
+    var onHeart: () -> Void = {}
     /// Shown as good as new without being it (`preview`), so nothing beats.
     private var mended = false
     private var steamIn = 0.0
@@ -282,10 +286,14 @@ final class TaxiDamage {
         } else if hits > 0 && !mended && fraction() <= SMOKE_FRACTION {
             pulseT = pulseT < 0 ? 0 : pulseT + dt
             damage.setFlash(criticalPulse(pulseT, lastHit()))
+            let band = lastHit() ? 2 : 1
+            if band > felt { onHeart() }
+            felt = band
         } else if pulseT >= 0 {
             pulseT = -1
             damage.setFlash(0)
         }
+        if fraction() > SMOKE_FRACTION { felt = 0 }
     }
     func update(_ dt: Double) {
         if taxi.crashed { return }
@@ -373,6 +381,7 @@ final class TaxiDamage {
         hood.open = false
         hood.angle = 0
         hood.v = 0
+        felt = 0
         corners.removeAll()
         worst = (-1, 1)
         side = 1

@@ -229,6 +229,7 @@ final class ShellWire {
             let broke = game.combo.walkout(stage: fare.stage, directed: fare.directed)
             if broke { comboLost() }
             if broke || e.type == "stolen" { game.onSound?(.haptic("perfect-lost")) }
+            else if fare.stage == "riding" || fare.directed { game.onSound?(.haptic("fare-lost")) }
         default: break
         }
     }

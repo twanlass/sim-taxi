@@ -17,6 +17,7 @@ import { createGarageCards } from './garagecards.js';
 import { FALL as WORN, createPartFall } from './partfall.js';
 import { STORM, STORM_TIME, createStorm, whirlAt } from './repairstorm.js';
 import { REPAIR_ID, replaces, withPart } from './upgrades.js';
+import { tap as haptic } from '../util/haptics.js';
 
 /**
  * A visit to the garage: the taxi up on the lift inside, the invoice beside it, and what each part does
@@ -210,7 +211,12 @@ export function createGarageVisit({
     },
     onCrumb: (p) => mist.add(p.x, p.y, p.z, 0.11, RUST[Math.floor(rand() * RUST.length)], 0.6),
   });
-  const bump = (v) => { lift.v += v; body.susV += v * 0.5; };
+  /** The car taking a weight: down on its springs, and in the hand by how hard. */
+  const bump = (v) => {
+    lift.v += v;
+    body.susV += v * 0.5;
+    if (v <= -1.6) haptic('fit'); else if (v <= -0.8) haptic('fit-light');
+  };
 
   // --- putting a part on
   // Without the part that is waiting for the car to come round to it.
@@ -330,6 +336,7 @@ export function createGarageVisit({
       lift.spinV = 0;
       storm.show(t, speed * (act.turn / (STORM.up / 2 + STORM.hold + STORM.down / 3)));
       if (hit(0)) bump(2.6);
+      if (t < STORM.up + STORM.hold && hit.every(0.2)) haptic('rattle');
       if (t < STORM.up + STORM.hold && hit.every(0.05)) { body.susV += (rand() - 0.5) * 2.2; body.pitchV += rand() - 0.5; }
       if (hit(STORM.mend)) { damage.preview(true); settle(); }
       if (hit(STORM_TIME)) { bump(-2.4); shine(); }
@@ -490,6 +497,7 @@ export function createGarageVisit({
     visit.cash -= sum;
     draw();
     bill.spend(had, visit.cash);
+    haptic('buy');
     if (!lands.length) { bump(-2.2); spark(0, 1.9, 0, 40, 4); }
   }
   /**
@@ -605,6 +613,7 @@ export function createGarageVisit({
     ride = rideHeight();
     body.airV = Math.min(body.airV, 0);
     bump(1.2);
+    haptic('fit');
   }
   function step(dt) {
     clock += dt;

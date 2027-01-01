@@ -389,7 +389,7 @@ do {
     var peak: Float = 0
     for c in 0..<2 { for i in 0..<Int(out.frameLength) { peak = max(peak, abs(out.floatChannelData![c][i])) } }
     check(peak > 0.05 && peak.isFinite, "a scripted run renders 13 s: peak \(f(Double(peak), 3)), at most \(most) voices at once, \(engine.stolen) stolen")
-    check(haptics == ["loco", "drift", "perfect-lost", "brake", "pick", "perfect", "drift-kick"], "its haptics: \(haptics.joined(separator: " "))")
+    check(haptics == ["loco", "drift", "perfect-lost", "brake", "pick", "crush", "smash", "scrape", "wreck"], "its haptics: \(haptics.joined(separator: " "))")
     if let path = args.first(where: { $0.hasPrefix("--wav=") })?.dropFirst(6) {
         let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: SR, AVNumberOfChannelsKey: 2,
                                        AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false]

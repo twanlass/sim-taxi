@@ -560,6 +560,7 @@ final class StoryWire {
             let v = closing * StoryWire.RAM_SHOVE
             ramShove = (taxi.x, taxi.z, ram.nx * v, ram.nz * v, 0)
         } else {
+            game.onSound?(.haptic("bust"))
             camera.kickShake(0.9)
         }
         bustSpot = ramShove.map { XZ(x: $0.x + $0.vx / CARRY_DRAG, z: $0.z + $0.vz / CARRY_DRAG) } ?? XZ(x: taxi.x, z: taxi.z)

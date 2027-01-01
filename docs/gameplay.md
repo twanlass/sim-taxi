@@ -1269,7 +1269,8 @@ the picker and the rider-finder chip both call it, so the rule never looks condi
 control you used.
 
 The refusal is deliberately **silent on the hand** and **colourless on the crystal**. Every haptic
-in the game reports an *accepted* input ([ios.md](ios.md), `src/util/haptics.js`) — a confirming buzz
+a tap on the street gets reports an *accepted* input (the garage's `refuse`, a dull shake for a part you cannot pay
+for, is the one exception in the game) ([ios.md](ios.md), `src/util/haptics.js`) — a confirming buzz
 on a refusal would say the opposite of what the screen is saying — and the crystal's hue is the
 clock while its highlight channel belongs to the select pop, so a refusal that lit it up would read
 as the tap having worked.

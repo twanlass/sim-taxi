@@ -12,7 +12,7 @@ enum SoundCue {
     /// A tap on the taxi honks it (L4951). No haptic: it is not an order.
     case horn
     /// `kickLocoMode` (L6831): the frame `boost.press()` answered true.
-    case loco(crashed: Bool)
+    case loco(crashed: Bool, jet: Bool = false)
     /// The brake pedal going down (`holdBrake`, L6992-7030), at the taxi's speed then.
     case brakePedal(v: Double)
     /// A drift kick, a spin's kick, the race's rocket start (L9549, L9579, L3772): `drift-kick` and the whoosh.
@@ -29,17 +29,17 @@ enum SoundCue {
     case play(String, x: Double?, z: Double?)
     /// The race's fishtail is TaxiFx's own; the losing racer's skid as it pulls up (L3812).
     case raceSkid(x: Double, z: Double)
-    /// Through the roadworks' trestle (L3383-3391): `stunt` is the Stuntman's buzz (not on the way out).
-    case roadworkSmash(stunt: Bool)
+    /// Through the roadworks' trestle (L3383-3391).
+    case roadworkSmash
     /// Over the roadworks' rubble (L3400).
     case roadworkBump(amp: Double)
     /// A post box or a hot-dog cart (L3408).
     case propSmash(cart: Bool)
     /// ...and one coming down again after its flight (`streetProps.onLand`).
     case propLand(Double)
-    /// A fire hydrant off at its bolts: haptic `drift-kick` and the crash, pitched up to a casting going.
+    /// A fire hydrant off at its bolts: haptic `hydrant` and the crash, pitched up to a casting going.
     case hydrantSmash
-    /// Through a wooden fence, `boards` of it at once: haptic `drift-kick` and the crash, pitched up.
+    /// Through a wooden fence, `boards` of it at once: haptic `smash` and the crash, pitched up.
     case fenceSmash(boards: Int)
     /// A ramp truck's cone off the taxi's bumper (main.js `rampTrucks.onKnock`).
     case coneKnock(v: Double)
@@ -49,7 +49,7 @@ enum SoundCue {
     case armSnap
     /// Through the graveyard wall (main.js `smashGraveWall`), `into` u/s straight in: the crash and the bump, haptic `bump`.
     case graveSmash(into: Double)
-    /// A headstone or the statue knocked over (main.js `knockGraveMarkers`): haptic `drift-kick`.
+    /// A headstone or the statue knocked over (main.js `knockGraveMarkers`): haptic `smash`.
     case graveKnock(statue: Bool)
     /// A frame the world is frozen for: the robber's line, the bank job's cut, the racer's question (L9193-9214).
     case still

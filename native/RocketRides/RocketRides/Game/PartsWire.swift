@@ -122,7 +122,7 @@ final class PartsWire {
         drops?.visible = true   // baked hidden, empty
         slides = SlideSparks(throwing: { [unowned game] t in
             game.fx?.sparks.burst(t.x, t.y, t.z, t.yaw, t.count, t.v, reach: t.reach, lift: t.lift, floor: t.floor, tint: t.tint)
-        }, onStep: { [unowned game] in game.onSound?(.haptic("drift")) })
+        }, onStep: { [unowned game] in game.onSound?(.haptic("charge")) })
         // Baked hidden, as every empty pool is (GameFx `pose`).
         if let pool = game.kit?.node(Slobber.poolName) { pool.visible = true } else { print("[native] parts: the kit lacks \(Slobber.poolName): re-bake it") }
         if let kit = game.kit, let group = game.taxiMesh?.group {
@@ -242,7 +242,7 @@ final class PartsWire {
             let back = game.traffic.taxi.yaw + Double.pi
             game.fx?.sparks.burst(at.x, at.y - 0.5, at.z, back, 14, 7)
             game.fx?.dust.burst(at.x, at.z, back, 8, 0.5)
-            game.onSound?(.haptic("bump"))
+            game.onSound?(.haptic("smash"))
         }
         l.onLand = { [unowned game] at, speed in
             game.fx?.sparks.burst(at.x, ROAD_Y + 0.1, at.z, speed, 6, 4)
@@ -376,7 +376,7 @@ final class PartsWire {
     private func listen() {
         let game = self.game
         siren.setWash = { [unowned game] in game.taxiMesh?.parts.paint.setWash($0, $1) }
-        siren.onStart = { [unowned game] in game.onSound?(.haptic("pick")) }
+        siren.onStart = { [unowned game] in game.onSound?(.haptic("siren")) }
         siren.onRun = { [unowned self] in startItem("siren", left: $0) }
         siren.onSpent = { [unowned self] in
             sirenDrop.drop(at: rig.toWorld(rig.beaconRoot), quaternion: rig.pose().quaternion, size: TAXI_SCALE * rig.beaconSize, taxi: self.game.traffic.taxi)
@@ -397,20 +397,20 @@ final class PartsWire {
         magnet.onSnap.append { [unowned game] at in
             game.fx?.sparks.burst(at.x, at.y, at.z, game.traffic.taxi.yaw + Double.pi, 10, 6, floor: ROAD_Y, tint: MAGNET_SPARK)
             game.camera.kickShake(BUMP_SHAKE * 0.7)
-            game.onSound?(.haptic("bump"))
+            game.onSound?(.haptic("magnet"))
         }
         // Somebody lands in the seat: a small thump. No sound until there is a recording of one.
         ejector.onSit.append { [unowned game] at in
             game.fx?.dust.burst(at.x, at.z, 0, 5, 0.3, y: at.y - 0.3)
             game.camera.kickShake(BUMP_SHAKE * 0.5)
-            game.onSound?(.haptic("bump"))
+            game.onSound?(.haptic("fit"))
         }
         // It fires: a ring of smoke and sparks round the bang, a kick, smoke under them, and dust where they go in.
         ejector.onLaunch.append { [unowned game] at in
             game.fx?.dust.burst(at.x, at.z, 0, 22, 0.95, ring: 0.8, linger: 1.1, y: at.y)
             game.fx?.sparks.burst(at.x, at.y + 0.2, at.z, game.traffic.taxi.yaw + Double.pi, 14, 8, floor: ROAD_Y)
             game.camera.kickShake(BUMP_SHAKE * 1.5)
-            game.onSound?(.haptic("bump"))
+            game.onSound?(.haptic("eject"))
         }
         ejector.onPuff.append { [unowned game] at in game.fx?.dust.burst(at.x, at.z, 0, 1, 0.22, linger: 0.7, y: at.y - 0.4) }
         ejector.onLand.append { [unowned game] at, building in
@@ -420,11 +420,11 @@ final class PartsWire {
         goose.onStun.append { [unowned game] car in
             if let car { game.fx?.dust.burst(car.x, car.z, 0, 10, 0.5) }
             game.camera.kickShake(BUMP_SHAKE)
-            game.onSound?(.haptic("bump"))
+            game.onSound?(.haptic("honk"))
         }
         // The oil slick: a squeal and rubber from whatever goes round on it, and dust where it stops. The plate and
         // the pour are silent until there are recordings of them.
-        oil.onFire.append { [unowned self, unowned game] in startItem("oil"); game.onSound?(.haptic("pick")) }
+        oil.onFire.append { [unowned self, unowned game] in startItem("oil"); game.onSound?(.haptic("oil")) }
         oil.onSpent.append { [unowned self] in useItem("oil") }
         oil.onSpin.append { [unowned self, unowned game] car, _ in
             oilTrails.removeAll { $0.car === car }
@@ -432,7 +432,7 @@ final class PartsWire {
                 if let fx = game.fx { oilTrails.append((car, TyreTrail(fx.taxiFx.axles))) }
                 game.onSound?(.play("skid", x: nil, z: nil))
                 game.camera.kickShake(BUMP_SHAKE)
-                game.onSound?(.haptic("bump"))
+                game.onSound?(.haptic("uturn"))
             } else {
                 oilTrails.append((car, TyreTrail(tyres: OIL_TYRES)))
                 game.onSound?(.copSkid(x: car.x, z: car.z))
@@ -462,7 +462,7 @@ final class PartsWire {
                 fx.dust.burst(p.other.x, p.other.z, across, 8, 0.5)
             }
             game.camera.kickShake((BUMP_SHAKE + p.closing * BUMP_SHAKE_PER_UNIT) * 0.6)
-            game.onSound?(.haptic("bump"))
+            game.onSound?(.haptic("punch"))
             game.crash?.carDamage.hit(p.other, p.x, p.z, closing: p.closing)
             if p.other.robo, game.flow?.shareOn() == true { game.robotaxis?.disable(p.other) }
             if p.other.isTruck, !p.other.flatbed { _ = game.boxSpill?.hit(p.other, p.closing, p.nx, p.nz) }
