@@ -313,8 +313,19 @@ export function setPriorityJunction(next) {
 // so nothing is driven through. What the hold cannot stop is a car already committed to the box,
 // which is why the patrol also waits for the box to be empty of anything turning before it enters
 // (see the arrival decision). Invisible on the lamps, like the taxi's.
-let sirenHold = null;          // { i, j, axis }
+//
+// A list, because more than one of them can be out at once: the patrol, the street race's rival, and
+// anything `onCall` (the fire engine driving to a fire, game/fire.js). One junction each, first come.
+//
+// `block` is the boosting taxi's, for the same reason: the oncoming lane, held while an engine turns
+// left across it. Only an `onCall` car asks for it.
+let sirenHolds = [];           // { i, j, axis, block, car }
 const SIREN_HOLD_REACH = 30;
+// s an engine on a call may stand before it lets its junctions go. With the taxi stopped across the
+// lane it wants there is nowhere for it to drive, and it held the crossing street shut for as long as
+// the taxi stayed. It takes a turn at the stop like anyone until it moves again.
+const CALL_PATIENCE = 4;
+const sirenHoldAt = (i, j) => sirenHolds.find((h) => h.i === i && h.j === j);
 
 // --- Roadworks ----------------------------------------------------------------
 //
@@ -2034,9 +2045,8 @@ export function lightPhase(i, j, t, ignorePriority = false) {
   if (!ignorePriority && priorityJunction && priorityJunction.i === i && priorityJunction.j === j) {
     return { axis: priorityJunction.axis, yellow: false, remaining: Infinity };
   }
-  if (!ignorePriority && sirenHold && sirenHold.i === i && sirenHold.j === j) {
-    return { axis: sirenHold.axis, yellow: false, remaining: Infinity };
-  }
+  const siren = ignorePriority ? null : sirenHoldAt(i, j);
+  if (siren) return { axis: siren.axis, yellow: false, remaining: Infinity };
 
   const net = cityNetwork();
   const node = net.nodeByGrid(i, j);
@@ -2112,10 +2122,11 @@ function approachSignal(car, t) {
       street: streetOnAxis(priorityJunction.axis),
     };
   }
-  if (sirenHold && sirenHold.i === car.i && sirenHold.j === car.j) {
+  const siren = sirenHoldAt(car.i, car.j);
+  if (siren) {
     return {
-      signalised: true, open: sirenHold.axis === mine, yellow: false, remaining: Infinity,
-      street: streetOnAxis(sirenHold.axis),
+      signalised: true, open: siren.block !== car.d && siren.axis === mine, yellow: false, remaining: Infinity,
+      street: streetOnAxis(siren.axis),
     };
   }
   // An all-way stop. `open` is false so the approach brakes to the line exactly as it would for a
@@ -2233,6 +2244,10 @@ const TRUCK_CORNER_SPEED = TRUCK_SPEED * 0.7;
 // nothing here is ever a boosting car, since only the taxi boosts and the taxi's own isTruck is
 // always forced false.
 const TRUCK_RIGHT_TURN_SPEED = TRUCK_CORNER_SPEED * 0.6;
+// An engine on a call (`onCall`) takes its corners this much quicker: 6.2 u/s on a left and 3.7 on a
+// right. At a box truck's 3.9 and 2.3 it ran the sign and then spent four or five seconds in the
+// junction everybody was waiting at.
+const CALL_CORNER = 1.6;
 // The robo-taxi (game/robotaxi.js): a guest car with `car.robo` set, and the one thing about it the
 // sim knows is that it drives like a nervous learner. Slower than a truck on the straight, and round
 // a corner at a crawl, pulling away gently — every number a fixed rule of the car, never a reaction
@@ -6669,26 +6684,57 @@ export function createTraffic(
       }
       : null);
 
-    // The chasing patrol's hold — see `sirenHold`. One junction, the one it is about to reach.
-    sirenHold = null;
-    for (const cop of policeCars) {
-      if (!cop.patrol || !cop.siren || cop.crashed || cop.state !== 'drive' || !cop.lane) continue;
-      if (cop.lane.length - cop.s > SIREN_HOLD_REACH) continue;
-      if (priorityJunction && priorityJunction.i === cop.i && priorityJunction.j === cop.j) continue;
-      sirenHold = { i: cop.i, j: cop.j, axis: isXAxis(cop.d) ? 'x' : 'z' };
-    }
-    // ...and the street race's rival gets the same, when no patrol wants it (game/race.js). It is
+    // The chasing patrol's hold — see `sirenHolds`. One junction, the one it is about to reach.
+    sirenHolds = [];
+    const holdFor = (car) => {
+      if (car.crashed || car.state !== 'drive' || !car.lane) return;
+      if (car.lane.length - car.s > SIREN_HOLD_REACH) return;
+      if (priorityCovers(car.i, car.j) || sirenHoldAt(car.i, car.j)) return;
+      const left = car.onCall && car.route?.length > 0 && car.route[0] === leftOf(car.d);
+      sirenHolds.push({
+        i: car.i, j: car.j, axis: isXAxis(car.d) ? 'x' : 'z', block: left ? opposite(car.d) : null, car,
+      });
+    };
+    for (const cop of policeCars) if (cop.patrol && cop.siren) holdFor(cop);
+    // ...and the street race's rival gets the same, where no patrol wants it (game/race.js). It is
     // racing a taxi that gets the boost hold every time Loco Mode is down, and without one of its own
     // it stopped dead at every all-way stop on the way: a boosting taxi beat it on 32 races in 32,
     // home in 6.4s against its 10-13. Same reach, same rule about the box at the arrival.
-    if (!sirenHold) {
-      for (const car of cars) {
-        if (!car.racer || car.crashed || car.state !== 'drive' || !car.lane) continue;
-        if (car.lane.length - car.s > SIREN_HOLD_REACH) continue;
-        if (priorityJunction && priorityJunction.i === car.i && priorityJunction.j === car.j) continue;
-        sirenHold = { i: car.i, j: car.j, axis: isXAxis(car.d) ? 'x' : 'z' };
-        break;
+    //
+    // ...and so does a fire engine on its way to a fire (`onCall`, game/fire.js), for as long as it has
+    // a route: on the fire's own street it is not going to the next junction, and nobody at that one
+    // should be waiting for it.
+    const calling = (car) => car.onCall && car.route?.length > 0 && car.callStood < CALL_PATIENCE;
+    for (const car of cars) {
+      if (car.onCall) car.callStood = car.v < 0.1 ? (car.callStood ?? 0) + dt : 0;
+      if (car.racer || calling(car)) holdFor(car);
+      // ...and keeps it until it is out of the box. Let go at the line, an oncoming car set off into
+      // the left the engine was still making across it.
+      if (car.onCall && car.state === 'turn' && !car.crashed && !priorityCovers(car.i, car.j) && !sirenHoldAt(car.i, car.j)) {
+        sirenHolds.push({
+          i: car.i, j: car.j, axis: isXAxis(car.d) ? 'x' : 'z', block: car.turn.hand === 'left' ? opposite(car.d) : null, car,
+        });
       }
+    }
+    // It gets the junction after that one too, once it is within reach of it down its route. A block
+    // is 14 long, so a hold taken on arriving in the lane is about a second's notice, and a car that
+    // had just set off across was still in the box: over 40 calls the engine was stopped at 26
+    // junctions of 79 without this and 16 with it.
+    for (const car of cars) {
+      if (!calling(car) || car.crashed || !car.lane) continue;
+      const turning = car.state === 'turn';
+      const turn = turning ? car.turn : car.route?.length > 1 ? exitToward(net, car.lane, car.route[0]) : null;
+      const at = turning ? 0 : 1;   // the turn it makes there, in its route: a turn is off it once begun
+      if (!turn || !(car.route?.length > at)) continue;
+      const lane = net.laneById.get(turn.outLane);
+      const toTurn = turning ? (1 - car.turnT) * car.turnLen : car.lane.length - car.s + 2 * HALF_ROAD;
+      if (toTurn + lane.length > SIREN_HOLD_REACH) continue;
+      const to = net.nodeById.get(lane.to);
+      if (priorityCovers(to.gi, to.gj) || sirenHoldAt(to.gi, to.gj)) continue;
+      const d = net.dirOfLane(lane);
+      sirenHolds.push({
+        i: to.gi, j: to.gj, axis: isXAxis(d) ? 'x' : 'z', block: car.route[at] === leftOf(d) ? opposite(d) : null, car,
+      });
     }
 
     if (taxiActive && taxi.boost && !taxi.wasBoosting) {
@@ -6978,7 +7024,8 @@ export function createTraffic(
     const exitLaneFull = (car, exitLane) => {
       return (lanes.get(exitLane.id) ?? []).some(({ car: other, laneS }) => {
         if (other === car || other.state !== 'drive' || (car.isTaxi && asideNow(other))) return false;
-        const clearance = followGap(car, other) * (car.boost ? 1 : 1.5);
+        // An engine on a call only wants its following gap behind a car that is driving off ahead of it.
+        const clearance = followGap(car, other) * (car.boost || (car.onCall && other.v > 3) ? 1 : 1.5);
         // The car lands at the exit lane's start, so `laneS` *is* the signed clearance. It is
         // needed on both sides: a car approaching from behind the landing point gets landed on
         // just as hard as one already sitting in front of it.
@@ -6989,6 +7036,17 @@ export function createTraffic(
     /** Stopped at its line with a left next on its route. */
     const standingLeft = (car) => car.v < 0.05 && car.state === 'drive' && Boolean(car.route?.length)
       && car.lane.length - car.s < STOP_SETBACK + 0.1 && exitToward(net, car.lane, car.route[0])?.hand === 'left';
+
+    /**
+     * Is anything in the box ahead turning across `car`, and still going to be there in `within`
+     * seconds? Not what is ahead on its own approach, which is its leader and already followed. And an
+     * engine on a call passes an oncoming car that is not turning left, unless it is going left itself:
+     * stopping for a car on the far side of the road is not running the sign.
+     */
+    const crossingFor = (car, within = 0) => cars.some((other) => other !== car && !other.crashed
+      && other.state === 'turn' && other.i === car.i && other.j === car.j && other.d !== car.d
+      && !(car.onCall && other.d === opposite(car.d) && other.turn.hand !== 'left' && car.route?.[0] !== leftOf(car.d))
+      && (1 - other.turnT) * other.turnLen >= other.v * within);
 
     /** Left turns yield to oncoming traffic close to the same intersection. */
     const leftYieldBlocked = (car) => {
@@ -7001,6 +7059,9 @@ export function createTraffic(
           && other.i === car.i && other.j === car.j && !other.crashed
           && other.d === opposite(car.d));
       }
+      // The same for an engine on a call turning left through its own hold, which blocks that lane
+      // too. The box is checked at its line with the rest of the crossing traffic.
+      if (car.onCall && sirenHoldAt(car.i, car.j)?.car === car) return false;
       const facing = net.laneByGrid(opposite(car.d), car.i, car.j);
       const oncoming = (facing && approaching.get(facing.id)) ?? [];
       return oncoming.some((other) => {
@@ -7150,6 +7211,10 @@ export function createTraffic(
      */
     const entryRefused = (car) => {
       if (bargesThrough(car)) return false;
+      // An engine on a call slows for a box that will not have emptied by the time it is there, and
+      // rolls on as it does. Asked only at the line, it went from 10 u/s to nothing in one frame.
+      if (car.onCall && sirenHoldAt(car.i, car.j)?.car === car
+        && crossingFor(car, (car.lane.length - STOP_SETBACK - car.s) / Math.max(car.v, 1))) return true;
       // A car stranded mid-turn: cross traffic released into the junction drives through it.
       if (heldAt.has(`${car.i},${car.j}`) && !joinsBlock(car)) return true;
       if (sealedFor(car)) return true;
@@ -8325,21 +8390,18 @@ export function createTraffic(
             green = (arrive.open || taxiClearsYellow(car, arrive, distToLine)) && !held;
             // A patrol through its own siren hold waits for the box to be empty of anything
             // turning across it: the hold stops the cross traffic at its line, not a car already
-            // past it, and nothing but the taxi is collision-tested — see `sirenHold`. Not a car
+            // past it, and nothing but the taxi is collision-tested — see `sirenHolds`. Not a car
             // ahead on its own approach, which is its leader and already followed: counting that
             // one stopped the cop at every junction it chased the taxi through.
-            if (green && ((car.patrol && car.siren) || car.racer) && sirenHold
-                && sirenHold.i === car.i && sirenHold.j === car.j
-                && cars.some((other) => other !== car && !other.crashed && other.state === 'turn'
-                  && other.i === car.i && other.j === car.j && other.d !== car.d)) {
+            if (green && sirenHoldAt(car.i, car.j)?.car === car && crossingFor(car)) {
               green = false;
             }
 
             // Right on red. Permitted only as a right turn, only with a gap in the traffic that
             // currently holds the green, and never into a junction already blocked by a stranded
-            // car.
+            // car. Nor in front of an engine on a call: everybody waits for that one.
             const rightTurn = exitToward(net, car.lane, rightOf(car.d));
-            if (!green && !held
+            if (!green && !held && !sirenHoldAt(car.i, car.j)?.car.onCall
                 && rightTurn && !closedLanes.has(rightTurn.outLane)
                 && rightOnRedClear(car, arrive, approaching)) {
               viaRightOnRed = true;
@@ -8699,7 +8761,7 @@ export function createTraffic(
         const boostTurn = fullPower
           ? (isRight ? cruise * 0.75 : cruise)
           : car.isTruck
-            ? (isRight ? TRUCK_RIGHT_TURN_SPEED : TRUCK_CORNER_SPEED)
+            ? (isRight ? TRUCK_RIGHT_TURN_SPEED : TRUCK_CORNER_SPEED) * (car.onCall ? CALL_CORNER : 1)
             : car.robo ? ROBO_CORNER_SPEED * (car.roboPace ?? 1) : chaseTurn;
         // A kicked drift goes round at the boost cruise, rights included.
         const cornerTarget = driftHolds(car) ? car.drift.v : straightOn ? straightTop : boostTurn;

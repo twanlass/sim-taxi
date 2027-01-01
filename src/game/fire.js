@@ -516,6 +516,7 @@ export function createFire({
     truck.guestWreck = wreck;
     truck.route = [];
     truck.chase = RESPONSE_CHASE;
+    truck.onCall = true;
     state.truck = truck;
     engine.group.position.set(truck.x, 0, truck.z);
     engine.shell.visible = true;
@@ -547,6 +548,7 @@ export function createFire({
     const site = state.site;
     state.parked = true;
     state.truck.chase = 0;
+    state.truck.onCall = false;
     state.arrived += 1;
     setClosedLanes([site.lane.id], 'fire');
     setHazardLanes([site.lane.id]);
@@ -577,6 +579,7 @@ export function createFire({
     truck.roadblock = 0;
     truck.braking = false;
     truck.chase = 0;
+    truck.onCall = false;
     truck.route = [];
     const exit = { i: taxi.i > GRID_I / 2 ? 0 : GRID_I, j: taxi.j > GRID_J / 2 ? 0 : GRID_J };
     state.exit = exit;

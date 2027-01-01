@@ -26,6 +26,7 @@ let RIGHT_ON_RED_YIELD = 15.0
 let CHASE_RED_YIELD = 30.0
 let STOP_SETBACK = 3.4
 let SIREN_HOLD_REACH = 30.0
+let CALL_PATIENCE = 4.0
 let HARD_CLOSURES = ["drawbridge", "title"]
 let CAR_LEN = 3.4
 let CAR_W = 1.7
@@ -39,6 +40,7 @@ let TRUCK_CHANCE = 1.0 / 12
 let TRUCK_SPEED = SPEED * 0.65
 let TRUCK_CORNER_SPEED = TRUCK_SPEED * 0.7
 let TRUCK_RIGHT_TURN_SPEED = TRUCK_CORNER_SPEED * 0.6
+let CALL_CORNER = 1.6
 let ROBO_SPEED = SPEED * 0.55
 let ROBO_CORNER_SPEED = ROBO_SPEED * 0.6
 let ROBO_ACCEL_SCALE = 0.45
@@ -356,7 +358,11 @@ func edgeClass(_ i: Int, _ j: Int, _ d: Int) -> (kind: String, withWave: Bool) {
 struct PriorityJunction { var i: Int, j: Int; var axis: String; var block: Int? = nil }
 var priorityJunction: PriorityJunction? = nil
 func setPriorityJunction(_ next: PriorityJunction?) { priorityJunction = next }
-var sirenHold: (i: Int, j: Int, axis: String)? = nil
+/// The junctions a siren (or the race's rival) is holding, one each, first come: see `sirenHolds` in traffic.js.
+/// `block` is the oncoming lane, held while an engine on a call turns left across it.
+struct SirenHold { var i: Int, j: Int; var axis: String; var block: Int? = nil; var car: Car }
+var sirenHolds: [SirenHold] = []
+func sirenHoldAt(_ i: Int, _ j: Int) -> SirenHold? { sirenHolds.first { $0.i == i && $0.j == j } }
 
 var closedBySource: [String: Set<String>] = [:]
 var closedLanes = Set<String>()
@@ -450,7 +456,7 @@ func lightPhase(_ i: Int, _ j: Int, _ t: Double, _ ignorePriority: Bool = false)
     if !ignorePriority, let p = priorityJunction, p.i == i, p.j == j {
         return LightPhase(axis: p.axis, yellow: false, remaining: .infinity)
     }
-    if !ignorePriority, let h = sirenHold, h.i == i, h.j == j {
+    if !ignorePriority, let h = sirenHoldAt(i, j) {
         return LightPhase(axis: h.axis, yellow: false, remaining: .infinity)
     }
     let net = cityNet!
@@ -478,8 +484,8 @@ func approachSignal(_ car: Car, _ t: Double) -> Approach {
         let open = p.block != car.d && p.axis == mine
         return Approach(signalised: true, open: open, yellow: false, remaining: .infinity, street: streetOnAxis(p.axis))
     }
-    if let h = sirenHold, h.i == car.i, h.j == car.j {
-        return Approach(signalised: true, open: h.axis == mine, yellow: false, remaining: .infinity, street: streetOnAxis(h.axis))
+    if let h = sirenHoldAt(car.i, car.j) {
+        return Approach(signalised: true, open: h.block != car.d && h.axis == mine, yellow: false, remaining: .infinity, street: streetOnAxis(h.axis))
     }
     if SIGNAL.stopSigns && node.signal != nil {
         return Approach(signalised: false, stop: true, open: false, yellow: false, remaining: .infinity, street: car.lane.phase)
@@ -687,6 +693,10 @@ final class Car {
     var racer = false, robo = false, guest = false, patrol = false
     /// A celebrity's photographer (Game/Paparazzi.swift): chases like a cop with no siren.
     var paparazzi = false
+    /// The fire engine driving to a fire (Game/Fire.swift): it runs the stops, and cross traffic waits for it.
+    var onCall = false
+    /// Seconds an `onCall` car has been standing still. Past CALL_PATIENCE it lets its junctions go.
+    var callStood = 0.0
     var roboPace: Double? = nil, roboDwell: Double? = nil
     /// `car.roboZip` scales a robo-taxi's pull-away. `car.len` is how long a guest is drawn, where that is
     /// neither a car's length nor a truck's (the robo-taxi fleet's 5.6).
