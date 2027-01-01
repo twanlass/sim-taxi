@@ -4013,7 +4013,7 @@ minutes (it lands on its hold line to the last bit); `worldtrace` the boats roun
 ## The pigeon keeper (port of #1205)
 
 The roof with the shed, the keeper and the eleven birds ([city.md](city.md#the-pigeon-keeper)). `-pigeons classic` leaves the
-shed empty, since it is in `city.bin` with the building under it.
+shed empty and the roof without its water tower, since both are baked into `city.bin`.
 
 - **The roof** is `ambient.json`'s `pigeons`. Who stands where and when they fly is the run's own, `Rng(runSeed + 971)`.
 - **The birds** are three pools, and the pole and the rag two meshes, grafted into the kit as `pigeon-keeper`. Everything

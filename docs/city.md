@@ -1432,7 +1432,9 @@ It is scenery: nothing about it can be tapped, hit or scored. `?pigeons=classic`
 **The roof is picked after the city is built**, by rule and `hash01` like the crane's, so no
 generator's draws move. The deck has to hold the shed, the keeper and the birds clear of whatever the
 building already put up there, and it can't be the helipad's, the crane's or a billboard's. About
-nine cities in ten have one, the app's included. The whole deck then goes in `deck.keep`, so the
+nine cities in ten have one, the app's included. A water tower on the chosen roof comes down (`cleared`,
+split out of the building's parts before they are merged): the app's city had one right beside the keeper, and the two
+read as one clump. The whole deck then goes in `deck.keep`, so the
 park flocks don't roost on it.
 
 **The loop is about a minute.** Eleven mostly white birds strut and peck while the keeper scatters

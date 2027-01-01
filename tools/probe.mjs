@@ -1911,7 +1911,10 @@ const onGrass = (city, i, j) => {
   // the car wash's block, which `rehomed` lists (with the lot each one replaced).
   {
     const cw = block.bounds;
+    // Nor the loft's roof in either city: a water tower on it comes down (city/pigeonloft.js), and the
+    // towers this block throws away are one fewer, or one more, for it to choose from.
     const excused = [cw, ...buildings.rehomed];
+    const loftRoof = (b) => { if (b.loft?.cleared.length) excused.push(b.loft.bounds); };
     const offBlock = (mesh) => {
       const p = mesh.geometry.attributes.position;
       const out = new Set();
@@ -1923,10 +1926,13 @@ const onGrass = (city, i, j) => {
       }
       return out;
     };
-    const withWash = offBlock(buildings.mesh);
     block.type = 'built';
-    const without = offBlock(createBuildings(makeRng(seed + 22), layout).mesh);
+    const bare = createBuildings(makeRng(seed + 22), layout);
     block.type = 'roadside';
+    loftRoof(buildings);
+    loftRoof(bare);
+    const withWash = offBlock(buildings.mesh);
+    const without = offBlock(bare.mesh);
     let moved = 0;
     for (const k of withWash) if (!without.has(k)) moved += 1;
     for (const k of without) if (!withWash.has(k)) moved += 1;
