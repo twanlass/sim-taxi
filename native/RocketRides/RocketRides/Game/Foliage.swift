@@ -19,8 +19,6 @@ private let FOLIAGE_REARM = 1.5
 private let FOLIAGE_MIN_V = 1.5
 /// Where a knocked-off leaf lands: on the lawn or the median's grass, both a kerb up.
 private let FOLIAGE_GROUND_Y = KERB_H + 0.09
-/// main.js `BIG_TREE_R`: only the big trees bend (a median tree's crown and its bed share an anchor).
-private let BIG_TREE_R = 0.9
 
 struct FoliageHit {
     var kind: String          // "tree" or "bed"
@@ -88,21 +86,33 @@ final class Foliage {
             if f.inside || d > reach { continue }
             foliageHits[k].inside = true
             if car.staged || speed < FOLIAGE_MIN_V { continue }
-            if f.kind == "tree" {
-                // A third at a crawl, full at 16 u/s (the gas top), on up to STRENGTH_MAX at the Loco top.
-                if let treeSway, f.r >= BIG_TREE_R || f.bank { treeSway.kick(f.x, f.z, vx, vz, 0.35 + speed / 16) }
-                // 9 at a crawl to 25 at the Loco top: a crown torn through at speed is a shower.
-                leaves.burst(f.x, f.y, f.z, f.r, f.color, Int(min(25, 8 + jsRound(speed * 0.9))),
-                             vx: vx, vz: vz, groundY: FOLIAGE_GROUND_Y)
-            } else {
-                // A bed is leaves and petals: half its own green, half off its blooms' palette.
-                let n = Int(min(8, 3 + jsRound(speed * 0.25)))
-                leaves.burst(f.x, f.y, f.z, f.r, f.color, n, vx: vx, vz: vz, groundY: FOLIAGE_GROUND_Y)
-                for i in 0..<n {
-                    let tint = bloom[(i + Int(abs(f.x * 7 + f.z * 13).rounded(.down))) % bloom.count]
-                    leaves.burst(f.x, f.y, f.z, f.r, tint, 1, vx: vx, vz: vz, groundY: FOLIAGE_GROUND_Y)
-                }
-            }
+            bigHit(f, speed, vx, vz, yaw: car.yaw, leaves, treeSway)
+        }
+    }
+
+    /// main.js `dust.burst` and `controller.kickShake`, for the hit below.
+    var dust: ((_ x: Double, _ z: Double, _ yaw: Double, _ count: Int, _ power: Double) -> Void)?
+    var kickShake: ((Double) -> Void)?
+
+    /// main.js `bigFoliageHit`: every tree swings, the street's as well as the parks', and the leaves come in
+    /// two lots, the shower the car tears off and the ones the crown shakes loose after it has gone.
+    private func bigHit(_ f: FoliageHit, _ speed: Double, _ vx: Double, _ vz: Double, yaw: Double, _ leaves: Leaves, _ treeSway: TreeSway?) {
+        let k = hitForce(speed)
+        if f.kind == "tree" {
+            let size = min(1.2, max(0.6, f.r / 1.1))
+            treeSway?.shake(f.x, f.z, vx, vz, k, f.y + f.r)
+            leaves.burst(f.x, f.y, f.z, f.r, f.color, Int(jsRound(56 * k * size)), vx: vx, vz: vz, groundY: FOLIAGE_GROUND_Y, power: 1 + 0.7 * k)
+            leaves.shake(f.x, f.y, f.z, f.r, f.color, Int(jsRound(24 * k * size)), 1.3, vx: vx * 0.2, vz: vz * 0.2, groundY: FOLIAGE_GROUND_Y)
+            dust?(f.x, f.z, yaw, Int(jsRound(7 * k)), 0.3 + 0.2 * k)
+            kickShake?(0.35 * k * size)
+            return
+        }
+        // A bed is leaves and petals: half its own green, half off its blooms' palette.
+        let n = Int(jsRound(14 * k)), power = 0.8 + 0.6 * k
+        leaves.burst(f.x, f.y, f.z, f.r, f.color, n, vx: vx, vz: vz, groundY: FOLIAGE_GROUND_Y, power: power)
+        for i in 0..<n {
+            let tint = bloom[(i + Int(abs(f.x * 7 + f.z * 13).rounded(.down))) % bloom.count]
+            leaves.burst(f.x, f.y, f.z, f.r, tint, 1, vx: vx, vz: vz, groundY: FOLIAGE_GROUND_Y, power: power)
         }
     }
 }

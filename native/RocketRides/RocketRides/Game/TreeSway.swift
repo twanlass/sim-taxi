@@ -36,7 +36,9 @@ private let SWAY_FREQ = 11.0
 private let SWAY_DECAY = 2.6
 private let CROSS_AMP = 0.3
 private let CROSS_RATIO = 1.7
-let STRENGTH_MAX = 1.35
+let STRENGTH_MAX = 4.0
+/// A big hit's swing at the gas top, in SWAY_PEAKs.
+private let BIG_SWING = 1.8
 private let MATCH2 = 0.05 * 0.05
 private let LIFE = 2.0
 /// `?treesway=classic` turns it off; on by default.
@@ -61,6 +63,12 @@ final class TreeSway {
         uSway[next] = SIMD4(x, z, uTime, min(strength, STRENGTH_MAX))
         uSwayDir[next] = SIMD2(dirX / l, dirZ / l)
         next = (next + 1) % SLOTS
+    }
+
+    /// The big hit's shake (game/bighits.js): `force` (`hitForce`) of a swing sized to the tree, whose top is at `top`.
+    func shake(_ x: Double, _ z: Double, _ dirX: Double, _ dirZ: Double, _ force: Double, _ top: Double) {
+        let h = max(top - KERB_H, 1.6)
+        kick(x, z, dirX, dirZ, BIG_SWING * force * max(1, REF_H / h))
     }
 
     func update(_ dt: Double) { uTime += dt }

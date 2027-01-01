@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { attribute, exp, float, max, positionLocal, sin, step, uniform, vec3 } from 'three/tsl';
 import { KERB_H } from '../city/ground.js';
 import { GPU } from '../util/gpu.js';
+import { BIG_HITS } from './bighits.js';
 
 // A tree the free-driven taxi goes through shakes (Tyler, 2026-12-02: "remove the collision
 // detection on the trees in the park, because it doesn't feel good to like run into little poles,
@@ -23,7 +24,8 @@ import { GPU } from '../util/gpu.js';
 // `driveThroughFoliage`). History of the number: 0.55 measured ~3 px at the first swing; 1.0 was
 // ~5 px at the first swing (the sine's first crest is damped to 0.70 by the time it lands) and
 // Tyler still asked for more (2026-12-05: "make the trees wiggle more when driving through em").
-// 2.0 is ~11 px at the first crest, ~15 px under Loco.
+// 2.0 is ~11 px at the first crest, ~15 px under Loco. Asked again (2026-12-31: "sway more"), the big hits
+// (game/bighits.js) take it to 3.6 and 4.5 (`BIG_SWING`, `shake`), and swing the street's small trees too.
 //
 // **A wiggle, not a pendulum.** Under the swing along the travel runs a smaller, quicker one across
 // it (`CROSS_AMP` of the swing at `CROSS_RATIO` its frequency), so the crown traces a loop and
@@ -60,7 +62,9 @@ const SWAY_DECAY = 2.6;
 const CROSS_AMP = 0.3;
 const CROSS_RATIO = 1.7;
 /** The most `kick` takes: a Loco-top hit, against 1 at the gas top. */
-export const STRENGTH_MAX = 1.35;
+export const STRENGTH_MAX = BIG_HITS ? 4 : 1.35;
+// A big hit's swing at the gas top, in `SWAY_PEAK`s: the crest of a 5-unit tree goes 2.5 units, half its height.
+const BIG_SWING = 1.8;
 // How near a vertex's anchor has to be to a slot's tree to belong to it: anchors are exact copies
 // of the trunk's coordinates, and two park trees are never this close (`TRUNK_GAP`, city/props.js).
 const MATCH2 = 0.05 * 0.05;
@@ -169,6 +173,16 @@ export function createTreeSway(meshes) {
       uSway.value[next].set(x, z, uTime.value, Math.min(strength, STRENGTH_MAX));
       uSwayDir.value[next].set(dirX / l, dirZ / l);
       next = (next + 1) % SLOTS;
+    },
+    /**
+     * The big hit's shake (game/bighits.js): `force` (`hitForce`) of a swing sized to the tree, whose top is
+     * at `top`. The bend goes with height squared, so a street tree half a park tree's height moved a quarter
+     * as far at the same strength, which is why those never shook. This hands a short tree the strength that
+     * swings it as far for its size. No shader change: strength was always a number in the uniform.
+     */
+    shake(x, z, dirX, dirZ, force, top) {
+      const h = Math.max(top - KERB_H, 1.6);
+      this.kick(x, z, dirX, dirZ, BIG_SWING * force * Math.max(1, REF_H / h));
     },
     update(dt) { uTime.value += dt; },
     /**

@@ -267,3 +267,7 @@ func roundRectDist(_ dx: Double, _ dz: Double, _ hx: Double, _ hz: Double, _ rc:
     let qz = abs(dz) - hz + rc
     return hypot(max(qx, 0), max(qz, 0)) + min(max(qx, qz), 0) - rc
 }
+
+/// game/bighits.js `hitForce`: how hard a hit at `v` u/s is, 0.35 at a crawl, 1 at the gas top, 1.25 at the
+/// Loco top. The app has the big hits only; the web's old ones are behind `?bighits=classic`.
+func hitForce(_ v: Double) -> Double { min(1.25, max(0.35, abs(v) / 16)) }

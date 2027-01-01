@@ -86,6 +86,19 @@ const drawbridge = bridge ? {
   hinges: bridge.laneIds.map((id) => { const h = bridge.stunt.hingeFor(id); return { z: h.z, dir: h.dir }; }),
 } : null;
 
+const nudgePosts = (() => {
+  const plan = planLTrain();
+  return plan ? plan.columns.map((a) => plan.world(a)).map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [];
+})();
+// One corridor a street, and a chain of short ones down an arc of the Y or the V.
+const edges = net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
+  { ax: p.x, az: p.z, bx: q.x, bz: q.z, halfWidth: e.halfWidth })));
+// What needs no page, alone: what tools/nativestale.mjs holds against the committed file.
+if (process.argv.includes('--headless')) {
+  writeFileSync(out, JSON.stringify({ seed, nudgePosts, edges, drawbridge, edge: { SLAB_MARGIN, EDGE_FADE, EDGE_REACH } }));
+  process.exit(0);
+}
+
 // The scatter the probes are taken at: a lattice over the island and its fog reach, off the round
 // numbers so that few of them sit exactly on a seam.
 const pts = [];
@@ -163,15 +176,10 @@ const state = {
   seed,
   boxes: web.boxes,
   posts: [],
-  nudgePosts: (() => {
-    const plan = planLTrain();
-    return plan ? plan.columns.map((a) => plan.world(a)).map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [];
-  })(),
+  nudgePosts,
   capsules,
   rampTrucks,
-  // One corridor a street, and a chain of short ones down an arc of the Y or the V.
-  edges: net.edges.flatMap((e) => pieces(e.curve).map(({ p, q }) => (
-    { ax: p.x, az: p.z, bx: q.x, bz: q.z, halfWidth: e.halfWidth }))),
+  edges,
   drawbridge,
   edge: { SLAB_MARGIN, EDGE_FADE, EDGE_REACH, edgeReach: web.edgeReach },
   probes: web.probes,

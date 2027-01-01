@@ -63,7 +63,8 @@ final class GraveSmash {
             game.crash?.wreckOnWall(x: cx, z: cz, speed: v, closing: hit.into)
             return true
         }
-        if let crash = game.crash {
+        // A new taxi still flashing in goes through the wall without a mark on it.
+        if let crash = game.crash, !taxi.untouchable {
             crash.hitCue.hit(damage: damage, hp: taxi.hp ?? 0, taxiX: taxi.x, taxiZ: taxi.z)
             crash.taxiDamage.hit(cx, cz)
         }
@@ -73,8 +74,8 @@ final class GraveSmash {
         // read as cartoon (Tyler, 2026-12-22). The rubble and the dust are the hit.
         // Stone dust: a puff thrown on through the hole, and one hanging where the wall was.
         let yaw = atan2(-hit.dz, hit.dx)
-        game.fx?.dust.burst(cx, cz, yaw, 14, 0.9, linger: 1.2)
-        game.fx?.dust.burst(cx, cz, yaw + Double.pi, 6, 0.5, linger: 1.6)
+        game.fx?.dust.burst(cx, cz, yaw, 24, 1.1, linger: 1.2)
+        game.fx?.dust.burst(cx, cz, yaw + Double.pi, 10, 0.7, linger: 1.6)
         return false
     }
 
@@ -92,7 +93,7 @@ final class GraveSmash {
             let colour = s.kind == "statue" ? statueStone : s.kind == "gate" ? gateStone : graveStone
             rubble.shatter(s.x, s.z, dx: fx, dz: fz, v: v, foot: s.floor, h: s.height, w: min(s.r * 2, 1.6),
                            colour: colour, count: statue ? 6 : 3)
-            game.fx?.dust.burst(s.x, s.z, taxi.yaw, statue ? 16 : 9, statue ? 0.8 : 0.55)
+            game.fx?.dust.burst(s.x, s.z, taxi.yaw, Int(jsRound((statue ? 28 : 16) * hitForce(v))), statue ? 1 : 0.7)
             game.camera.kickShake(statue ? 0.9 : 0.5)
             game.onSound?(.graveKnock(statue: statue))
         }

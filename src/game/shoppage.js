@@ -33,12 +33,12 @@ export const CLIP_AT = 1000;
 export const SHOP_PAGES = Object.freeze({
   tyres: {
     clip: new URL('../../assets/hud/drift-boost.webp', import.meta.url).href,
-    alt: 'A taxi slides round a corner and shoots off down the street',
+    alt: 'A taxi slides round a corner, through a mailbox, and shoots off down the street',
     headline: 'NEW MOVE: DRIFT BOOST',
     line: 'Your new *Chromies* do more than shine.',
     steps: ['Brake into a corner', 'Slide it round', 'Hit the gas for a *boost*'],
-    at: [0.3, 0.75, 1.4],
-    loop: 2.333,
+    at: [0.35, 0.8, 1.65],
+    loop: 2.9,
   },
   oil: {
     clip: new URL('../../assets/hud/oil-slick.webp', import.meta.url).href,
