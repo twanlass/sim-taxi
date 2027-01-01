@@ -73,7 +73,7 @@ const angle = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gp
 // (UI/LoadDiscs.swift).
 const SPIN_FRAMES = 72;
 const SPIN_COLS = 12;
-const LOAD_TALL = 70;
+const LOAD_TALL = 74;
 {
   const bare = await chromium.launch({ args: angle });
   const page = await bare.newPage();

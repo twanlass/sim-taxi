@@ -1,10 +1,14 @@
 /**
- * What is in the back: the package, or the food, each in a disc of its own beside the rider's (game/ridechip.js).
+ * What is in the back: the package, or the food, each in a hexagon of its own beside the rider's disc (game/ridechip.js).
  *
  * Tyler, 2026-12-30, over the bare 42px load that stood there: "we should render boxes and food like our rider avatars;
- * create consistency", and for the lunch rush "render 5 orders here". So a load wears what a rider does: the disc in the
- * color its drop-off wears, the black line, light that never changes, a top over the disc's edge, and the same way in and
- * out (`exitLift`, `exitDisc`). One disc is one thing to drop off, and the last in the row is the one that goes.
+ * create consistency", and for the lunch rush "render 5 orders here". So a load wears what a rider does: the frame in the
+ * color its drop-off wears, the black line, light that never changes, a top over the frame's edge, and the same way in and
+ * out (`exitLift`, `exitDisc`). One frame is one thing to drop off, and the last in the row is the one that goes.
+ *
+ * The frame was the riders' circle first, and a round bun on a round disc had no outline of its own (Tyler, 2026-12-30:
+ * "maybe we need diff frame shapes to make the burger and donuts standout nicely in silhouette"). He picked the hexagon
+ * from six drawn side by side: round is a person, six-sided is a delivery.
  *
  * It is the burger or the donut alone, without the drink its order has on the corner, and everything aboard makes one slow
  * turn in step. Each turned its own way at first, and five burgers doing that was noise (Tyler, same day: "have them all
@@ -22,18 +26,20 @@ import { VIEW_DIR } from './camera.js';
 import { PARCEL_COLOR } from './urgency.js';
 import { over } from '../geometry/blockmoves.js';
 import {
-  DISC, RISE, SIDE, TALL, LINE_PX, ENTER, EXIT, exitDisc, exitLift, discCrop, addPortraitLights,
+  DISC, RISE, SIDE, TALL, LINE_PX, ENTER, EXIT, exitDisc, exitLift, addPortraitLights,
 } from './ridechip.js';
 
 /** One load's picture, CSS px: the disc and the room either side of it, as a rider's. */
 const WIDE = DISC + SIDE * 2;
+/** ...and the room under the disc, down in the hexagon's point: a burger tipped at us reaches 28 px under the middle. */
+const LOW = 4;
 /** How each is posed as the turn opens: turned by `yaw` and tipped back by `lean`, `px` wide with the line, its middle
- *  `lift` over the disc's so that its top breaks the edge as a head does. The burger is wide and low, so it is the biggest
- *  and the highest: inside the ring it was a sticker (Tyler: "burger isn't breaking the silhouette of the circle frame
- *  enough"). Its cheese reaches 5 px further as it turns, and that just clears the next one. */
+ *  `lift` over the frame's. The burger stood level and 11 px up at first, and turned it only ever showed one side; centered
+ *  and tipped like the donut (`lift` evens out the whole turn) it goes from its layers to its top and back (Tyler, 2026-12-31: "center the burger in the hex
+ *  and give it more 3d rotation like our donut"). Wider than 55 and it covers the frame while it faces us. */
 const POSE = {
   parcel: { yaw: 0.3, lean: 0, px: 48, lift: 4 },
-  food: { yaw: 0.4, lean: 0, px: 59, lift: 11 },
+  food: { yaw: 0.4, lean: 0.5, px: 55, lift: -1 },
   donut: { yaw: -Math.PI / 4 + 0.3, lean: 0.35, px: 50, lift: 5 },
 };
 /** The room between two discs, and between the last and the brake. Narrower than the row and they overlap instead. */
@@ -41,13 +47,31 @@ const GAP = 8;
 const SPIN_MS = 20000;
 const FRAME_MS = 1000 / 31;
 const BOX = DISC + 4;
+/** The hexagon, standing on a point: from its middle to a corner, along the middle of its 2px line. Its flat sides come out
+ *  as far apart as the disc is wide, so the row is spaced as it was, and the points stand 4 px over and under it. */
+const HEX = 31;
+const hexPoints = (r, cx, cy) => Array.from({ length: 6 }, (_, i) => {
+  const a = Math.PI / 2 + (i * Math.PI) / 3;
+  return `${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`;
+});
+const FRAME = `<svg viewBox="0 0 ${BOX} ${BOX}" aria-hidden="true"><polygon points="${hexPoints(HEX, BOX / 2, BOX / 2).join(' ')}" stroke="#000" stroke-width="2" stroke-linejoin="round"/></svg>`;
+/** What shows of a load `down` px under its place: open above the hexagon's middle, inside its line below. At home it is not
+ *  cut at all, and the last `OPEN` px of the way there let it out over the line. */
+const OPEN = 8;
+function hexCrop(down) {
+  const r = HEX - 2 / Math.sqrt(3) + 12 * Math.min(1, Math.max(0, 1 - down / OPEN));
+  const half = (r * Math.sqrt(3)) / 2;
+  const cx = WIDE / 2;
+  const at = TALL - DISC / 2;
+  return `path('M0 0H${WIDE}V${at}H${cx + half}V${at + r / 2}L${cx} ${at + r}L${cx - half} ${at + r / 2}V${at}H0Z')`;
+}
 
-/** `draw(kind, turn)`: that load `turn` radians round, on the one canvas it gives back, `WIDE` by `TALL` at `ratio` (baked
+/** `draw(kind, turn)`: that load `turn` radians round, on the one canvas it gives back, `WIDE` by `TALL + LOW` at `ratio` (baked
  *  for the app by tools/uiassets.mjs). */
 export function createLoadDrawer(ratio) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(ratio);
-  renderer.setSize(WIDE, TALL, false);
+  renderer.setSize(WIDE, TALL + LOW, false);
   renderer.setClearColor(0x000000, 0);
   renderer.autoClear = false;
   const ink = forWebGL(() => unlitMaterial({ color: 0x000000, depthWrite: false, depthTest: false }));
@@ -84,7 +108,7 @@ export function createLoadDrawer(ratio) {
     const unit = (seen.max.x - seen.min.x) / (px - LINE_PX * 2);
     const cx = (seen.min.x + seen.max.x) / 2;
     const cy = (seen.min.y + seen.max.y) / 2 - lift * unit;
-    rigs[kind] = { scene, mesh, yaw, frame: { left: cx - (WIDE / 2) * unit, right: cx + (WIDE / 2) * unit, top: cy + (TALL - DISC / 2) * unit, bottom: cy - (DISC / 2) * unit } };
+    rigs[kind] = { scene, mesh, yaw, frame: { left: cx - (WIDE / 2) * unit, right: cx + (WIDE / 2) * unit, top: cy + (TALL - DISC / 2) * unit, bottom: cy - (DISC / 2 + LOW) * unit } };
   }
   return (kind, turn) => {
     const { scene, mesh, yaw, frame } = rigs[kind];
@@ -94,7 +118,7 @@ export function createLoadDrawer(ratio) {
     scene.overrideMaterial = ink;
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      camera.setViewOffset(WIDE, TALL, Math.cos(a) * LINE_PX, Math.sin(a) * LINE_PX, WIDE, TALL);
+      camera.setViewOffset(WIDE, TALL + LOW, Math.cos(a) * LINE_PX, Math.sin(a) * LINE_PX, WIDE, TALL + LOW);
       renderer.render(scene, camera);
     }
     scene.overrideMaterial = null;
@@ -121,12 +145,14 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
   function add(kind) {
     const disc = document.createElement('div');
     disc.className = 'load-disc';
-    disc.style.backgroundColor = `#${PARCEL_COLOR.getHexString()}`;
+    disc.innerHTML = FRAME;
+    disc.firstChild.style.fill = `#${PARCEL_COLOR.getHexString()}`;
     const crop = document.createElement('div');
     Object.assign(crop.style, { width: `${WIDE}px`, height: `${TALL}px`, left: `${-SIDE}px` });
     const picture = document.createElement('canvas');
     picture.width = width;
     picture.height = height;
+    picture.style.height = `${TALL + LOW}px`;
     crop.append(picture);
     disc.append(crop);
     if (!loads.length) opened = performance.now();
@@ -194,15 +220,16 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
     const calm = still.matches || l.flight;
     if (l.left === null) {
       l.home = calm || t >= ENTER;
-      l.picture.style.transform = l.home ? '' : `translateY(${(1 - over(t / ENTER)) * (DISC + RISE)}px)`;
-      l.crop.style.clipPath = discCrop(DISC, 0);
+      const down = l.home ? 0 : (1 - over(t / ENTER)) * (DISC + RISE);
+      l.picture.style.transform = l.home ? '' : `translateY(${down}px)`;
+      l.crop.style.clipPath = hexCrop(down);
       return;
     }
     const out = (now - l.left) / 1000;
     const lift = exitLift(out) * (DISC + RISE);
     const size = exitDisc(out);
     l.picture.style.transform = `translateY(${-lift}px)`;
-    l.crop.style.clipPath = discCrop(DISC, Math.max(0, lift));
+    l.crop.style.clipPath = hexCrop(-lift);
     l.disc.style.transform = `scale(${size})`;
     // The room it had goes with it, for whatever comes up behind.
     l.disc.style.marginRight = `${-(BOX + gap) * Math.max(0, 1 - size)}px`;

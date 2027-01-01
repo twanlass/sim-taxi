@@ -3707,7 +3707,7 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
   one the player taps has a case in `tapItem` ([gameplay.md](gameplay.md#the-item-slot)). `-uipreview item` and `itemused` show it. It is drawn by `ItemPage`, the
   web's front page in the same hundredths, with `UI/Fonts/Anton.ttf`; `-itempage classic` is the round button.
 
-- **What is in the back** is `LoadDiscsView` (`UI/LoadDiscs.swift`), beside the rider: a disc for each thing to drop off, as
+- **What is in the back** is `LoadDiscsView` (`UI/LoadDiscs.swift`), beside the rider: a hexagon for each thing to drop off, as
   the web's `game/loaddiscs.js`, whose numbers it repeats: change both. The load itself is the web's picture,
   72 frames of its turn to a sheet per kind (`load-disc*`, `node tools/uiassets.mjs --only discs` with a dev server up; bake again after any change to
   the meshes, `POSE` or the light), and the hop and the crop are SwiftUI's. `-uipreview cargo`,
