@@ -21,11 +21,16 @@ final class OffDuty {
     /// The word's row, up from the first letter until a beat after the event (letterword.js `HOLD_WHOLE`, `HOLD_SHORT`).
     private(set) var letterRow: LetterWordRow? = nil
     private var letterRowLeft = 0.0
+    /// main.js `huntOver`: "Out of time", held until the clock it would cover has sprung open and gone.
+    private var huntOver: String? = nil
     private static let ROW_WHOLE = 2.0, ROW_SHORT = 1.1
     /// How long the snow called in for Santa lasts at least, in seconds: the event and a shift after.
     private static let SNOW_HOLD = 90.0
     /// How long an event's result gets before the shift's screen takes over: its card and its money.
     static let EVENT_BEAT = 2.5
+    /// ...and the letter hunt's when its time runs out: the clock springs open, its newspaper stops the game until a tap,
+    /// and the rest is that paper gone before the next shift's lands (main.js `HUNT_BEAT`).
+    private static let HUNT_BEAT = BUZZ_SECS + 0.6
     /// ...and a delivered robber's starts once they are in a police car, if the player stays to watch; driving off
     /// out of sight starts it there and then. The most it waits, and the most with no car at the corner yet.
     private static let ARREST_WATCH = 14.0, ARREST_START = 8.0
@@ -94,8 +99,8 @@ final class OffDuty {
     /// What an event under way puts on the shift bar in place of the break's countdown.
     func label() -> String? { lunch?.label() ?? santa?.label() ?? letters?.label() }
 
-    /// An event on a clock of its own in the shift bar (shiftpaper.js `timer`): its name and the seconds left.
-    func timer() -> (name: String, left: Double)? { letters?.timer().map { ("Letters", $0) } }
+    /// An event on a clock of its own in the shift bar.
+    func timer() -> EventTimer? { letters?.timer() }
 
     /// main.js `offDutyPointer`: where the edge arrow points while an event has marks out, and its colour.
     func pointer() -> (at: XZ, color: UInt32)? {
@@ -181,10 +186,16 @@ final class OffDuty {
             for e in letters.update(dt, at, air: airborneHeight(taxi), open: events.open("letters") && !blocked(fares), taken: marks, over: over) {
                 letterEvent(e, letters, fares)
             }
+            if let sub = huntOver, letters.timer()?.spent ?? true {
+                if !over {
+                    if ShiftStrips.on { game.shiftStrips.show(.event("OUT OF TIME!", sub)) } else { card("Out of time", sub) }
+                }
+                huntOver = nil
+            }
         }
         // main.js `endBreakAfterEvent`: one that has just ended ends the break.
         let on = eventOn()
-        if eventWasOn && !on && callBreak(OffDuty.EVENT_BEAT) { arrestWatch = OffDuty.ARREST_WATCH }
+        if eventWasOn && !on && callBreak(huntOver != nil ? OffDuty.HUNT_BEAT : OffDuty.EVENT_BEAT) { arrestWatch = OffDuty.ARREST_WATCH }
         eventWasOn = on
         let late = arrestWatch < OffDuty.ARREST_WATCH - OffDuty.ARREST_START && game.story?.arrestConverging == true
         arrestWatch = game.story?.arrestInShot == true && !late ? max(0, arrestWatch - dt) : 0
@@ -262,7 +273,7 @@ final class OffDuty {
             if whole {
                 pay(bonus, fares)
                 game.onFlow?(.popLabel("\(HUNT_WORD)!"))
-            } else { card("Out of time", "\(got) of \(of) letters") }
+            } else { huntOver = "\(got) of \(of) letters" }
             letterRow?.whole = whole
             letterRowLeft = whole ? OffDuty.ROW_WHOLE : OffDuty.ROW_SHORT
             haptic(whole ? "perfect" : "snap")
@@ -276,6 +287,7 @@ final class OffDuty {
         lunchCut = false
         santa?.reset()
         letters?.reset()
+        huntOver = nil
         letterRow = nil
         letterRowLeft = 0
         events.reset()

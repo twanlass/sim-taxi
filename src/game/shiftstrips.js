@@ -19,6 +19,13 @@
  * cut-out of the model, "New this shift" and its name (Tyler, 2026-12-29, on the canvas: "intro the new
  * shift elements here ... in the space where Ready? is today"; `FRESH`, `freshFor`). A shift that brings
  * nothing new keeps "Ready?".
+ *
+ * **An off-duty event that runs out of time** gets the red pair small, in the middle of the screen with "Tap to
+ * continue" at the bottom (`event`). Tyler, 2026-12-31: "almost like a mini new shift newspaper ui", then on the
+ * canvas, of a first cut that came and went over the game still being driven: "should be centered on the
+ * screen and have a tap to continue below it", and "place tap to continue at bottom of screen". So it stops the
+ * game and waits like the next shift does, but the shift timer stays up over it: the event's last time and count
+ * are what it is about.
  */
 import { PALETTE } from '../palette.js';
 import { createStage, el, tornSheet, riderIcon, billPile, fitHeadline } from './newsprint.js';
@@ -63,8 +70,8 @@ export const STRIP_BEATS = Object.freeze({
   back: 150,
   /** When a tap counts: later than the landing, or the thumb still driving at the buzzer takes them down unread. */
   arm: 1300,
-  /** How long a made or a missed shift stands. The next one waits for the tap. */
-  hold: Object.freeze({ next: Infinity, done: 3400, failed: 2400 }),
+  /** How long a made or a missed shift stands. The next one and an event's wait for the tap. */
+  hold: Object.freeze({ next: Infinity, done: 3400, failed: 2400, event: Infinity }),
 });
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -84,7 +91,7 @@ export const stripsHide = (ms, leftAt = Infinity) => ms < leftAt + STRIP_BEATS.b
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 const riders = (n) => `${n} ${n === 1 ? 'rider' : 'riders'}`;
 
-/** The words of each: `{ kind, shift, first, need, got, seconds, earned, fresh }`. Pure, for the checks. */
+/** The words of each: `{ kind, shift, first, need, got, seconds, earned, fresh }`, an event's its own `{ title, line }`. Pure, for the checks. */
 export function stripWords(news) {
   const { kind, shift, need, got = 0 } = news;
   if (kind === 'next') {
@@ -96,15 +103,18 @@ export function stripWords(news) {
     return { title: 'SHIFT COMPLETE!', edition: 'Good news edition', line: `Shift ${shift}`,
       label: `Shift ${shift} complete. ${got} of ${riders(need)}, $${news.earned} earned.` };
   }
+  if (kind === 'event') return { title: news.title, edition: 'Bad news edition', line: news.line, label: `${news.title} ${news.line}. Tap to continue.` };
   const short = need - got;
   return { title: 'SHIFT FAILED!', edition: 'Bad news edition',
     line: `${short <= 2 ? 'Just ' : ''}${riders(short)} short!`,
     label: `Shift ${shift} failed. ${got} of ${riders(need)}.` };
 }
 
-const INK = { next: ['pressYellow', 'pressInk', 11], done: ['pressGreen', 'pressInk', 23], failed: ['pressRed', 'pressTorn', 35] };
+const INK = { next: ['pressYellow', 'pressInk', 11], done: ['pressGreen', 'pressInk', 23], failed: ['pressRed', 'pressTorn', 35], event: ['pressRed', 'pressTorn', 47] };
 /** Where the strips lie on each stage: left, top, width, the two heights and the gap. */
 const LAY = { wide: { x: 64, y: 81, w: 716, a: 126, b: 82, gap: 12 }, tall: { x: 14, y: 236, w: 362, a: 104, b: 112, gap: 12 } };
+/** An event's: one size either way up, the second over the first's bottom right corner (`x y` from the first's). */
+const SMALL = { a: { w: 320, h: 74 }, b: { w: 158, h: 36, x: 196, y: 50 } };
 
 export function createShiftStrips({ parent = document.body } = {}) {
   let up = null;
@@ -116,7 +126,7 @@ export function createShiftStrips({ parent = document.body } = {}) {
     window.removeEventListener('keydown', onKey, true);
     up.stage.close();
     up.node.remove();
-    document.body.classList.remove('strips-up');
+    document.body.classList.remove('strips-up', 'event-strips');
     up = null;
   }
 
@@ -124,7 +134,7 @@ export function createShiftStrips({ parent = document.body } = {}) {
     if (!up || up.ms >= up.leftAt) return;
     up.leftAt = up.ms;
     up.node.classList.add('is-leaving');
-    document.body.classList.remove('strips-up');
+    document.body.classList.remove('strips-up', 'event-strips');
     up.onLeave?.();
   }
   const paused = () => document.body.classList.contains('is-paused');
@@ -202,23 +212,29 @@ export function createShiftStrips({ parent = document.body } = {}) {
       const stage = createStage(node);
       up = { node, stage, kind: news.kind, ms: 0, last: performance.now(), leftAt: Infinity, raf: 0, counts: [], onLeave };
       const lay = stage.tall ? LAY.tall : LAY.wide;
-      const strip = (name, y, h, colour, s, dots) => {
+      const small = news.kind === 'event';
+      const strip = (name, y, h, colour, s, dots, x = lay.x, w = lay.w) => {
         const box = el('div', `strip ${name}`);
-        box.style.cssText = `left:${lay.x}px;top:${y}px;width:${lay.w}px;height:${h}px`;
-        box.append(tornSheet(lay.w, h, colour, s, dots));
+        box.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+        box.append(tornSheet(w, h, colour, s, dots, ...(small ? [24] : [])));
         stage.node.append(box);
         return box;
       };
-      const a = strip('strip-a', lay.y, lay.a, PALETTE[paper], seed, true);
+      // The middle of the pair is the middle of the stage.
+      const at = { x: (stage.w - SMALL.b.x - SMALL.b.w) / 2, y: (stage.h - SMALL.b.y - SMALL.b.h) / 2 };
+      const a = small ? strip('strip-a', at.y, SMALL.a.h, PALETTE[paper], seed, true, at.x, SMALL.a.w)
+        : strip('strip-a', lay.y, lay.a, PALETTE[paper], seed, true);
       a.style.color = PALETTE[ink];
       const mast = el('div', 'strip-mast');
       mast.append(el('span', 'press-name', 'The Daily Fare'), el('span', '', words.edition));
       const title = el('div', 'press-headline', words.title);
       a.append(mast, title);
-      const b = strip('strip-b', lay.y + lay.a + lay.gap, lay.b, PALETTE.pressPaper, seed + 7, false);
+      const b = small ? strip('strip-b', at.y + SMALL.b.y, SMALL.b.h, PALETTE.pressPaper, seed + 7, false, at.x + SMALL.b.x, SMALL.b.w)
+        : strip('strip-b', lay.y + lay.a + lay.gap, lay.b, PALETTE.pressPaper, seed + 7, false);
       const line = el('div', 'strip-row');
       const fresh = news.kind === 'next' ? FRESH[news.fresh] : null;
-      if (fresh) {
+      if (small) b.append(el('div', 'scrap-line press-name', words.line));
+      else if (fresh) {
         const said = el('span', 'strip-fresh');
         // Sideways the words start just past the cut-out, whose paper edge is most of that gap.
         if (!stage.tall) said.style.marginLeft = `${fresh.w + fresh.x + 22}px`;
@@ -236,8 +252,10 @@ export function createShiftStrips({ parent = document.body } = {}) {
       }
       // A miss goes on to the front page by itself, so there is nothing to be told to do.
       if (news.kind !== 'failed') stage.node.append(el('div', 'press-tap', 'Tap to continue'));
-      fitHeadline(title, lay.w - 2 * (stage.tall ? 20 : 32));
+      fitHeadline(title, small ? SMALL.b.x - 22 : lay.w - 2 * (stage.tall ? 20 : 32));
       document.body.classList.add('strips-up');
+      if (small) document.body.classList.add('event-strips');
+      node.classList.toggle('is-small', small);
       window.addEventListener('pointerdown', onTap, true);
       window.addEventListener('keydown', onKey, true);
       step(performance.now());
