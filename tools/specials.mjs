@@ -24,6 +24,7 @@ import {
   createSpecialRiders, perShift, SPECIAL_FROM_SHIFT, SPECIAL_AFTER, KINDS, THRILL_PATIENCE, THRILL_TIP, THRILL_MOVES, THRILL_SMASHES,
   markOf, CELEB_TIP, PLAIN_MARK,
 } from '../src/game/specialriders.js';
+import { priceFor } from '../src/game/fares.js';
 import { createPaparazzi, PAP_CARS, LOSE_TIME, SHOOT_DIST } from '../src/game/paparazzi.js';
 import { kerbFor } from '../src/game/fares.js';
 import { createWaves, shiftClockFor } from '../src/game/waves.js';
@@ -161,7 +162,7 @@ const holdClock = (waves) => {
 };
 function ride(kind, seed, { land = false } = {}) {
   const waves = createWaves({ timed: true });
-  const seen = { picked: [], delivered: [], gaveUp: 0, landed: 0, deliveredWhileVeiled: 0, quota: [], wore: new Set(), early: 0, asked: new Set() };
+  const seen = { picked: [], delivered: [], gaveUp: 0, landed: 0, stops: 0, deliveredWhileVeiled: 0, quota: [], wore: new Set(), early: 0, asked: new Set() };
   let veiledSince = null;
   let landAt = null;
   play(900 + seed, 3000 + seed, {
@@ -178,6 +179,7 @@ function ride(kind, seed, { land = false } = {}) {
           if (fare.veiled) veiledSince = elapsed;
           if (land) landAt = elapsed + 5;
         }
+        if (type === 'delivered') seen.stops += 1;
         if (type === 'delivered' && fare.special) {
           if (fare.veiled) seen.deliveredWhileVeiled += 1;
           seen.delivered.push({ fare, before: seen.quota.at(-1) ?? null, after: waves.state.cleared });
@@ -205,14 +207,18 @@ function ride(kind, seed, { land = false } = {}) {
   let counted = 0;
   let paid = 0;
   let groups = 0;
+  let stops = 0;
+  let quota = 0;
   const wore = new Set();
   for (let k = 0; k < 3; k++) {
     const seen = ride('group', k);
+    stops += seen.stops - 1;   // the tutorial fare starts the clock and counts for nothing
+    quota += seen.quota.at(-1);
     seen.wore.forEach((w) => wore.add(w));
     for (const { fare } of seen.delivered) {
       groups += 1;
       if (fare.party >= 2 && fare.party <= 3) counted += 1;
-      if (fare.basePay % fare.party === 0) paid += 1;
+      if (fare.basePay === Math.round(priceFor(fare.pickup, fare.dropoff) * { 2: 1.5, 3: 3 }[fare.party])) paid += 1;
     }
   }
   check('group fares get picked up and dropped off', groups > 0, `${groups} groups`);
@@ -220,14 +226,8 @@ function ride(kind, seed, { land = false } = {}) {
     wore.has('plain:group1') && [...wore].every((w) => ['plain:group1', 'group2:group2', 'group3:group3'].includes(w)),
     [...wore].join(' '));
   check('every group is 2 or 3 riders', counted === groups, `${counted}/${groups}`);
-  check('a group pays per seat', paid === groups, `${paid}/${groups}`);
-}
-{
-  // The quota side, without the drive: a group of three's drop-off is three toward the shift.
-  const waves = createWaves({ timed: true });
-  waves.delivered({ margin: 1, elapsed: 0 });   // the tutorial fare starts the clock
-  waves.delivered({ margin: 1, elapsed: 1, count: 3 });
-  check('a group of three counts three toward the quota', waves.state.cleared === 3, `${waves.state.cleared}`);
+  check('a group counts as one drop-off toward the quota', quota === stops && groups > 1, `${quota} counted over ${stops} stops, ${groups} of them groups`);
+  check('a pair pays 1.5x and a group of three 3x', paid === groups, `${paid}/${groups}`);
 }
 {
   let picked = 0;

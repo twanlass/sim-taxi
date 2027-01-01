@@ -23,11 +23,23 @@ const check = (name, ok, detail = '') => {
 };
 
 const overlap = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0;
+/** Anything of the building's own standing more than 2.6 over the loft's deck: only a tank is that tall. */
+const towerOver = (mesh, { bounds: b, y }) => {
+  const p = mesh.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    if (p.getY(i) > y + 2.6 && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1) return true;
+  }
+  return false;
+};
 let lofts = 0;
 let shared = 0;
 let fouled = 0;
 let off = 0;
 let app = false;
+let tanks = 0;
+let left = 0;
 const flown = [];
 for (let n = 0; n < cities; n++) {
   const seed = n === 0 ? NATIVE_CITY : n;
@@ -39,6 +51,10 @@ for (let n = 0; n < cities; n++) {
   const at = (o) => o && Math.abs(o.x - site.anchor.x) < 0.01 && Math.abs(o.z - site.anchor.z) < 0.01;
   if ([city.pad, city.crane?.anchor, ...city.billboards.map((b) => b.anchor)].some(at)) shared += 1;
   const { solid, perches } = loftPerches(site);
+  // The tank's pieces are disposed as they come out of the building's parts, which is before the merge.
+  if (site.cleared.length) tanks += 1;
+  if (site.cleared.length && site.cleared.length !== 7) left += 1;
+  if (towerOver(city.mesh, site)) left += 1;
   const k = { x0: site.keeper.x - 0.4, x1: site.keeper.x + 0.4, z0: site.keeper.z - 0.4, z1: site.keeper.z + 0.4 };
   if (site.keep.some((o) => overlap(o, solid) || overlap(o, k)) || overlap(solid, k)) fouled += 1;
   const on = (r) => r.x0 >= site.bounds.x0 && r.x1 <= site.bounds.x1 && r.z0 >= site.bounds.z0 && r.z1 <= site.bounds.z1;
@@ -50,6 +66,7 @@ check('the app\'s city has one', app);
 check('never on the helipad\'s roof, the crane\'s or a billboard\'s', shared === 0);
 check('the shed and the keeper stand clear of the roof\'s furniture and each other', fouled === 0);
 check('both stand on the roof', off === 0);
+check('no water tower shares it', left === 0, `${tanks} taken down`);
 
 // Five minutes of each: a flight a minute or so, and every bird back on the roof after it.
 let fastest = 0;

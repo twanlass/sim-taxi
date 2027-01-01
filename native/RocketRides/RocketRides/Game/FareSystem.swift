@@ -1253,8 +1253,7 @@ final class FareSystem {
                 fare.figure = beginExit(fare.slot, fare.target, taxiCar, hold: fare.robber)
                 emit("delivered", fare)
                 if let wave = o.race() ? o.waves() : nil, !(wave.timed && fare.robber) {
-                    let next = wave.delivered(margin: fare.limit > 0 ? fare.timeLeft / fare.limit : 0, mult: verdict.mult, elapsed: state.elapsed,
-                                              count: fare.party)   // a group counts once per rider
+                    let next = wave.delivered(margin: fare.limit > 0 ? fare.timeLeft / fare.limit : 0, mult: verdict.mult, elapsed: state.elapsed)
                     if let next { events.append(FareEvent(type: "wave", fare: nil, wave: next)) }
                 }
             }
@@ -1269,7 +1268,7 @@ final class FareSystem {
             // Just short of the quota with the drop-off in sight, their ring stays for the shot to be about.
             var feet: Int? = nil
             if let aboard, !aboard.veiled, !aboard.hot, outcome == .missed, nearMissOn {   // neither has a ring to be short of
-                feet = feetShort(need: shift.quota(), got: shift.state.cleared, seats: aboard.party, gap: distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS)
+                feet = feetShort(need: shift.quota(), got: shift.state.cleared, gap: distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS)
             }
             // Off the board either way, with whatever still showed them: a figure caught climbing in, the
             // clock over the roof, which would hang in the air as the taxi rolls on from under it.

@@ -6,7 +6,7 @@ import { LAP_R, loftPerches } from '../city/pigeonloft.js';
 import { birdBodyGeometry, birdWingGeometry, BIRD_STAND_Y, WING_ROOT } from '../geometry/bird.js';
 import { stampGhostMask } from '../geometry/ghostoutline.js';
 import { CAST } from '../geometry/people.js';
-import { createPerson, PERSON_SCALE } from '../geometry/person.js';
+import { createPerson, PEOPLE_CLASSIC, PERSON_SCALE } from '../geometry/person.js';
 import * as moves from '../geometry/blockmoves.js';
 import { bodyQuaternion, FOLD_DROOP, FOLD_SWEEP } from './birds.js';
 
@@ -73,14 +73,15 @@ export function createPigeonKeeper(site, rng) {
   group.add(world);
 
   // --- The keeper -----------------------------------------------------------------
-  const person = createPerson({ look: KEEPER, pickable: null });
+  // `?people=classic` has no hands to hold a pole with, so there the birds look after themselves.
+  const person = PEOPLE_CLASSIC ? null : createPerson({ look: KEEPER, pickable: null });
   const root = new THREE.Group();
   root.position.set(site.keeper.x, deckY, site.keeper.z);
   // Facing the middle of the roof, held round toward the camera so there is a face to see.
   const toMid = Math.atan2(site.centre.x - site.keeper.x, site.centre.z - site.keeper.z);
   const yaw = PI / 4 + clamp(wrap(toMid - PI / 4), -0.7, 0.7);
   root.rotation.y = yaw;
-  root.add(person.group);
+  if (person) root.add(person.group);
   world.add(root);
 
   const pole = new THREE.Mesh((() => {
@@ -101,6 +102,8 @@ export function createPigeonKeeper(site, rng) {
     return g;
   })(), propMaterial({ ao: false }));
   rag.name = 'pigeon-rag';
+  pole.visible = Boolean(person);
+  rag.visible = Boolean(person);
   world.add(pole, rag);
 
   // --- The flock ------------------------------------------------------------------
@@ -126,7 +129,7 @@ export function createPigeonKeeper(site, rng) {
     world.add(mesh);
   }
 
-  for (const mesh of [...meshes, ...person.meshes, pole, rag]) mesh.userData.dynamicShadow = true;
+  for (const mesh of [...meshes, ...(person?.meshes ?? []), pole, rag]) mesh.userData.dynamicShadow = true;
 
   const { perches, solid } = loftPerches(site);
   const PAD = 0.38;
@@ -348,6 +351,7 @@ export function createPigeonKeeper(site, rng) {
   }
 
   function drawKeeper(dt) {
+    if (!person) return;
     const k = ease(state.up);
     const t = state.clock;
     person.strike(k <= 0 ? scatter(t) : k >= 1 ? swing(t) : moves.mix(scatter(t), swing(t), k));

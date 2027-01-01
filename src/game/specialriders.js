@@ -14,7 +14,7 @@ import { firstShift, planned } from './shiftplan.js';
  * riders that maybe require different drive styles". The first ones, and the order they are built:
  *
  *   group   2 or 3 friends on one kerb, all going to the same place — "we'll have 2-3 people on
- *           the curb waiting". One stop counts 2 or 3 toward the shift's quota, and each pays.
+ *           the curb waiting". One stop, one drop-off toward the shift's quota, and it pays more.
  *   thrill  a thrill seeker. They get in shouting a move and won't say where they are going until
  *           you land it — "you have to complete said combo before their dropoff location appears".
  *           Then the drop-off appears and they tip big. A detour that costs shift clock.
@@ -87,8 +87,12 @@ export const PARTY_SIZES = Object.freeze([2, 3]);
  * never diagonally into the block.
  */
 export const PARTY_SPACING = 1.8;
-/** Each rider in a group pays the trip's ordinary price — a full cab is a full fare per seat. */
-export const partyPay = (value, party) => value * party;
+/**
+ * What a group's stop pays, as a multiple of the trip's ordinary price (Tyler, 2027-01-01: "1.5x for 2 and
+ * 3x for 3"). The stop is one drop-off toward the quota, like anyone's.
+ */
+const PARTY_MULT = Object.freeze({ 2: 1.5, 3: 3 });
+export const partyPay = (value, party) => Math.round(value * PARTY_MULT[party]);
 
 // --- Thrill seeker ------------------------------------------------------------------------------
 
