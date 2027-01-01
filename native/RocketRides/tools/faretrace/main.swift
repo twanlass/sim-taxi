@@ -348,7 +348,7 @@ struct Scenario {
     var shiftOption: Double? = nil, crashAt: Double? = nil, fareSeconds: Double? = nil
     var nap: (Double, Double)? = nil
     var start = 1
-    var special: SpecialKind? = nil, move: Double? = nil
+    var special: SpecialKind? = nil, move: Double? = nil, chromies = false
     /// The first shift is on from the first frame, its opening clock held full for a second (`begin`, `rewind`).
     var begin = false
 }
@@ -384,7 +384,8 @@ let SCENARIOS: [Scenario] = [
     Scenario(name: "timed-nap", run: 55, mode: "timed", hop: 0.9, pick: 1, seconds: 420, reset: true, nap: (40, 17)),
     Scenario(name: "special", run: 61, mode: "timed", hop: 0.4, pick: 0, seconds: 700, reset: true, start: 6, move: 11),
     Scenario(name: "special-group", run: 62, mode: "timed", hop: 0.5, pick: 1, seconds: 420, reset: true, special: .group),
-    Scenario(name: "special-thrill", run: 63, mode: "timed", hop: 0.6, pick: 0, seconds: 420, reset: true, special: .thrill, move: 13),
+    Scenario(name: "special-thrill", run: 63, mode: "timed", hop: 0.6, pick: 0, seconds: 420, reset: true, special: .thrill, move: 13, chromies: true),
+    Scenario(name: "special-smash", run: 66, mode: "timed", hop: 0.6, pick: 0, seconds: 420, reset: true, special: .thrill, move: 4),
     Scenario(name: "special-bored", run: 64, mode: "timed", hop: 0.9, pick: 2, seconds: 420, reset: true, nap: (70, 60), special: .thrill),
     Scenario(name: "special-celeb", run: 65, mode: "timed", hop: 0.8, pick: 0, seconds: 420, reset: true, special: .celeb, move: 9),
     Scenario(name: "special-crash", run: 66, mode: "timed", hop: 0.7, pick: 0, seconds: 120, reset: true, crashAt: 47, special: .group),
@@ -481,6 +482,7 @@ for sc in SCENARIOS {
     options.luggageRng = Rng(sc.run + 58)
     options.specialRng = Rng(sc.run + 59)
     options.forceSpecial = sc.special
+    options.chromies = { sc.chromies }
     let fares = FareSystem(Rng(sc.run + 55), options)
     if sc.mode == "story" { fares.setShift(sc.shift, sc.target) }
     fares.setSteered(!sc.unsteered)
@@ -522,7 +524,7 @@ for sc in SCENARIOS {
         }
         if let every = sc.move, n > 0, n % Int(jsRound(every / DT)) == 0 {
             let k = n / Int(jsRound(every / DT))
-            let key = ["drift", "launch", "uturn", "megaair"][k % 4]
+            let key = (sc.name == "special-smash" ? ["drift", "launch", "smash", "megaair", "smash", "smash"] : ["drift", "launch", "uturn", "megaair", "smash"])[k % (sc.name == "special-smash" ? 6 : 5)]
             notes.append(.a([.s("move"), .s(key), .b(fares.moveLanded(key))]))
             if k % 3 == 0 { notes.append(.a([.s("tip"), r(fares.tipAboard(1.5))])) }
         }
@@ -599,7 +601,7 @@ for sc in SCENARIOS {
                 ("checkpoints", f.checkpoints == nil ? .null : .a(f.checkpoints!.map { spot($0) })),
                 ("beat", f.beat == nil ? .null : .a([.s(f.beat!.kind), r(f.beat!.secs)])), ("beatSpent", .b(f.beatSpent)),
                 ("boarding", r(f.boarding)), ("ridingFor", r(f.ridingFor)), ("side", r(f.boardingSide)), ("color", .s(fares.colorOf(f))),
-                ("special", f.special == nil ? .null : .a([.s(f.special!.rawValue), .i(f.party), s(f.thrill?.key), .b(f.veiled), r(f.thrillLeft), r(f.tip)])),
+                ("special", f.special == nil ? .null : .a([.s(f.special!.rawValue), .i(f.party), s(f.thrill?.key), .b(f.veiled), .i(f.thrillDone), r(f.thrillLeft), r(f.tip)])),
             ]) })))
             row.append(("api", .o([
                 ("carrying", idx(fares.carrying())), ("waiting", idx(fares.waiting())), ("all", .a(fares.waitingAll().map { idx($0) })),

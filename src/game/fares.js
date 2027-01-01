@@ -1116,6 +1116,8 @@ export function createFareSystem(rng, scene, {
   looksRng = makeRng(60),
   // A kind to force on every eligible spawn, for the tools (undefined: the URL's `?special=`).
   forceSpecial = undefined,
+  // Whether the taxi wears the Chromies: a thrill seeker only asks for a drift if it does.
+  chromies = () => false,
 } = {}) {
   const state = {
     // Active fares, newest last. At most MAX_FARES, and up to MAX_FARES - 1 of them can be
@@ -1736,7 +1738,9 @@ export function createFareSystem(rng, scene, {
       party: special === 'group' ? specials.partySize() : 1,
       // A thrill seeker's move (specialriders.js THRILL_MOVES), and whether the drop-off is still
       // theirs to name — `veiled` until the move lands or they give up (`nameDropoff`).
-      thrill: special === 'thrill' ? specials.thrillMove() : null,
+      thrill: special === 'thrill' ? specials.thrillMove({ chromies: chromies() }) : null,
+      // How many times it has landed so far, of the move's `need`.
+      thrillDone: 0,
       veiled: false,
       // The bank rider (see BANK_CHANCE): where they stand, and the coin. `stand` goes at pickup.
       bank,
@@ -2283,13 +2287,19 @@ export function createFareSystem(rng, scene, {
   }
 
   /**
-   * main.js landed a combo move (`landCombo`, keyed as game/combometer.js keys them). A thrill
-   * seeker aboard who asked for it names their drop-off. Answers whether it did.
+   * main.js landed a combo move (`landCombo`, keyed as game/combometer.js keys them) or broke
+   * something (`smashed`, key 'smash'). A thrill seeker aboard who asked for it names their drop-off
+   * once it has landed `need` times, and counts down until then. Answers whether it counted.
    */
   function moveLanded(key) {
     const fare = carrying();
     if (!fare?.veiled || !fare.thrill.accepts.includes(key)) return false;
-    nameDropoff(fare, true);
+    fare.thrillDone += 1;
+    // Several in one frame (a line through the café tables) are one count, the last.
+    const said = pendingEvents.findIndex((e) => e.type === 'thrill-step');
+    if (said >= 0) pendingEvents.splice(said, 1);
+    if (fare.thrillDone >= fare.thrill.need) nameDropoff(fare, true);
+    else pendingEvents.push({ type: 'thrill-step', fare });
     return true;
   }
 

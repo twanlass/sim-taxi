@@ -44,6 +44,7 @@ final class GraveSmash {
         let taxi = game.traffic.taxi
         if taxi.crashed { return false }
         let pieces = wall.smash(hit.chunk, x: hit.x, z: hit.z, dx: hit.dx, dz: hit.dz, r: hit.r)
+        game.shell?.smashed("wall", gap: SmashPay.SMASH_RUN)
         let v = abs(taxi.v)
         rubble.smash(pieces, dx: hit.dx, dz: hit.dz, v: v, wall.dims)
         // A piece painted over a length that went comes down with it.
@@ -88,6 +89,7 @@ final class GraveSmash {
         let fx = cos(taxi.yaw)
         let fz = -sin(taxi.yaw)
         for s in markers.knock(x: taxi.x, z: taxi.z, fx: fx, fz: fz, halfLen: 2.0, halfW: 1.0) {
+            game.shell?.smashed(s.kind)
             // The statue and the gates are the big ones: more stone, more dust, a heavier thump.
             let statue = s.kind == "statue" || s.kind == "gate"
             let colour = s.kind == "statue" ? statueStone : s.kind == "gate" ? gateStone : graveStone

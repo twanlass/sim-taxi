@@ -10,6 +10,7 @@ extension Game {
             gameOver: { [unowned self] in self.fares?.state.gameOver ?? false },
             elapsed: { [unowned self] in self.fares?.state.elapsed ?? 0 },
             landCombo: { [unowned self] key in self.shell?.landCombo(key) },
+            smashed: { [unowned self] kind, gap in self.shell?.smashed(kind, gap: gap) },
             // energybits.js into the bottomless tank: no bits, `onArrive` on the next turn of the
             // timers (`delay: 0`), which `Game.tick` advances before anything else.
             flyEnergy: { [unowned self] amount in
