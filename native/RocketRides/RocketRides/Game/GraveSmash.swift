@@ -63,7 +63,8 @@ final class GraveSmash {
             game.crash?.wreckOnWall(x: cx, z: cz, speed: v, closing: hit.into)
             return true
         }
-        if let crash = game.crash {
+        // A new taxi still flashing in goes through the wall without a mark on it.
+        if let crash = game.crash, !taxi.untouchable {
             crash.hitCue.hit(damage: damage, hp: taxi.hp ?? 0, taxiX: taxi.x, taxiZ: taxi.z)
             crash.taxiDamage.hit(cx, cz)
         }

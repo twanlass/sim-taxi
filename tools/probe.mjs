@@ -10992,6 +10992,39 @@ function rideToPickup() {
   const spared = ram(true);
   check('nothing can wreck a taxi that has just come back', hurt.wrecks === 1 && spared.wrecks === 0 && spared.hp === 5 && !spared.crashed && !spared.other,
     `without: ${hurt.wrecks} wreck; flashing: ${spared.wrecks} wrecks, ${spared.hp} HP`);
+
+  // Still against the car on the frame the flash ends, and a cop alongside all the while.
+  const after = (flashed) => {
+    const lTraffic = createTraffic(makeRng(seed + 45), new THREE.Scene(), CARS_DEFAULT);
+    const cab = lTraffic.taxi;
+    const hits = createCollisions(lTraffic.cars, cab, { bumpStop: true, hitType: true });
+    lTraffic.warmup(3);
+    const target = lTraffic.cars.find((o) => !o.isTaxi && !o.isTruck && o.state === 'drive');
+    const against = () => Object.assign(cab, {
+      yaw: target.yaw, v: 19, boost: true,
+      x: target.x - Math.cos(target.yaw) * 2, z: target.z + Math.sin(target.yaw) * 2,
+    });
+    cab.hp = 100;
+    if (flashed) { cab.untouchable = true; against(); hits.update(1 / 60); }
+    cab.untouchable = false;
+    against();
+    hits.update(1 / 60);
+    return cab.hp;
+  };
+  check('a car touched during the flash is not charged for as it ends', after(true) === 100 && after(false) < 100,
+    `${after(true)} HP, ${after(false)} without the flash`);
+
+  const pinned = { x: 0, z: 0, yaw: 0, v: 0, untouchable: true };
+  const cop = { x: 0, z: 1, yaw: 0, v: 0 };
+  const pin = createPin(pinned);
+  let arrests = 0;
+  for (let t = 0; t < FLASH; t += 1 / 60) if (pin.update(1 / 60, [cop])) arrests++;
+  const heldOver = pin.held;
+  pinned.untouchable = false;
+  let wait = 0;
+  while (wait < 5 && !pin.update(1 / 60, [cop])) wait += 1 / 60;
+  check('a cop cannot start to pin the new taxi until it stops flashing', arrests === 0 && heldOver === 0 && wait > 0.7 && wait < 0.8,
+    `${arrests} arrests while flashing, then ${wait.toFixed(2)} s`);
 }
 
 // --- The bump stop: a hit the taxi delivers parks it until the next press --------
