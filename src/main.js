@@ -2067,7 +2067,7 @@ const partLoss = PARTS_HOLD ? null : createPartLoss({
   onTear: ({ at }) => {
     sparks.burst(at.x, at.y - 0.5, at.z, traffic.taxi.yaw + Math.PI, 14, 7);
     dust.burst(at.x, at.z, traffic.taxi.yaw + Math.PI, 8, 0.5);
-    haptic('bump');
+    haptic('smash');
   },
   onLand: ({ at, speed }) => {
     sparks.burst(at.x, ROAD_Y + 0.1, at.z, speed, 6, 4);
@@ -4401,6 +4401,7 @@ const drawbridge = createDrawbridge(scene, makeRng(seed + 66), {
   onSnap: ({ x, z, dir, arms }) => {
     if (arms === 1 && !fares.state.gameOver) landCombo('gate');
     controller.kickShake(0.55);
+    haptic('smash');
     sfx?.play('crash', { gain: 0.35, rate: 1.45 });
     dust.burst(x, z, dir > 0 ? -Math.PI / 2 : Math.PI / 2, 8, 0.6);
   },
@@ -4446,6 +4447,7 @@ const roadwork = createRoadwork(makeRng(runSeed + 177), scene, camera, { keepCle
 const rampTrucks = createRampTrucks(scene, rampTruckPlan, makeRng(runSeed + 813));
 for (const mesh of rampTrucks.emissiveMeshes) markEmissive(mesh, 'siren');
 rampTrucks.onKnock(({ v }) => {
+  haptic('knock');
   sfx?.play('bump', { gain: Math.min(0.35, 0.12 + v * 0.008), rate: 1.25 + Math.random() * 0.2 });
 });
 // Stuntman (Tyler, 2026-10-14): smashing through a barricade is a combo, and pays Loco back the way
@@ -4472,9 +4474,9 @@ roadwork.onSmash(({ x, z, exit }) => {
       delay: 0,
       onArrive: () => boost.topUp(STUNTMAN_FUEL),
     });
-    haptic('drift-kick');
     landCombo('stuntman');
   }
+  haptic('smash');
   // Just under half the wreck's 2.4. It was 0.55, which is the shake a *kerb* would earn — this is
   // a trestle exploding across the windscreen, and the camera has to admit that something happened.
   // Still short of the wreck, because the wreck ends the run and this does not.
@@ -4489,6 +4491,7 @@ roadwork.onSmash(({ x, z, exit }) => {
 // Rubble and the sawhorses round the hole: the taxi's body bounces (game/roadwork.js), and this
 // is the sound and the nudge of camera that go with it — a kerb's worth, not a barricade's.
 roadwork.onBump(({ amp }) => {
+  haptic('scrape');
   controller.kickShake(0.35 * amp);
   sfx?.play('bump', { gain: 0.35 + 0.25 * amp, rate: 0.9 + Math.random() * 0.2 });
 });
@@ -4507,7 +4510,7 @@ streetProps.onSmash(({ kind }) => {
   if (square && !again) squareComboAt = fares.state.elapsed;
   // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
   if (!fares.state.gameOver && !again && kind !== 'bench') landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
-  haptic('drift-kick');
+  haptic('smash');
   controller.kickShake(BIG_HITS ? 1 : 0.7);
   sfx?.play('crash', { gain: BIG_HITS ? 0.42 : 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
 });
@@ -4571,6 +4574,7 @@ traffic.onTaxiLand(({ x, z, yaw, v, deck, big, kind }) => {
       }
     }
     controller.kickShake(1.6);
+    haptic('land-big');
     sfx?.play('land', { gain: 1 });
     sfx?.play('crash', { gain: 0.35, rate: 0.7 });
     dust.burst(x, z, yaw, 30, 1.2, { y: DUST_ROAD_Y + deck, ring: 2.2, linger: 1.3 });
@@ -4581,6 +4585,7 @@ traffic.onTaxiLand(({ x, z, yaw, v, deck, big, kind }) => {
     blast.shock(x, z, { y: deck, tint: PALETTE.landRing, yaw, speed: v });
   } else {
     controller.kickShake(0.7 + hit * 0.3);
+    haptic('land');
     sfx?.play('land', { gain: 0.7 + hit * 0.3 });
   }
   // The rear spoiler (shop part `spoiler`): it comes down going, on the drift's first kick. Steered by the
@@ -4642,6 +4647,7 @@ flatbed.onSmash(({ x, z, yaw, byTaxi }) => {
     // Well under the barricade's 1.1: a crate is a lighter thing than a trestle, and it happens
     // eight times rather than once. Enough that the taxi feels it went through something.
     controller.kickShake(0.45);
+    haptic('knock');
     sfx?.play('crash', { gain: 0.3, rate: 1.6 });
     dust.burst(x, z, yaw, 12, 0.6);
   } else {
@@ -4660,7 +4666,7 @@ const boxSpill = createBoxSpill(makeRng(runSeed + 529), scene, traffic);
 boxSpill.onLand(({ x, z, v }) => { if (v > 1.5) dust.burst(x, z, 0, 4, 0.3); });
 boxSpill.onPunt(({ x, z, yaw, byTaxi }) => {
   dust.burst(x, z, yaw, byTaxi ? 6 : 3, 0.35);
-  if (byTaxi) sfx?.play('bump', { gain: 0.18 });
+  if (byTaxi) { haptic('knock'); sfx?.play('bump', { gain: 0.18 }); }
 });
 
 // A building on fire, and the engine that comes and puts it out — see game/fire.js. The engine is a
@@ -4929,7 +4935,7 @@ function updateLunchRush(dt) {
       }
       const of = e.delivered + (e.cold ?? 0);
       eventPaper = { title: e.cleared ? 'LUNCH IS SERVED!' : 'LUNCH WENT COLD!', line: `${e.delivered} of ${of} delivered`, good: e.cleared, of: lunchRush, age: 0 };
-      haptic(e.cleared ? 'perfect' : 'snap');
+      haptic(e.cleared ? 'perfect' : 'perfect-lost');
       lunchChipOff();
     } else if (e.type === 'withdrawn') lunchChipOff();
   }
@@ -4963,7 +4969,7 @@ function updateSantaRun(dt) {
     } else if (e.type === 'finished') {
       const good = e.lost === 0;
       eventPaper = { title: good ? 'PRESENTS SAVED!' : "SANTA'S GONE!", line: `${e.returned} of ${e.thrown} returned`, good, of: santaRun, age: 0 };
-      haptic(e.lost === 0 ? 'perfect' : 'snap');
+      haptic(e.lost === 0 ? 'perfect' : 'perfect-lost');
     }
   }
 }
@@ -5004,7 +5010,7 @@ function updateLetterHunt(dt) {
         popLabel(`${letterHunt.word}!`);
       } else eventPaper = { title: 'OUT OF TIME!', line: `${e.got} of ${e.of} letters`, good: false, of: letterHunt, age: 0 };
       letterWord?.finish(e.whole);
-      haptic(e.whole ? 'perfect' : 'snap');
+      haptic(e.whole ? 'perfect' : 'perfect-lost');
     } else if (e.type === 'withdrawn') letterWord?.hide();
   }
   letterWord?.update(dt);
@@ -5626,7 +5632,7 @@ const impact = tagFx(scene, () => createImpact(scene, camera));
 // game/taxidamage.js.
 const taxiDamage = createTaxiDamage({
   damage: traffic.taxiDamage, group: traffic.taxiGroup, taxi: traffic.taxi, maxHp: TAXI_HP,
-  sparks, dust, roadY: ROAD_Y,
+  sparks, dust, roadY: ROAD_Y, onHeart: () => haptic('heart'),
   // The ladder before the first hit was made to show (flash, grime and steam): see the top of
   // game/taxidamage.js.
   classic: new URLSearchParams(window.location.search).get('damage') === 'classic',
@@ -5666,7 +5672,7 @@ const hitCue = shot ? null : createHitCue({
   project: projectToScreen, maxHp: TAXI_HP, lowAt: SMOKE_FRACTION, midAt: BOOT_FRACTION,
 });
 // The chrome wheels' power slide (shop part `tyres`, game/slidesparks.js): what the held drift has charged.
-const slideSparks = createSlideSparks({ sparks, group: traffic.taxiGroup, onStep: () => haptic('drift') });
+const slideSparks = createSlideSparks({ sparks, group: traffic.taxiGroup, onStep: () => haptic('charge') });
 // The boxing glove (shop part `glove`, game/streetparts.js): a car about to take the taxi's nose is
 // punched out of its line instead, and the taxi pays nothing. It is a bump for everything but the
 // HP and the star: the bump's sound, a smaller shake, the dent on the car it lands on, a box truck's load, and a
@@ -5709,7 +5715,7 @@ function updateSquawk(dt) {
 goose.listen('stun', (hit) => {
   if (hit.y === undefined) dust.burst(hit.x, hit.z, 0, 10, 0.5);
   controller.kickShake(BUMP_SHAKE);
-  haptic('bump');
+  haptic('honk');
 });
 // The dog ears and the tongue (shop part `dog`, game/dog.js).
 const dog = createDog({ taxi: traffic.taxi, group: traffic.taxiGroup, fitted: () => wornParts.dog > 0, pose: traffic.setDog });
@@ -5733,11 +5739,11 @@ const oil = createOilSlick({
 // Rubber along each tire of whatever is going round, a squeal, and dust where it stops.
 const OIL_TYRES = wheelAnchors(CAR_LEN, CAR_W).map((w) => [w.x * TAXI_SCALE, w.z * TAXI_SCALE, w.front ? 0.6 : 1]);
 const oilTrails = new Map();
-oil.listen('fire', () => { startItem('oil'); haptic('pick'); });
+oil.listen('fire', () => { startItem('oil'); haptic('oil'); });
 oil.listen('spent', () => useItem('oil'));
 oil.listen('spin', (car) => {
   oilTrails.set(car, createTyreTrail(car.isTaxi ? undefined : OIL_TYRES));
-  if (car.isTaxi) { sfx?.play('skid'); controller.kickShake(BUMP_SHAKE); haptic('bump'); } else copSquealAt(car.x, car.z);
+  if (car.isTaxi) { sfx?.play('skid'); controller.kickShake(BUMP_SHAKE); haptic('uturn'); } else copSquealAt(car.x, car.z);
 });
 oil.listen('stop', (car) => {
   oilTrails.delete(car);
@@ -5804,7 +5810,7 @@ const disco = createDisco({ scene, taxi: traffic.taxi, fitted: () => wornParts.d
 const sirenDrop = createSirenDrop(scene);
 const fakeSiren = createFakeSiren({ taxi: traffic.taxi, fitted: () => wornParts.siren > 0,
   rig: traffic.taxiPartMesh('siren'), setLamp: traffic.setBeacon, setWash: traffic.setTaxiWash,
-  onStart: () => haptic('pick'),
+  onStart: () => haptic('siren'),
   onRun: (left) => startItem('siren', left),
   onSpent: () => {
     sirenDrop.drop(traffic.taxiPartMesh('siren'), traffic.taxi);
@@ -5829,14 +5835,14 @@ function layPaint(dt) {
 ejector.listen('sit', ({ x, y, z }) => {
   dust.burst(x, z, 0, 5, 0.3, { y: y - 0.3 });
   controller.kickShake(BUMP_SHAKE * 0.5);
-  haptic('bump');
+  haptic('fit');
 });
 // It fires: a ring of smoke and sparks round the bang, a kick, smoke under them, and dust where they go in.
 ejector.listen('launch', ({ x, y, z }) => {
   dust.burst(x, z, 0, 22, 0.95, { y, ring: 0.8, linger: 1.1 });
   sparks.burst(x, y + 0.2, z, traffic.taxi.yaw + Math.PI, 14, 8, { floor: ROAD_Y });
   controller.kickShake(BUMP_SHAKE * 1.5);
-  haptic('bump');
+  haptic('eject');
 });
 ejector.listen('puff', ({ x, y, z }) => dust.burst(x, z, 0, 1, 0.22, { y: y - 0.4, linger: 0.7 }));
 ejector.listen('land', ({ x, y, z }, building) => dust.burst(x, z, 0, building ? 16 : 8, building ? 0.7 : 0.4, { y }));
@@ -5844,7 +5850,7 @@ ejector.listen('land', ({ x, y, z }, building) => dust.burst(x, z, 0, building ?
 magnet.onSnap(({ x, y, z }) => {
   sparks.burst(x, y, z, traffic.taxi.yaw + Math.PI, 10, 6, { floor: ROAD_Y, tint: MAGNET_SPARK });
   controller.kickShake(BUMP_SHAKE * 0.7);
-  haptic('bump');
+  haptic('magnet');
 });
 glove.onPunch(({ other, x, z, closing, nx, nz }) => {
   sfx?.play('bump', { gain: Math.min(1, 0.45 + closing * 0.03) });
@@ -5854,7 +5860,7 @@ glove.onPunch(({ other, x, z, closing, nx, nz }) => {
   sparks.burst(x, ROAD_Y + 0.6, z, across, 10, 8);
   dust.burst(other.x, other.z, across, 8, 0.5);
   controller.kickShake((BUMP_SHAKE + closing * BUMP_SHAKE_PER_UNIT) * 0.6);
-  haptic('bump');
+  haptic('punch');
   carDamage.hit(other, x, z, { closing });
   if (other.robo && shareOn()) robotaxis.disable(other);
   if (other.isTruck && !other.flatbed) boxSpill.hit(other, closing, nx, nz);
@@ -5981,7 +5987,7 @@ function crushBang(car, speed, yaw, { driftX, driftZ, spin = 0, shake, gain = 0.
   if (car.flatbed) boxSpill.fling(car, flatbed.knockOff(car, Infinity), { closing: speed, wreck: true });
   controller.kickShake(shake);
   sfx?.play('crash', { gain, rate });
-  haptic('perfect');
+  haptic('crush');
   const shell = traffic.wreckShell(car);
   crushShells.push(shell);
   crushVanish.take(shell, { driftX, driftZ, spin });
@@ -6047,7 +6053,7 @@ const rollover = createRollover({
     const { x, z, yaw } = traffic.taxi;
     dust.burst(x, z, yaw + Math.PI, 10, 0.55);
     controller.kickShake(BUMP_SHAKE * 1.3);
-    haptic('bump');
+    haptic('land');
   },
 });
 collisions.onRoll(({ x, z, speed, other }) => {
@@ -6060,7 +6066,7 @@ collisions.onRoll(({ x, z, speed, other }) => {
   dust.burst(other.x, other.z, traffic.taxi.yaw, 6, 0.4, { linger: 0.5 });
   controller.kickShake(BUMP_SHAKE * 2);
   sfx?.play('crash', { gain: 0.4, rate: 1.25 });
-  haptic('bump');
+  haptic('crush');
   if (!fares.state.gameOver) landCombo('flat');
 });
 function landPileup(count) {
@@ -6124,7 +6130,6 @@ function spendLife({ x, z, speed, side = 1 }) {
   slowMoMin = SLOW_MO_MIN;
   boost.release();
   holdFareClocks();
-  haptic('perfect-lost');
   return true;
 }
 /** Another taxi where that one was: whole, stopped, and pointing the same way. */
@@ -6167,6 +6172,7 @@ collisions.onImpact(({ x, z, speed, closing, other }) => {
   const yaw = traffic.taxi.yaw;
   blast.fire(x, z, PALETTE.taxiBody, yaw, speed);
   controller.kickShake(2.4);
+  haptic('wreck');
   sfx?.play('crash');
   sfx?.locoOff();
 
@@ -6358,7 +6364,7 @@ function knockGraveMarkers() {
     });
     if (BIG_HITS) dust.burst(s.x, s.z, taxi.yaw, Math.round((statue ? 28 : 16) * hitForce(v)), statue ? 1 : 0.7);
     else dust.burst(s.x, s.z, taxi.yaw, statue ? 16 : 9, statue ? 0.8 : 0.55);
-    haptic('drift-kick');
+    haptic('smash');
     controller.kickShake(statue ? 0.9 : 0.5);
     sfx?.play('crash', { gain: statue ? 0.45 : 0.3, rate: statue ? 0.9 : 1.2 });
   }
@@ -6372,7 +6378,7 @@ fences.onSmash(({ first, boards, dx, dz, v, x, z }) => {
   const k = Math.min(1, boards / 4);
   if (BIG_HITS) dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round((8 + 14 * k) * hitForce(v)), 0.7);
   else dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round(4 + 6 * k), 0.5);
-  haptic('drift-kick');
+  haptic('smash');
   controller.kickShake(0.3 + 0.5 * k + Math.min(v, 20) * 0.01);
   sfx?.play('crash', { gain: 0.2 + 0.2 * k, rate: 1.45 });
 });
@@ -6383,7 +6389,7 @@ hydrants.onSmash(({ x, z, v }) => {
   if (!fares.state.gameOver) landCombo('hydrant');
   neighbors?.startle(x, z, HYDRANT_SCARE);
   if (BIG_HITS) dust.burst(x, z, traffic.taxi.yaw, Math.round(14 * hitForce(v)), 0.6);
-  haptic('drift-kick');
+  haptic('hydrant');
   controller.kickShake(0.7 + Math.min(v, 20) * 0.015);
   // The crash, pitched up to a casting going. The water has no sound: there is no recording of one yet.
   sfx?.play('crash', { gain: 0.42, rate: 1.3 });
@@ -6446,6 +6452,7 @@ function wreckOnWall({ x, z, speed, closing }) {
   const yaw = taxi.yaw;
   blast.fire(x, z, PALETTE.taxiBody, yaw, speed);
   controller.kickShake(2.4);
+  haptic('wreck');
   sfx?.play('crash');
   sfx?.locoOff();
   if (blast.wantsCollar()) dust.wreckSmoke(x, z, yaw, speed);
@@ -6490,6 +6497,7 @@ function bustByPolice(ram) {
   if (fares.state.gameOver || traffic.taxi.crashed) return;
   // `?bot` keeps its run alive until it wrecks the taxi itself (game/perfbot.js); `?god` always.
   if (GOD || perfBot?.immortal() || traffic.taxi.untouchable) return;
+  haptic('bust');
   if (ram) {
     const closing = Math.max(RAM_MIN_CLOSING, ram.closing);
     controller.kickShake(RAM_SHAKE);
@@ -8059,6 +8067,8 @@ function closeDay(s) {
 // knocks, so the end of a shift is heard in the corner of the eye rather than read.
 const SHIFT_LOW = 30;
 const SHIFT_TICK = 10;
+/** The second of a timed shift the hand was last told (`showWaveHud`). */
+let clockFelt = null;
 let shiftShown = null;
 function showShiftClock(left) {
   if (!hud.shiftClock || left === null) return;
@@ -8149,6 +8159,11 @@ function showWaveHud() {
     shiftBar.set(breakLeft > 0
       ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel(), eventClock: offDutyClock(), timer: lunchRush?.timer() ?? santaRun?.timer() ?? letterHunt?.timer() ?? null }
       : { shift: wave, done: cleared, quota: quotaOf(wave), clock, left: clock === null ? null : shiftLeft });
+  }
+  // The alarm clock's seconds, in the hand as well, while the shift is still short: the clock's own red.
+  if (clock !== clockFelt) {
+    clockFelt = clock;
+    if (clock >= 1 && clock <= SHIFT_TICK && breakLeft <= 0 && cleared < waves.quota() && !fares.state.gameOver) haptic('tick');
   }
   if (breakLeft > 0) {
     waveOnBreak = true;
@@ -9354,7 +9369,7 @@ function kickLocoMode() {
   // Above the `crashed` bail deliberately: the press was accepted either way — `boost.press()`
   // already returned true and the fuel is already committed — so the hand should be told even when
   // the wrecked car has no wheelie left to answer with.
-  haptic('loco');
+  haptic(wornParts.jet > 0 ? 'jet' : 'loco');
   const car = traffic.taxi;
   if (car.crashed) return;
   sfx?.locoOn();
@@ -12894,6 +12909,7 @@ function tick() {
     }
     if (type === 'pickup') {
       boardSound();
+      haptic('fare-in');
       // Picking up a rider the taxi bumped out of a robo-taxi (`spilled`) is Snatched! (Tyler,
       // 2026-12-28: "when you bump a robo with a rider and steal their rider"; COMBO_STEPS.snatch).
       // `?roboclaim=classic` also pays it for beating one to the rider it had locked on to: read before
@@ -12972,7 +12988,7 @@ function tick() {
       sfx?.play('doorClose', { delay: 0.7 });
       comboTag.lingerUntil = performance.now() + COMBO_LINGER_MS;
       if (fare.runs?.length) popComboPayout(fare);
-      else popEarning(fare.value);
+      else { popEarning(fare.value); haptic('fare-out'); }
       // A third of a tank of boost fuel as the ordinary delivery reward — the only way any fuel
       // enters the meter otherwise. A VIP pays out bigger here too: the tank tops all the way to
       // full rather than by a third, on the same delayed pour as everything else so it reads as
@@ -13083,7 +13099,7 @@ function tick() {
       if (combo.walkout(fare)) {
         comboTag.lost = true;
         haptic('perfect-lost');
-      }
+      } else if (riding || fare.directed) haptic('fare-lost');
       // The one fare whose clock running out isn't a run-ending event — see fares.js. The rider is
       // getting out and running off on their own (fares.js `beginBail`); what is left here is the
       // taxi, which is either holding an empty seat or still driving at a kerb nobody is standing

@@ -238,7 +238,7 @@ final class Game {
             taxi.stalled = false
             shell?.gasPressed()                               // L6770: the press answers the tutorial's first beats
             if boost.press() {
-                onSound?(.loco(crashed: taxi.crashed))        // kickLocoMode (L6831): the buzz even wrecked
+                onSound?(.loco(crashed: taxi.crashed, jet: parts?.rig.has("jet") ?? false))        // kickLocoMode (L6831): the buzz even wrecked
                 if !taxi.crashed {
                     taxi.wheelieT = 0
                     fx?.flames.bark(taxi)
@@ -567,6 +567,8 @@ final class Game {
             deck.onRoll = { [unowned room] in room.reroll() }
             deck.onExit = { [unowned room] in room.leave() }
             deck.onDrag = { [unowned room] in room.drag($0, held: $1) }
+            deck.onFeel = { [unowned self] in self.onSound?(.haptic($0)) }
+            room.onFeel = deck.onFeel
         }
     }
     /// The room is up, or gone: the rest of the HUD goes and comes back with it.
@@ -775,10 +777,9 @@ final class Game {
                 self.camera.kickShake(0.35 * amp)                                    // L3396
                 self.onSound?(.roadworkBump(amp: amp))
             }
-            // L3376-3392: the trestle's crash, and the Stuntman's buzz once per street (not on the
-            // way out); its combo step, its fuel, the shake and the dust are Game/SmashPay.swift's.
+            // L3376-3392: the trestle's crash and its buzz; the Stuntman's combo step, its fuel, the shake and the dust are Game/SmashPay.swift's.
             rw.onSmash { [unowned self] e in
-                self.onSound?(.roadworkSmash(stunt: !e.exit && !(self.fares?.state.gameOver ?? false)))
+                self.onSound?(.roadworkSmash)
                 if !e.exit, let crash = self.crash { crash.reels?.spotter.smashed(crash.simClock, "Roadworks", self.traffic.taxi.v, 0.5) }
                 self.smashPay.roadworkSmash(e)
             }

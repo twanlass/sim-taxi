@@ -80,7 +80,15 @@ import { isNative } from './platform.js';
  *                  notification pattern rather than a single knock. See `HapticsBridge.swift`.
  */
 const EVENTS = new Set(['pick', 'grab', 'snap', 'brake', 'loco', 'parcel-in', 'parcel-out',
-  'burger', 'bump', 'scrape', 'dry', ...['drift', 'drift-kick', 'uturn', 'overtake', 'perfect', 'perfect-lost']]);
+  'burger', 'bump', 'scrape', 'dry',
+  'drift', 'drift-kick', 'uturn', 'overtake', 'perfect', 'perfect-lost',
+  'fare-in', 'fare-out', 'fare-lost', 'land', 'land-big', 'wreck', 'bust', 'crush', 'smash',
+  'knock', 'hydrant', 'tick', 'heart', 'charge', 'jet', 'eject', 'magnet', 'punch', 'siren', 'oil',
+  'honk', 'card', 'fit', 'fit-light', 'refuse', 'buy', 'tear', 'burst', 'rattle',
+]);
+
+/** The whole vocabulary, in order, for tools/native-smoke.mjs. */
+export const HAPTIC_EVENTS = [...EVENTS];
 
 /**
  * **The combo moments** are a third kind: neither a control answering nor plain news, but a *move*
@@ -97,7 +105,19 @@ const EVENTS = new Set(['pick', 'grab', 'snap', 'brake', 'loco', 'parcel-in', 'p
  *                    shimmer. Named for the Perfect Run it was made for, which the meter replaced.
  * - `perfect-lost` — a bump that empties the combo meter the HUD was showing: two falling thuds.
  *
- * They had a Settings switch of their own, "Combo haptics", that played them as the plain knocks
+ * **Everything since** (2027-01-01) has an event of its own rather than a borrowed one. The iPhone app plays each
+ * as a pattern or a knock (`HapticPatterns.swift` says what each one is and why); the old web shell, a plain knock.
+ *
+ * - the fare: `fare-in`, `fare-out` (no combo on it, or `perfect` has the moment), `fare-lost` (no streak to lose)
+ * - the road: `land`, `land-big`, `wreck`, `bust`, `crush` (a car under the taxi), `smash` (fences, post boxes,
+ *   graves, barricades, gate arms), `knock` (crates, boxes, cones), `hydrant`
+ * - warnings: `tick` (the alarm clock's seconds on a short shift), `heart` (the red pulse coming on, once)
+ * - the shop parts: `charge` (a power slide's next step), `jet` (Loco Mode with the rocket on), `eject`,
+ *   `magnet`, `punch`, `siren`, `oil`, `honk`
+ * - the garage: `card`, `fit`, `fit-light`, `refuse` (not enough money, and the one refusal that buzzes: a dull
+ *   shake of the head, nothing like the click of a thing accepted), `buy`, `tear`, `burst`, `rattle`
+ *
+ * The combos had a Settings switch of their own, "Combo haptics", that played them as the plain knocks
  * they replaced, for comparing the two on the phone. It went once the patterns were judged
  * (2026-10-06): the one "Haptics" switch now turns everything here on or off.
  */

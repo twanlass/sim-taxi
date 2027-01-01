@@ -187,6 +187,8 @@ import { createRivalMesh, underglowGeometry, createPulse, pulseStep, createRace,
 import { createHydraulics, LIFT_MIN, LIFT_MAX } from '../src/game/hydraulics.js';
 import { scrapePaint } from '../src/garage/scrapes.js';
 import { createGarageRoom, ROOM, ROOM_VIEW } from '../src/geometry/garageroom.js';
+import { createGarageVisit } from '../src/game/garageroom.js';
+import { REPAIR_ID as REPAIR_CARD } from '../src/game/upgrades.js';
 import { onScreen } from '../src/game/garagecards.js';
 import { STORM, STORM_TIME, createStorm, stormAt, whirlAt } from '../src/game/repairstorm.js';
 import { billRows } from '../src/game/garagebill.js';
@@ -26912,6 +26914,49 @@ let chopperOrder; // likewise
   check('the taxi beats red at 60 HP, where one hit can first wreck it, and not at 61, resting between, and stops when mended or wrecked',
     above === 0 && Math.max(...at) > 0.4 && lit > 0.2 && lit < 0.5 && Math.max(...mended) === 0 && red === 0,
     `peak ${Math.max(...at).toFixed(2)}, lit ${(lit * 100).toFixed(0)}% of the time`);
+
+  // A repair tried on and bought, paid at each stage of its three seconds in the cloud: before the dents go, after
+  // them, and once it is over. Paid while the cloud was still going, the car stayed `preview`ed for the rest of the run.
+  {
+    const had = globalThis.window;
+    globalThis.window ??= {};
+    const light = () => Object.assign(new THREE.DirectionalLight(), { groundColor: new THREE.Color() });
+    const fx = { burst: quiet, add: quiet, update: quiet };
+    const garage = createGarageVisit({
+      scene: new THREE.Scene(), sun: light(), hemi: light(), group: new THREE.Group(), taxi: pTaxi, setParts: quiet,
+      partMesh: () => null, updatePaint: quiet, damage: pDamage, sparks: fx, dust: fx, flame: fx,
+      viewport: { width: () => 800, height: () => 400 }, insets: quiet, cut: (then) => then(), rand: () => 0.5,
+      createMenu: () => ({
+        deck: false, root: null, open: quiet, away: quiet, draw: quiet, spend: quiet, readPad: quiet, shakeTotal: quiet,
+        place: (w, h) => ({ x: 0, y: 0, w, h }),
+      }),
+    });
+    const peaks = [0.5, 2, 4].map((after) => {
+      pDamage.reset();
+      pTaxi.armor = 1;
+      pTaxi.hp = 50;
+      pDamage.hit(1, 0.5);
+      let fixed = 0;
+      garage.open({ cash: 500, parts: {}, offer: { ids: [], reroll: null }, health: 0.5, no: 1, flat: 25 }, {
+        onPay: () => { fixed += 1; pTaxi.hp = TAXI_HP; pDamage.reset(); }, onLeave: quiet,
+      });
+      garage.advance(1.5);
+      garage.wear([REPAIR_CARD]);
+      garage.advance(after);
+      garage.pay();
+      garage.advance(4);
+      garage.leave();
+      pTaxi.hp = 50;
+      pDamage.hit(1, 0.5);
+      const flash = Math.max(...reds(50).slice(0, 18));
+      return { fixed, flash, pulse: Math.max(...reds(50)) };
+    });
+    globalThis.window = had;
+    if (had === undefined) delete globalThis.window;
+    check('a repair bought while its cloud is still going leaves the next hit flashing and the low-health pulse beating',
+      peaks.every((p) => p.fixed === 1 && p.flash > 0.4 && p.pulse > 0.4),
+      peaks.map((p) => `paid ${p.fixed}, flash ${p.flash.toFixed(2)}, pulse ${p.pulse.toFixed(2)}`).join(' / '));
+  }
 
   // The two reds: beats counted over the same three seconds, either side of a rear-end's 24 HP, and with
   // the ram bar on, where that hit costs 12.

@@ -132,6 +132,20 @@ final class HapticsBridge: NSObject, WKScriptMessageHandler {
             // what makes it read as a *completion*; every other case here is one event in the world.
             notice.notificationOccurred(.success)
             notice.prepare()
+        // The moments since 2027-01-01, as plain knocks: their patterns are the iPhone app's
+        // (native/RocketRides, Platform/HapticPatterns.swift), which is the one that ships.
+        case "card", "tear", "tick", "knock", "fit-light":
+            light.impactOccurred()
+            light.prepare()
+        case "fare-lost", "heart", "refuse", "land":
+            soft.impactOccurred()
+            soft.prepare()
+        case "fare-in", "fare-out", "charge", "magnet", "oil", "honk", "siren", "fit", "buy", "burst", "rattle":
+            medium.impactOccurred()
+            medium.prepare()
+        case "land-big", "wreck", "bust", "crush", "smash", "hydrant", "jet", "eject", "punch":
+            heavy.impactOccurred()
+            heavy.prepare()
         default:
             // An event name this build does not know. Nothing to do, but say so: the web and native
             // halves ship separately (the bundle is rebuilt far more often than the shell), and a
