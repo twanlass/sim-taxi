@@ -5404,8 +5404,10 @@ the load, the same light whatever the hour, a top that clears the frame's edge, 
   way was noise (Tyler, 2026-12-30: "have them all animate slowly in the same direction", which he picked over standing
   still). In step they are one picture, so one small WebGL drawing (`createLoadDrawer`, from the real mesh) 30 times a second
   does for the row, and a hop only moves it. Under `prefers-reduced-motion` they are still.
-- **The burger breaks the frame**: 59 px wide with its middle 11 px over the frame's, and smooth (36 sides here, the
-  drive-through sign keeps its 12). Tyler, 2026-12-30: "burger isn't breaking the silhouette of the circle frame enough".
+- **The burger is centered and tipped**, so its turn goes from its layers to its top and back (Tyler, 2026-12-31: "center the
+  burger in the hex and give it more 3d rotation like our donut"). It is 55 px wide, a little over
+  the frame, and smooth (36 sides here, the drive-through sign keeps its 12). Its edges cross the line wherever they reach
+  it, and only the hop in and out is cropped to the hexagon.
 - **The burger or the donut alone.** The order on the corner has a drink beside it; at 52px the two were one busy shape.
 - **It slides in the way the box left** (`flyIn`); a load with nothing to come from pops up as a rider does. Taps go through
   it to the city.

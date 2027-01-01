@@ -12,8 +12,8 @@ import UIKit
 enum LoadDiscs {
     static let on = UserDefaults.standard.string(forKey: "cargochip") != "classic"
     static let BOX = RidePortrait.DISC + RidePortrait.BORDER * 2, GAP: CGFloat = 8
-    /// A frame's height in points: the sheet holds a load at rest and no more.
-    static let FRAME_TALL: CGFloat = 70
+    /// A frame's height in points: the sheet holds a load at rest and no more, the last `LOW` of it under the disc's bottom.
+    static let FRAME_TALL: CGFloat = 74, LOW: CGFloat = 4
     /// The hexagon, on its point: from its middle to a corner, along the middle of its 2 pt line.
     static let HEX: CGFloat = 31
     static let WIDE = RidePortrait.DISC + RidePortrait.SIDE * 2
@@ -112,15 +112,16 @@ private struct LoadHex: Shape {
         return p
     }
 }
-/// loaddiscs.js `hexCrop`: open above the hexagon's middle, inside its line below. `lift` higher while the load hops.
+/// loaddiscs.js `hexCrop`, what shows of a load `down` under its place: open above the hexagon's middle, inside its line
+/// below, and not cut at all once it is home.
 private struct HexCrop: Shape {
-    var lift: CGFloat
+    var down: CGFloat
     func path(in r: CGRect) -> Path {
-        let R = LoadDiscs.HEX - 2 / sqrt(3), half = R * sqrt(3) / 2, x = r.midX, y = r.maxY - RidePortrait.DISC / 2
+        let R = LoadDiscs.HEX - 2 / sqrt(3) + 12 * min(1, max(0, 1 - down / 8)), half = R * sqrt(3) / 2, x = r.midX, y = r.maxY - RidePortrait.DISC / 2
         var p = Path()
-        p.addLines([CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: y - lift),
-                    CGPoint(x: x + half, y: y - lift), CGPoint(x: x + half, y: y + R / 2), CGPoint(x: x, y: y + R),
-                    CGPoint(x: x - half, y: y + R / 2), CGPoint(x: x - half, y: y - lift), CGPoint(x: r.minX, y: y - lift)])
+        p.addLines([CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: y),
+                    CGPoint(x: x + half, y: y), CGPoint(x: x + half, y: y + R / 2), CGPoint(x: x, y: y + R),
+                    CGPoint(x: x - half, y: y + R / 2), CGPoint(x: x - half, y: y), CGPoint(x: r.minX, y: y)])
         p.closeSubpath()
         return p
     }
@@ -151,9 +152,9 @@ private struct LoadDisc: View {
                 .shadow(color: Color(rgb: 20, 40, 55, 0.65), radius: 3, x: 0, y: 2)
             frame(turns * Double(CargoSpin.FRAMES))
                 .frame(width: LoadDiscs.WIDE, height: LoadDiscs.FRAME_TALL)
-                .offset(y: -CGFloat((up - 1 + lift) * hop))
+                .offset(y: LoadDiscs.LOW - CGFloat((up - 1 + lift) * hop))
                 .frame(width: LoadDiscs.WIDE, height: RidePortrait.TALL, alignment: .bottom)
-                .clipShape(HexCrop(lift: CGFloat(max(0, lift) * hop)))
+                .clipShape(HexCrop(down: CGFloat((1 - up - lift) * hop)))
                 .padding(.bottom, b)
         }
         .frame(width: LoadDiscs.BOX, height: LoadDiscs.BOX, alignment: .bottom)
