@@ -3514,7 +3514,7 @@ in Game/Waves.swift, `shiftRobos`), from shift 4 on quicker and shorter at the k
 claims them, boards, drives them to their drop-off and pays nobody. Nobody is taken off duty.
 
 - **The ram**: `CrashWire` calls `disable` on a robo-taxi the taxi hits: it stands down ten seconds with
-  its lamps blinking orange, and a rider aboard pops out onto the nearest free kerb
+  its lamps blinking orange, and a rider aboard is thrown onto the pavement ahead of the taxi
   (`FareSystem.robotSpill`, `Fare.spilled`). A wreck spills them too. Picking that rider up is the
   `snatch` combo (one it had only claimed is not, as the web's default).
 - **Drawn**: the body, the cyan pie over an occupied
@@ -3904,7 +3904,7 @@ Blade, Arrow and Prism ([gameplay.md](gameplay.md#robo-taxis)) are the app's rob
 
 - **`Game/RoboTaxis.swift`** has the driving styles, the Arrow's two seats, the Prism's groups, the sign on its spring and
   what a ram does (the pulse, the arcs, the static). `Game/SpillRun.swift` is game/spillrun.js, the somersault and the
-  run for the nearest corner.
+  last steps to where they stand.
 - **Baked**: `robofleet-blade`, `-arrow` and `-prism` in the kit, one hidden body a look, copied for each car out. The web
   swaps one mesh's geometry where the kit can only show and hide, so the other head counts, arcs and frames of static
   stand beside the first (`standRoboFleet`, tools/rrsc.mjs).

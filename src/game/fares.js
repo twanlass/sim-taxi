@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {
   GRID_I, GRID_J, halfRoadX, halfRoadZ, isParkBlock, isParkwayMid, isCornerBent, isRiverBlock, lineX, lineZ, nodeX, nodeZ,
-  leftOf, legalExits, nextIntersection, rightOf,
+  leftOf, legalExits, nextIntersection, rightOf, riverBanks,
 } from '../city/grid.js';
 import { KERB_H } from '../city/ground.js';
 import { createPassengerPin, createDestinationPin, PASSENGER_HIT } from '../geometry/marker.js';
@@ -20,6 +20,9 @@ import { PALETTE } from '../palette.js';
 import { pathLook } from './routeline.js';
 import { urgencyLevel, URGENCY_SEGMENTS, fareColor } from './urgency.js';
 import { popEnvelope, popHighlight, POP_TIME, POP_SCALE_RIDER } from './selectpop.js';
+import { cityNetwork } from '../city/roadnet.js';
+import { onCutCorner } from '../city/sandbar.js';
+import { inBay } from '../city/layby.js';
 import { chainSeconds, planOrigin } from './route.js';
 import * as difficulty from './difficulty.js';
 import { makeRng } from '../util/rng.js';
@@ -526,6 +529,20 @@ const SPAWN_RADIUS = 3;
 // How many riders the board keeps waiting, once the tutorial fare is delivered. MAX_FARES (4) is
 // three on the kerb and one in the car, so this needs no bigger board.
 export const RACE_WAITING = 3;
+// Where a rider knocked out of a robo-taxi lands: on the pavement beside the road, this far on the way the taxi was
+// driving, as near SPILL_ON as there is room and on the taxi's own side if it can be (a unit off to the side costs
+// SPILL_SIDE of one further on). That is room to get going again after the hit, and they are down before the taxi is
+// there. A street corner was tried first: on the real map only 66 throws of 120 had a free one ahead, and the rest ran
+// off down a side street.
+const SPILL_ON = 17;
+const SPILL_NEAR = 12;
+const SPILL_FAR = 30;
+const SPILL_OFF = 12;
+const SPILL_SIDE = 1.5;
+const SPILL_KERB = 2.5;        // from the middle of the lane, which is 2 from its kerb on any road
+const SPILL_APART = 11;        // from anybody waiting, and from either end of a trip
+const SPILL_STEP = 1;
+const SPILL_CLEAR = 2.3;       // and never this near the middle of any lane, where a street bends into another
 // How near the junction ahead of an empty robo-taxi its own rider turns up, in blocks: at that corner, or the
 // nearest free one. A block off, the taxi got there first often enough that ramming was worth nothing
 // (shiftplan.js `streetFor`).
@@ -875,8 +892,8 @@ const SEEN_MIN = 3;
  * Answers true for every corner until a city has been installed (`setCityOccluders`), which is the
  * state every headless tool that never builds one runs in.
  */
-export function cornerSeen(i, j) {
-  const c = cornerFor(i, j);
+export const cornerSeen = (i, j) => pointSeen(cornerFor(i, j));
+function pointSeen(c) {
   let seen = 0;
   for (const [u, v] of SEEN_SAMPLES) {
     if (sightlineClear(c.x + u * SEEN_REACH, KERB_H + RING_Y, c.z + v * SEEN_REACH)) seen += 1;
@@ -959,9 +976,9 @@ export function setTapSites(...boxes) {
  *
  * Exported for tools/probe.mjs.
  */
-export function onTapSite(i, j) {
+export const onTapSite = (i, j) => pointOnTapSite(cornerFor(i, j));
+function pointOnTapSite(c) {
   if (!tapSites.length) return false;
-  const c = cornerFor(i, j);
   const p = new THREE.Vector3(c.x, KERB_H, c.z);
   const sx = p.dot(RIGHT);
   const sy = p.dot(VIEW_UP);
@@ -1193,6 +1210,13 @@ export function createFareSystem(rng, scene, {
     // The select pop rides on this group (see the update tick), so a slot handed to a new rider —
     // or to a delivered one climbing out — has to start it back at rest rather than inherit
     // whatever frame of the last pop it was left on.
+    pin.postGroup.scale.setScalar(1);
+    pin.group.visible = true;
+  };
+  /** The same on a spot of its own rather than a junction's corner (`fare.stand`). */
+  const placeAtStand = (pin, stand) => {
+    pin.group.position.set(stand.x, 0.12, stand.z);
+    pin.postGroup.position.set(0, KERB_H, 0);
     pin.postGroup.scale.setScalar(1);
     pin.group.visible = true;
   };
@@ -1838,10 +1862,7 @@ export function createFareSystem(rng, scene, {
     if (bank) {
       // On the bank's doorstep rather than a kerb corner — `spawnRobber`'s placement, which is the
       // same spot's other use.
-      slot.passenger.group.position.set(fare.stand.x, 0.12, fare.stand.z);
-      slot.passenger.postGroup.position.set(0, KERB_H, 0);
-      slot.passenger.postGroup.scale.setScalar(1);
-      slot.passenger.group.visible = true;
+      placeAtStand(slot.passenger, fare.stand);
       lastBankAt = state.elapsed;
     } else place(slot.passenger, spot.i, spot.j);
     // Slot reuse: the previous rider on this slot may have left the figure shrunk and tumbled at
@@ -2337,9 +2358,11 @@ export function createFareSystem(rng, scene, {
   }
 
   /**
-   * The robo-taxi carrying (or boarding) this ride was rammed: the rider pops out and lands on the
-   * nearest free kerb corner, back on the board as an ordinary waiting fare for whoever gets there
-   * first (Tyler, 2026-12-24: "We should have the rider pop out so you can steal em"). The trip is
+   * The robo-taxi carrying (or boarding) this ride was rammed: the rider is thrown the way the
+   * taxi was driving (`yaw`; Tyler, 2026-12-31: "have the rider go flying out of the robo in the taxis direction of
+   * travel would help with easier stealing") and lands on the pavement ahead of it (SPILL_ON), back on the board as an ordinary waiting fare (Tyler, 2026-12-24: "We should have the rider
+   * pop out so you can steal em"). They stand where they land, mid-block, and the robo-taxis stop only at corners,
+   * so they are the taxi's alone (`stealable`). The trip is
    * the one they always had — same drop-off, same price — and `spilled` marks them for main.js,
    * which pays a Snatched! for the pickup.
    *
@@ -2347,17 +2370,17 @@ export function createFareSystem(rng, scene, {
    * air is not a rider anyone can tap or steal. Answers the fare, or null if there was nowhere free
    * to put them, in which case the ride carries on as it was.
    */
-  function robotSpill(ride, car) {
+  function robotSpill(ride, car, yaw) {
     const at = exits.findIndex((e) => e.ride === ride);
     if (at === -1 || state.gameOver) return null;
     const { fare } = ride;
-    // The nearest free junction to the car, by its kerb corner, and never the trip's own far end.
-    // The corner the taxi is standing at counts (`null`): that is where a ram usually happens, and the
-    // nearest corner is the one the player expects them to run to.
+    // With no road ahead (the edge of the map), the nearest free junction to the car, by its kerb corner, and never
+    // the trip's own far end. The corner the taxi is standing at counts (`null`).
+    const landing = landingAhead(car, yaw, fare);
     const free = freeCorner(null, fare.dropoff);
-    let spot = null;
+    let spot = landing?.spot ?? null;
     let best = Infinity;
-    for (let i = 0; i <= GRID_I; i++) {
+    for (let i = 0; i <= GRID_I && !landing; i++) {
       for (let j = 0; j <= GRID_J; j++) {
         if (!free(i, j) || (i === fare.dropoff.i && j === fare.dropoff.j)) continue;
         const kerb = cornerFor(i, j);
@@ -2371,19 +2394,21 @@ export function createFareSystem(rng, scene, {
     fare.stage = 'waiting';
     fare.target = spot;
     fare.pickup = spot;
+    fare.stand = landing?.stand ?? null;
     fare.directed = false;
     fare.spilled = true;
     fare.timeLeft = fare.limit;
     fare.blocks = blockDistance(spot, fare.dropoff);
-    place(slot.passenger, spot.i, spot.j);
+    if (fare.stand) placeAtStand(slot.passenger, fare.stand);
+    else place(slot.passenger, spot.i, spot.j);
     slot.passenger.standing?.rest?.();
     slot.passenger.group.visible = true;
-    const kerb = cornerFor(spot.i, spot.j);
+    const kerb = kerbFor(fare);
     const dx = car.x - kerb.x;
     const dz = car.z - kerb.z;
     // A group comes out together, each to their own spot on this kerb.
     if (fare.party > 1) {
-      const { sx, sz } = cornerSigns(spot.i, spot.j);
+      const { sx, sz } = landing ?? cornerSigns(spot.i, spot.j);
       partyOf(slot).show(fare.party - 1, sx, sz);
     }
     const seconds = Math.max(spillSeconds(dx, dz), fare.party > 1 ? slot.party.spillSeconds(dx, dz) : 0);
@@ -2392,6 +2417,59 @@ export function createFareSystem(rng, scene, {
     poseSpill(slot.passenger.standing, 0, dx, dz);
     if (fare.party > 1) slot.party.spill(0, dx, dz);
     return fare;
+  }
+
+  /**
+   * Where a rider thrown from `car` the way `yaw` points lands (SPILL_ON): `{ stand, spot, sx, sz }`, the spot being
+   * the junction their lane runs into, for a route to them, and the signs the way their friends step off. Null with no
+   * pavement ahead that is in sight, off the bridges and clear of everybody else.
+   */
+  function landingAhead(car, yaw, fare) {
+    const net = cityNetwork();
+    if (!net) return null;
+    const banks = riverBanks();
+    const others = [cornerFor(fare.dropoff.i, fare.dropoff.j), ...reserved().map((a) => cornerFor(a.i, a.j))];
+    for (const f of state.fares) others.push(f.stage === 'waiting' ? kerbFor(f) : cornerFor(f.target.i, f.target.j));
+    for (const e of exits) if (e.spill) others.push(kerbFor(e.spill.fare));
+    let found = null;
+    let best = Infinity;
+    const inLane = (at) => net.lanes.some((lane) => {
+      if (lane.degenerate) return false;
+      for (let s = 0; s <= lane.length; s += SPILL_STEP) {
+        const p = lane.path.at(s);
+        if (Math.hypot(p.x - at.x, p.z - at.z) < SPILL_CLEAR) return true;
+      }
+      return false;
+    });
+    for (const lane of net.lanes) {
+      if (lane.degenerate) continue;
+      for (let s = 1; s < lane.length; s += SPILL_STEP) {
+        const p = lane.path.at(s);
+        const t = lane.path.tangentAt(s);
+        // Right of the way the lane runs: the near kerb.
+        const nx = -t.z;
+        const nz = t.x;
+        const stand = { x: p.x + nx * SPILL_KERB, z: p.z + nz * SPILL_KERB };
+        const x = stand.x - car.x;
+        const z = stand.z - car.z;
+        const on = x * Math.cos(yaw) - z * Math.sin(yaw);
+        const off = Math.abs(x * Math.sin(yaw) + z * Math.cos(yaw));
+        if (on < SPILL_NEAR || on > SPILL_FAR || off > SPILL_OFF) continue;
+        const cost = Math.abs(on - SPILL_ON) + SPILL_SIDE * off;
+        if (cost >= best) continue;
+        if (banks && stand.z > banks.z0 - 1 && stand.z < banks.z1 + 1) continue;
+        if (others.some((o) => Math.hypot(o.x - stand.x, o.z - stand.z) < SPILL_APART)) continue;
+        // The river banks' rounded corners and the lay-by are road outside every lane.
+        if (inBay(stand.x, stand.z) || [-2, 0, 2].some((a) => onCutCorner(stand.x + t.x * a, stand.z + t.z * a))) continue;
+        if (!pointSeen(stand) || pointOnTapSite(stand) || inLane(stand)) continue;
+        const to = net.nodeById.get(lane.to);
+        const onto = Math.abs(t.x) > Math.abs(t.z) ? (t.x > 0 ? 0 : 2) : (t.z > 0 ? 1 : 3);
+        if (net.laneByGrid(onto, to.gi, to.gj) !== lane) continue;
+        best = cost;
+        found = { stand, spot: { i: to.gi, j: to.gj, onto }, sx: Math.sign(nx) || 1, sz: Math.sign(nz) || 1 };
+      }
+    }
+    return found;
   }
 
   /** The spilled rider has landed: on the board, marker up, waiting. */
@@ -2561,7 +2639,7 @@ export function createFareSystem(rng, scene, {
       const centre = intersectionCentre(fare.pickup.i, fare.pickup.j);
       const corner = cornerFor(fare.pickup.i, fare.pickup.j);
       // The bank rider walks off along the bank's frontage instead (`bankStop.away`).
-      if (fare.stand && bankStop) run = { dx: bankStop.away.x * BAIL_RUN, dz: bankStop.away.z * BAIL_RUN };
+      if (fare.bank && fare.stand && bankStop) run = { dx: bankStop.away.x * BAIL_RUN, dz: bankStop.away.z * BAIL_RUN };
       else run = (fare.pickup.i + fare.pickup.j) % 2 === 0
         ? { dx: Math.sign(corner.x - centre.x) * BAIL_RUN, dz: 0 }
         : { dx: 0, dz: Math.sign(corner.z - centre.z) * BAIL_RUN };
@@ -2651,7 +2729,8 @@ export function createFareSystem(rng, scene, {
   }
 
   const distanceToTarget = (fare, taxiCar) => {
-    const c = intersectionCentre(fare.target.i, fare.target.j);
+    // Someone thrown out of a robo-taxi is where they landed, not at the junction.
+    const c = fare.stand && !fare.bank ? fare.stand : intersectionCentre(fare.target.i, fare.target.j);
     return Math.hypot(taxiCar.x - c.x, taxiCar.z - c.z);
   };
 
@@ -2688,7 +2767,9 @@ export function createFareSystem(rng, scene, {
         // for gets a rider of its own, and one for the taxi turns up only now and then.
         const street = hailer ? wave.street() : null;
         if (street) {
-          const waiting = waitingAll().length;
+          // One thrown out of a robo-taxi is over and above the street's: only the taxi can take them, and three left
+          // behind would be the end of anybody new.
+          const waiting = waitingAll().filter((f) => !f.spilled).length;
           if (waiting >= wave.kerb()) return false;
           if (state.delivered >= 1 && hailer()) return 'hail';
           if (state.fares.length + withRobots() === 0) return true;
@@ -3105,7 +3186,7 @@ export function createFareSystem(rng, scene, {
       // Nowhere to arrive at yet: a thrill seeker has not named it (game/specialriders.js).
       if (fare.veiled) continue;
       // The bank rider is collected from the steps rather than the corner — see BANK_REACH_ALONG.
-      if (fare.stage === 'waiting' && fare.stand && bankStop?.tight) {
+      if (fare.stage === 'waiting' && fare.bank && fare.stand && bankStop?.tight) {
         if (!atBankSteps(taxiCar)) continue;
       } else if (distanceToTarget(fare, taxiCar) >= ARRIVE_RADIUS
         && !(fare.stage === 'waiting' && magnet?.reaches(taxiCar, kerbFor(fare)))

@@ -21,6 +21,8 @@ let GLANCE_STALL = 8.0
 // points, kept as half the damage of every hit, and a quarter for a graveyard wall. Not rounded, as there.
 private let ARMOR = 0.5
 private let WALL_ARMOR = 0.25
+/// A robo-taxi costs the taxi next to nothing: ramming them is how a shift with them is won.
+let ROBO_DAMAGE = 4.0
 func armored(_ damage: Double, _ bar: Double) -> Double { bar != 0 ? damage * ARMOR : damage }
 func wallArmored(_ damage: Double, _ bar: Double) -> Double { bar != 0 ? damage * WALL_ARMOR : damage }
 let BUMP_KEEP = 0.45
@@ -240,7 +242,7 @@ final class Collisions {
         let impact = hitType ? hitImpact(closing, abs(rvx * pen.nx + rvz * pen.nz)) : closing
         if let hp = taxi.hp {
             // No car costs the monster wheels anything, met at any angle or speed. A truck does.
-            let damage = taxi.monster && !other.isTruck ? 0 : lethalPolice && other.police ? hp : armored(hitType ? impactDamage(impact) : bumpDamage(closing), taxi.armor)
+            let damage = taxi.monster && !other.isTruck ? 0 : lethalPolice && other.police ? hp : armored(min(other.robo ? ROBO_DAMAGE : .infinity, hitType ? impactDamage(impact) : bumpDamage(closing)), taxi.armor)
             taxi.hp = max(0, hp - damage)
             if taxi.hp! > 0 {
                 bump(other, closing, damage, pen.cx, pen.cz, pen, impact)

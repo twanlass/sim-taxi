@@ -6,10 +6,10 @@ import simd
 
 private let ROOF = 2.7            // units up, about the roof they come out of
 private let APEX = 3.4            // units over that at the top
-private let AIR = 0.95            // s
+private let AIR = 1.05            // s
 private let FLIPS = 2.0
-private let LEAP = 4.6            // units of ground the flight covers, at most...
-private let LEAP_SHARE = 0.6      // ...and never more of the way to the corner than this
+private let LEAP = 16.0           // units of ground the flight covers, at most...
+private let LEAP_SHARE = 0.85      // ...and never more of the way to the corner than this
 private let GIVE = 0.14           // s crouched on the landing
 private let RUN_SPEED = 11.0      // units/s
 private let RUN_MOST = 1.5        // s: someone a long way from a corner sprints harder

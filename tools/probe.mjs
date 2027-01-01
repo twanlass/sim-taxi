@@ -27962,6 +27962,9 @@ let chopperOrder; // likewise
       const at = { x: riding.car.x, z: riding.car.z };
       // An Arrow may have two aboard by the time it sets off: both of them come out.
       out.aboard = riding.rides.length;
+      // Rear-ended: thrown the way the taxi is driving (`robotSpill`), to the pavement ahead, and the taxi's alone.
+      const way = riding.car.yaw;
+      pTraffic.taxi.yaw = way;
       out.disabled = pRobos.disable(riding.car);
       out.emptied = riding.ride === null && pRobos.state.spilled === out.aboard;
       out.offBoard = !pFares.state.fares.includes(fare);
@@ -27977,16 +27980,19 @@ let chopperOrder; // likewise
       out.landed = landed;
       out.event = spilledEvent;
       out.waiting = fare.stage === 'waiting' && fare.spilled && fare.dropoff === dropoff;
+      out.ahead = (kerb.x - at.x) * Math.cos(way) - (kerb.z - at.z) * Math.sin(way);
       out.d = Math.hypot(kerb.x - at.x, kerb.z - at.z);
+      out.stood = Boolean(fare.stand);
+      out.inRoad = createCollider().onRoad(kerb.x, kerb.z);
       out.stealable = pFares.stealable().includes(fare);
       out.notAtDrop = !(fare.pickup.i === dropoff.i && fare.pickup.j === dropoff.j);
     }
     // They arrive ENTER_GAP apart, so give the rest of shift 7's fleet time to come on.
     let onAtSeven = 0;
     for (let step = 0; step < 60 * 40; step++) { tick(); onAtSeven = Math.max(onAtSeven, pRobos.cars().length); }
-    check('robo spill: a rammed robo-taxi drops its rider on a kerb nearby, back on the board on the same trip',
+    check('robo spill: a rammed robo-taxi throws its rider ahead of the taxi, for it alone, back on the board on the same trip',
       onAtSeven === 2 && Math.abs(pace - shiftRobos(7).pace * paceStyle) < 1e-9 && out.rode && out.disabled && out.emptied && out.offBoard
-      && out.landed != null && out.landed < 2.8 && out.event && out.waiting && out.d < 20 && out.stealable && out.notAtDrop,
+      && out.landed != null && out.landed < 2.8 && out.event && out.waiting && !out.inRoad && (out.stood ? out.ahead >= 12 && out.d < 33 && !out.stealable : out.d < 50) && out.notAtDrop,
       `${onAtSeven} on at shift 7 (pace ${pace?.toFixed(2)}), ${JSON.stringify(out)}`);
     // Off duty: nobody claimed and nobody taken while the break runs.
     offDuty = true;

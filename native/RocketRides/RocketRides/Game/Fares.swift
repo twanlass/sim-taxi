@@ -94,6 +94,17 @@ let BEAT_EARLY_ETA = (1.0, 2.5)
 let BEAT_LATE_HOLD = (0.6, 1.6)
 let BEAT_ETA_MIN_SPEED = 4.0
 let FIRST_FARE_MAX_BLOCKS = 1
+/// Where a rider knocked out of a robo-taxi lands: on the pavement, this far on the way the taxi was driving, as near
+/// SPILL_ON as there is room, a unit off to the side costing SPILL_SIDE of one further on (fares.js).
+let SPILL_ON = 17.0
+let SPILL_NEAR = 12.0
+let SPILL_FAR = 30.0
+let SPILL_OFF = 12.0
+let SPILL_SIDE = 1.5
+let SPILL_KERB = 2.5
+let SPILL_APART = 11.0
+let SPILL_STEP = 1.0
+let SPILL_CLEAR = 2.3
 /// How near the junction ahead of an empty robo-taxi its own rider turns up, in blocks.
 let HAIL_BLOCKS = 0
 /// The first rider is drawn ahead of the taxi: straight on, then right, then left at its next
@@ -263,10 +274,13 @@ private let SEEN_MIN = 3
 fileprivate var seenCache: [Int: Bool] = [:]
 func cornerSeen(_ i: Int, _ j: Int) -> Bool {
     if let hit = seenCache[i * 100 + j] { return hit }
-    let c = cornerFor(i, j)
+    let seen = pointSeen(cornerFor(i, j))
+    seenCache[i * 100 + j] = seen
+    return seen
+}
+func pointSeen(_ c: XZ) -> Bool {
     var seen = 0
     for (u, v) in SEEN_SAMPLES where Sightline.sightlineClear(c.x + u * SEEN_REACH, FareConsts.KERB_H + RING_Y, c.z + v * SEEN_REACH) { seen += 1 }
-    seenCache[i * 100 + j] = seen >= SEEN_MIN
     return seen >= SEEN_MIN
 }
 
@@ -323,9 +337,9 @@ func setTapSites(_ boxes: [(min: SIMD3<Double>, max: SIMD3<Double>)]) {
         })
     }
 }
-func onTapSite(_ i: Int, _ j: Int) -> Bool {
+func onTapSite(_ i: Int, _ j: Int) -> Bool { pointOnTapSite(cornerFor(i, j)) }
+func pointOnTapSite(_ c: XZ) -> Bool {
     if tapSites.isEmpty { return false }
-    let c = cornerFor(i, j)
     let p = SIMD3(c.x, FareConsts.KERB_H, c.z)
     let sx = dot3(p, FareMarkerConsts.RIGHT)
     let sy = dot3(p, FareConsts.VIEW_UP)
