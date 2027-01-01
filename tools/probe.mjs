@@ -4816,7 +4816,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
           if (car.prize(dice) === 'tyres') wrong.push('won twice');
         }
         const [, row] = billRows({ offer: car.offer(59, dice), own: car.parts(), health: 1 });
-        if (row.id !== 'tyres' || row.price !== 0 || row.text !== 'FREE' || car.bill(['tyres', 'bar'], 1) !== partPrice('bar')) wrong.push(`costs ${row.text}`);
+        if (row.id !== 'tyres' || row.price !== 0 || row.text !== 'Yours' || car.bill(['tyres', 'bar'], 1) !== partPrice('bar')) wrong.push(`costs ${row.text}`);
         car.fit(['tyres']);
         if (!car.level('tyres') || car.kept().length || car.offer(59, dice).free.length || car.offer(60, dice).ids.includes('tyres')) wrong.push('still there once it is on');
         car.lose('tyres');

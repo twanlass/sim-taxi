@@ -113,7 +113,7 @@ export function billRows({ offer, own, health, on = null, sold = [], flat = null
       does: part ? part.does : [health < 1 ? 'Good as new' : WHOLE],
       about: part ? part.about : 'Knocks out every dent and fills your HP back up.',
       warn: old ? `Replaces ${partOf(old).short}` : null,
-      text: sold.includes(id) ? 'Paid' : price === null ? 'OK' : free ? 'FREE' : usd(price),
+      text: sold.includes(id) ? 'Paid' : price === null ? 'OK' : free ? 'Yours' : usd(price),
     };
   });
 }

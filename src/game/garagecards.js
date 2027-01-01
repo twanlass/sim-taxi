@@ -137,6 +137,7 @@ const CSS = `
 #garage-ui .gc-tag svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #fff; stroke: ${CARD_COLORS.ink}; stroke-width: 2; filter: drop-shadow(0 3px 1px rgba(10, 21, 38, .3)); }
 #garage-ui .gc-tag circle { fill: ${CARD_COLORS.ink}; stroke: none; }
 #garage-ui .gc-tag b { position: absolute; left: 32px; right: 8px; top: 0; text-align: center; font-size: 36px; line-height: 61px; font-weight: 700; letter-spacing: -1px; }
+#garage-ui .gc-own .gc-tag b { left: 28px; right: 6px; font-size: 32px; }
 #garage-ui .gc-poor .gc-price { color: ${CARD_COLORS.red}; }
 #garage-ui .gc-rear { visibility: hidden; }
 #garage-ui .gc-rear::after { content: '?'; position: absolute; inset: 9px; display: grid; place-items: center; border-radius: 15px; background: ${CARD_COLORS.ink}; color: ${CARD_COLORS.taxi}; font-size: 150px; font-weight: 700; }
@@ -383,8 +384,9 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       set('.gc-name', name);
       set('.gc-does', does.join(' '));
       set('.gc-warn', warn ?? '');
-      const cost = price === null ? 'OK' : price === 0 ? 'FREE' : usd(price);
+      const cost = price === null ? 'OK' : price === 0 ? 'Yours' : usd(price);
       set('.gc-price', cost);
+      c.el.classList.toggle('gc-own', price === 0);
       const poor = picks.includes(c) ? 0 : missing(c);
       c.el.classList.toggle('gc-poor', poor > 0);
       const top = c === deck[0] && !show?.busy;

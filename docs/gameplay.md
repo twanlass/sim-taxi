@@ -3696,8 +3696,8 @@ word. Anything less pays what it did and keeps its own paper.
 - **Equip.** The papers go, the camera closes in, the card dives into the taxi, and the taxi hops, turns once in the air
   and lands with the part on. **The hop is the lift**: the garage has one to put a part on with and the street does not.
   Then straight to the page on what the part does, where there is one (`shopLesson`), and the next shift.
-- **Use later.** The card flies off to the garage over a strip that says it is saved. It is on top of the deck at the
-  next visit with a FREE tag, and at every one after until it is put on (`keep` in upgrades.js); the Buy button reads
+- **Use later.** The card flies off to the garage and the next shift starts, with no word about it (Tyler: "no confirmation needed"). It is on top of the deck at the
+  next visit with a tag that reads Yours (Tyler, 2027-01-01, for "FREE"), and at every one after until it is put on (`keep` in upgrades.js); the Buy button reads
   Equip while the total is nothing. It is never dealt for money meanwhile, nor won again, and it goes with the run.
   Its page shows when it goes on.
 - **What can be won** (`drawPrize` in upgrades.js). The garage's own tickets, so Chromies come up most, but never one of

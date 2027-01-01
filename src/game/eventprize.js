@@ -10,7 +10,7 @@
  * closes in, the taxi hops, turns once round in the air, and comes down with the part on. That is the answer to there
  * being no lift to put it on: the hop is the lift. Then it is the page on the move, where the part has one, with
  * nothing in between ("we'll show the chromies then show the move unlocked screen"). **Use later** sends it off to
- * the garage, where it is free and waits to be put on (`keep` in upgrades.js). The first version went on at any tap.
+ * the garage, where it waits to be put on for nothing (`keep` in upgrades.js), and play goes on: "no confirmation needed". The first version went on at any tap.
  *
  * This module is the paper, the card, and the clock they share with the taxi. What the taxi and the camera do off
  * that clock is main.js `prizeFrame`; what may be won is upgrades.js `prize`. `?eventcard=classic` pays cash alone.
@@ -38,8 +38,8 @@ export const PRIZE_BEATS = Object.freeze({
   hop: 330, land: 1000,
   /** The end of it: long enough stood there to be looked at. */
   end: 2100,
-  /** From Use later: the card is at the garage, and the end of that. */
-  away: 700, kept: 1700,
+  /** From Use later: the card is at the garage, and that is the end of it. */
+  away: 700, kept: 720,
   /** The sim back up. */
   up: 450,
 });
@@ -61,10 +61,10 @@ export function prizeHop(ms) {
 /** The sim's time scale, `ms` in, `over` being when it was let go (or Infinity). Pure. */
 export const prizeScale = (ms, over = Infinity) => (ms < over ? clamp01(1 - ms / PRIZE_BEATS.down) : clamp01((ms - over) / PRIZE_BEATS.up));
 
-/** Stage px, on the two stages (newsprint.js): the paper's two strips, the card's middle and size, the two buttons and the line that says it is saved. */
+/** Stage px, on the two stages (newsprint.js): the paper's two strips, the card's middle and size, and the two buttons. */
 const LAY = {
-  wide: { a: { x: 50, y: 106, w: 320, h: 78 }, b: { x: 196, y: 180, w: 176, h: 50 }, card: { x: 630, y: 146, s: 0.74 }, yes: { x: 420, y: 312, w: 190, h: 52 }, no: { x: 640, y: 318, w: 150, h: 46 }, name: { x: 272, y: 286, w: 300, h: 62 } },
-  tall: { a: { x: 35, y: 96, w: 320, h: 78 }, b: { x: 179, y: 170, w: 176, h: 50 }, card: { x: 195, y: 450, s: 0.86 }, yes: { x: 22, y: 640, w: 190, h: 52 }, no: { x: 222, y: 645, w: 150, h: 46 }, name: { x: 45, y: 520, w: 300, h: 62 } },
+  wide: { a: { x: 50, y: 106, w: 320, h: 78 }, b: { x: 196, y: 180, w: 176, h: 50 }, card: { x: 630, y: 146, s: 0.74 }, yes: { x: 420, y: 312, w: 190, h: 52 }, no: { x: 640, y: 318, w: 150, h: 46 } },
+  tall: { a: { x: 35, y: 96, w: 320, h: 78 }, b: { x: 179, y: 170, w: 176, h: 50 }, card: { x: 195, y: 450, s: 0.86 }, yes: { x: 22, y: 640, w: 190, h: 52 }, no: { x: 222, y: 645, w: 150, h: 46 } },
 };
 
 const CSS = `
@@ -76,10 +76,6 @@ body.is-paused #event-prize { visibility: hidden; }
 #event-prize .strip-mast span:last-child { font-size: 10px; line-height: 14px; }
 #event-prize .strip .press-headline { left: 18px; top: 20px; font-size: 42px; line-height: 50px; }
 #event-prize .prize-cash { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 27px; font-weight: 700; }
-#event-prize .prize-name { opacity: 0; }
-#event-prize .prize-name.is-on { opacity: 1; animation: strip-slap-a .385s both; }
-#event-prize .prize-name b { position: absolute; left: 0; right: 0; top: 3px; text-align: center; font: 400 32px/38px var(--press-headline); letter-spacing: .5px; text-transform: uppercase; }
-#event-prize .prize-name span { position: absolute; left: 0; right: 0; top: 37px; text-align: center; font-size: 14px; line-height: 18px; font-weight: 600; }
 #event-prize .prize-pick { position: absolute; padding: 0; border: 0; background: none; color: ${PALETTE.pressInk}; cursor: pointer; pointer-events: auto; visibility: hidden;
   font: 400 29px/52px var(--press-headline); letter-spacing: .5px; text-transform: uppercase; white-space: nowrap; transition: scale .1s; }
 #event-prize .prize-pick.is-on { visibility: visible; animation: shop-paper-in .24s cubic-bezier(.3, 1.5, .5, 1) both; }
@@ -205,11 +201,10 @@ export function createEventPrize({ taxiAt, garageAt, onEquip = () => {}, onHit =
     if (own.equip) {
       cue('hit', PRIZE_BEATS.hit, () => onHit(own.id));
       cue('land', PRIZE_BEATS.land, () => onLand(own.id));
-    } else cue('name', PRIZE_BEATS.dive, () => own.name.classList.add('is-on'));
+    }
     if (up !== own) return;
     if (since >= (own.equip ? PRIZE_BEATS.end : PRIZE_BEATS.kept) && own.over === Infinity) {
       own.over = own.ms;
-      own.name.style.cssText += ';transition:opacity .2s;opacity:0;animation:none';
       document.body.classList.remove('strips-up');
       onDone(own.id, own.equip);
       if (up !== own) return;
@@ -259,13 +254,10 @@ export function createEventPrize({ taxiAt, garageAt, onEquip = () => {}, onHit =
       card.querySelector('.gc-does').textContent = part.does[0];
       foilBack(card);
       card.style.visibility = 'hidden';
-      const name = el('div', 'strip prize-name');
-      name.style.cssText = `left:${lay.name.x}px;top:${lay.name.y}px;width:${lay.name.w}px;height:${lay.name.h}px;color:${PALETTE.pressInk}`;
-      name.append(tornSheet(lay.name.w, lay.name.h, PALETTE.pressYellow, 21, true, 0), el('b', '', 'Saved for the garage'), el('span', '', 'Free on your next visit'));
       const yes = button('Equip', true, lay.yes, PALETTE.pressYellow, 61, -2);
       const no = button('Use later', false, lay.no, PALETTE.pressPaper, 33, 1.5);
-      stage.node.append(card, name, yes, no);
-      up = { id, node, stage, lay, card, name, yes, no, equip: false, front: card.children[0], rear: card.children[1], ms: 0, last: performance.now(), tapped: Infinity, over: Infinity, raf: 0, cued: new Set() };
+      stage.node.append(card, yes, no);
+      up = { id, node, stage, lay, card, yes, no, equip: false, front: card.children[0], rear: card.children[1], ms: 0, last: performance.now(), tapped: Infinity, over: Infinity, raf: 0, cued: new Set() };
       // Off to the left, away from the card: to the right they would cross it on its way into the taxi.
       for (const s of [a, b]) s.style.setProperty('--fly', `${-Math.round(lay.a.x + lay.a.w + 320)}px`);
       fitHeadline(headline, lay.a.w - 36);
