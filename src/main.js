@@ -8126,7 +8126,7 @@ function showWaveHud() {
     const prev = Math.max(1, wave - 1);
     const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
-      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel(), eventClock: offDutyClock(), timer: letterHunt?.timer() ?? null }
+      ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel(), eventClock: offDutyClock(), timer: lunchRush?.timer() ?? santaRun?.timer() ?? letterHunt?.timer() ?? null }
       : { shift: wave, done: cleared, quota: quotaOf(wave), clock, left: clock === null ? null : shiftLeft });
   }
   if (breakLeft > 0) {

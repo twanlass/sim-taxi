@@ -17,6 +17,7 @@
  */
 import { createShiftClock } from './shiftclock.js';
 import { WARN_SECS, clockUp, looseness, timerMood } from './shiftmeter.js';
+import { PALETTE } from '../palette.js';
 import { el as make, loadPressFonts, pressColours, svgEl } from './newsprint.js';
 
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
@@ -24,6 +25,26 @@ const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2,
 /** The rider's head and shoulders, as the board has it. The app's is the same (UI/ShiftPaperView.swift). */
 const rider = () => svgEl('svg', { class: 'paper-rider', width: 22, height: 26, viewBox: '-11 -13 22 26', 'aria-hidden': 'true' },
   svgEl('circle', { cy: -5, r: 5.4 }), svgEl('path', { d: 'M-9.5 11C-9.5 4-5 1.5 0 1.5S9.5 4 9.5 11Z' }));
+
+/** What an off-duty event counts, in the head's place and its size: each part's path and its palette colour, drawn over one ink
+ *  outline of them all. The app's are the same (UI/ShiftPaperView.swift). */
+const MARKS = {
+  food: [
+    ['M-9.5 5.4H9.5V7Q9.5 10 6.5 10H-6.5Q-9.5 10 -9.5 7Z', PALETTE.bunBase],
+    ['M-9.5 2H9.5V5.4H-9.5Z', PALETTE.patty],
+    ['M-10.5 -1.4H10.5V2H-10.5Z', PALETTE.lettuce],
+    ['M-9.5 -1.4C-9.5 -7.6 -5 -10.2 0 -10.2S9.5 -7.6 9.5 -1.4Z', PALETTE.bunTop],
+  ],
+  present: [
+    ['M-5 -6.4C-9.5 -6.4 -8 -11.6 -4.4 -10.8C-2 -10.2 -0.6 -8 0 -6.4C0.6 -8 2 -10.2 4.4 -10.8C8 -11.6 9.5 -6.4 5 -6.4Z', PALETTE.presentRibbon],
+    ['M-8.5 -2H8.5V10H-8.5Z', PALETTE.presentWraps[0]],
+    ['M-9.8 -6.4H9.8V-2H-9.8Z', PALETTE.presentWraps[0]],
+    ['M-2 -6.4H2V10H-2Z', PALETTE.presentRibbon],
+  ],
+};
+const markOf = (kind) => svgEl('svg', { class: 'paper-mark', width: 22, height: 26, viewBox: '-11 -13 22 26', 'aria-hidden': 'true' },
+  svgEl('path', { class: 'paper-mark-ink', d: MARKS[kind].map(([d]) => d).join('') }),
+  ...MARKS[kind].map(([d, fill]) => svgEl('path', { d, fill })));
 
 export function createShiftPaper(el) {
   el.replaceChildren();
@@ -42,6 +63,8 @@ export function createShiftPaper(el) {
   el.append(page);
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
+  let mark = null;
+  let shownMark = null;
   let clock = null;
   let ringing = false;
   let buzzedAt = 0;
@@ -73,19 +96,20 @@ export function createShiftPaper(el) {
 
   return {
     /**
-     * As `createShiftMeter`'s, plus `timer`: an off-duty event on a clock of its own, `{ name, left }`. It has the
-     * shift's page, with the event's name where the count goes, and runs short in red like a shift does.
+     * As `createShiftMeter`'s, plus `timer`: an off-duty event on a clock of its own, `{ name, left, done, goal, mark }`. It
+     * has the shift's page: its time first and its own count second, beside a `MARKS` picture of what is counted (Tyler,
+     * 2026-12-31: "when you're in an event the timer needs to be about that ... time first (like an active shift) and goal
+     * second"), and runs short in red like a shift does. With no `goal` its name stands where the count goes.
      */
-    set({ shift, done, quota, breakSecs = 0, clock = null, left: shiftLeft = clock, event = null, eventClock = null, timer = null }) {
+    set({ shift, done, quota, breakSecs = 0, clock = null, left: shiftLeft = clock, event = null, timer = null }) {
       const off = breakSecs > 0 && !timer;
       const secs = timer ? Math.ceil(timer.left) : clock;
       const left = timer ? timer.left : shiftLeft;
-      const mood = off ? 'none' : timer ? timerMood(left, 0, 1) : timerMood(left, done, quota);
+      const mood = off ? 'none' : timer ? timerMood(left, timer.done ?? 0, timer.goal ?? 1) : timerMood(left, done, quota);
       const up = !off && clockUp(left);
-      // Words alone before the first clock. An event has a clock of its own, in the break's yellow box (Tyler,
-      // 2026-12-30, of its bare seconds: "Is this the reward? $?").
+      // Words alone before the first clock, and while an event has none running.
       const say = off ? event ?? 'Next shift in' : secs === null ? `Shift ${shift}` : '';
-      const text = off ? (!event ? mmss(breakSecs) : eventClock === null ? '' : mmss(eventClock)) : secs === null ? '' : mmss(secs);
+      const text = off ? (event ? '' : mmss(breakSecs)) : secs === null ? '' : mmss(secs);
       // The picture is made well before the clock is due, so it is there when it is wanted.
       if (!off && left !== null && left <= WARN_SECS) clock ??= createShiftClock();
       if (mood !== shownMood) {
@@ -94,8 +118,17 @@ export function createShiftPaper(el) {
       }
       el.classList.toggle('is-clock', up);
       el.classList.toggle('is-break', off);
-      el.classList.toggle('is-event', !!timer);
+      el.classList.toggle('is-event', !!timer && !timer.goal);
       if (timer && name.textContent !== timer.name) name.textContent = timer.name;
+      const picture = timer?.goal ? timer.mark : null;
+      if (picture !== shownMark) {
+        shownMark = picture;
+        mark?.remove();
+        mark = picture && markOf(picture);
+        if (mark) count.before(mark);
+        el.classList.toggle('is-marked', !!mark);
+        shownDone = -1;
+      }
       if (say !== shownWords) {
         shownWords = say;
         words.textContent = say;
@@ -111,15 +144,16 @@ export function createShiftPaper(el) {
       time.style.transform = loose
         ? `translateX(${loose * 2.5 * Math.sin(left * 90)}px) rotate(${loose * 9 * Math.sin(left * 70)}deg) scale(${1 + 0.5 * loose * loose})` : '';
       if (up) ring(left, mood === 'made'); else hush();
-      const fares = `${done}/${quota}`;
+      const got = timer?.goal ? timer.done : done;
+      const fares = `${got}/${timer?.goal ?? quota}`;
       if (fares !== shownCount) {
         shownCount = fares;
         count.textContent = fares;
         // A drop-off lands on the page; a new shift's count is just there.
-        if (shownDone >= 0 && done > shownDone && !off) knock(count, 1.45, 420);
-        shownDone = done;
+        if (shownDone >= 0 && got > shownDone && !off) knock(count, 1.45, 420);
+        shownDone = got;
       }
-      el.setAttribute('aria-label', timer ? `${timer.name}: ${secs} seconds left` : off
+      el.setAttribute('aria-label', timer ? `${timer.name}: ${timer.goal ? `${timer.done} of ${timer.goal}, ` : ''}${secs} seconds left` : off
         ? `Off duty: shift ${shift} in ${breakSecs} seconds`
         : `Shift ${shift}: ${done} of ${quota} fares`);
     },

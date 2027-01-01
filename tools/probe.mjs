@@ -27491,6 +27491,7 @@ let chopperOrder; // likewise
       && blockDistance(d, pickup) >= 2 && drops.every((o, n) => n === k || blockDistance(d, o) >= 2));
     let paid = 0;
     let giant = 0;
+    const page = [lunch.timer()];
     for (const d of drops) {
       for (const e of lunch.update(0.1, at(d), { open: false })) paid += (e.value ?? 0) + (e.bonus ?? 0);
       // Whoever has just been fed keeps their size through the throw and the dance.
@@ -27498,6 +27499,7 @@ let chopperOrder; // likewise
         lunch.update(0.1, far, { open: false });
         for (const l of lunch.state.leaving) giant = Math.max(giant, l.pin.person.group.scale.x, l.pin.bag.group.scale.x);
       }
+      if (lunch.timer()) page.push(lunch.timer());
     }
     for (let t = 0; t < 4; t += 0.1) lunch.update(0.1, far, { open: false });
     const gone = lunch.state.leaving.length === 0 && lScene.children.every((g) => !g.visible);
@@ -27510,6 +27512,10 @@ let chopperOrder; // likewise
         && drops.length === BAGS && legal && held === lunchSeconds(pickup, drops)
         && paid === BAGS * BAG_PAY + CLEAR_BONUS && lunch.state.phase === 'idle',
       `${drops.map((d) => `${d.i},${d.j}`).join(' ')} in ${held}s, paid $${paid}, saw ${seen}`);
+    check("lunch rush: the shift paper counts the event's own clock down and its orders up",
+      page.length === BAGS && page.every((t, n) => t && t.done === n && t.goal === BAGS && t.mark === 'food')
+        && page.every((t, n) => n === 0 || t.left < page[n - 1].left),
+      page.map((t) => (t ? `${t.left.toFixed(0)}s ${t.done}/${t.goal}` : 'none')).join(', '));
     check('lunch rush: the fed keep their size and leave, and a cold load is binned free',
       giant <= 1.35 && gone && cold && !cold.cleared && cold.bonus === 0 && cold.cold === BAGS,
       `largest ${giant.toFixed(2)}, all gone ${gone}, cold ${JSON.stringify(cold)}`);

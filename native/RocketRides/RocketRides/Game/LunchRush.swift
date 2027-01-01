@@ -108,6 +108,9 @@ final class LunchRush {
         /// Fed or let down, and not gone yet.
         var leaving: [Drop] = []
         var delivered = 0
+        /// How many orders went out, and when the time ran out: for `timer`.
+        var total = 0
+        var rung = -Double.infinity
         /// Seconds since the taxi stopped at the window, or nil; and how many orders are in the car.
         var loading: Double? = nil
         var loaded = 0
@@ -171,6 +174,7 @@ final class LunchRush {
             }
             return Drop(s, pad, age: -0.12 * Double(k))
         }
+        state.total = spots.count
         state.limit = classic ? CLASSIC_SECONDS : lunchSeconds(pickup, spots)
         state.clock = state.limit
         state.delivered = 0
@@ -321,6 +325,7 @@ final class LunchRush {
                 events.append(.finished(cleared: true, bonus: LUNCH_CLEAR_BONUS, delivered: state.delivered, cold: 0))
             } else if state.clock <= 0 {
                 let cold = state.drops.count
+                state.rung = state.elapsed
                 for d in state.drops { dismiss(d, fed: false, taxi) }
                 end()
                 events.append(.finished(cleared: false, bonus: 0, delivered: state.delivered, cold: cold))
@@ -361,7 +366,13 @@ final class LunchRush {
         }
         return best
     }
-    /// The shift bar's words while it runs.
+    /// What the shift bar counts down and up, in a shift's own place, and nought for `BUZZ_SECS` after the time runs out.
+    func timer() -> EventTimer? {
+        let on = state.phase == "run" || (state.phase == "order" && !state.drops.isEmpty)
+        guard on || state.elapsed - state.rung < BUZZ_SECS else { return nil }
+        return EventTimer(name: "Lunch rush", left: on ? state.clock : 0, done: state.delivered, goal: state.total, mark: "food")
+    }
+    /// The old bars' words while it runs.
     func label() -> String? {
         if state.phase == "order" && state.drops.isEmpty { return "Lunch rush · Order up!" }
         return state.phase == "run" || state.phase == "order" ? "Lunch rush" : nil
@@ -371,6 +382,7 @@ final class LunchRush {
     func reset() {
         _ = update(0, nil, over: true)
         state.elapsed = 0
+        state.rung = -Double.infinity
     }
 
     // The courier's own two pins and a rider, copied once: the same meshes the web builds again for these.

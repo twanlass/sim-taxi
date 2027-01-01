@@ -3607,8 +3607,10 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   `offDutyCorner`), each waving on a cyan pad under the burger they are waiting for. Driving past throws them
   theirs, they dance, and it pays $20 (`BAG_PAY`); all five add $40 (`CLEAR_BONUS`). One clock covers the load:
   3.5 s a block of the shortest way round everybody plus 10 (`lunchSeconds`), from the moment the lot lets the
-  taxi go, and people lose patience under 45% of it. The shift bar reads "Lunch rush" with that clock beside it in
-  the break's yellow box (Santa's and the letters' too), the orders still aboard stand in a row by the stick
+  taxi go, and people lose patience under 45% of it. That clock stands where a shift's does, and the
+  orders delivered where its fares do, beside a burger: "1:09 | 1/5" (`timer` in game/shiftpaper.js; Santa's counts the
+  presents picked up, beside a present). Tyler, 2026-12-31: "when you're in an event the timer needs to be about that ... time
+  first (like an active shift) and goal second". Red from 20 s, the 3D clock from 10, sprung open at nought. The orders still aboard stand in a row by the stick
   ([the load](#the-load-is-carried-into-the-hud)), and the big edge arrow points at the nearest pad. Out of time, the rest are binned at no cost. No packages are up from the
   offer to the last bag (`lunchHasBoard`): one already aboard waits, and its pad comes back after. Cities
   with no burger joint never offer it; `?lunchrush=classic` leaves it out, and `?lunchdrive=classic` is the

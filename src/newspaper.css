@@ -381,6 +381,9 @@ body:is(.strips-up, .shift-due) :is(#pause, #item-slot, #rider-finder-stack, #ta
 #shift-bar.is-paper .paper-rider {
   display: block; overflow: visible; margin-right: 1px; fill: var(--press-green); stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round;
 }
+#shift-bar.is-paper.is-marked .paper-rider, #shift-bar.is-paper.is-words .paper-mark { display: none; }
+#shift-bar.is-paper .paper-mark { display: block; overflow: visible; margin-right: 1px; }
+#shift-bar.is-paper .paper-mark-ink { fill: currentColor; stroke: currentColor; stroke-width: 4; stroke-linejoin: round; }
 #shift-bar.is-paper .paper-count { display: block; padding: 0 3px; }
 #shift-bar.is-paper.is-warn .paper-time { background: var(--press-red); color: var(--press-torn); }
 #shift-bar.is-paper.is-made .paper-count { background: var(--press-green); }

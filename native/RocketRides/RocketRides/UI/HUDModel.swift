@@ -67,11 +67,15 @@ final class HUDModel: ObservableObject {
         var clock: Int? = nil
         /// An off-duty event's label, in place of the break's countdown while it runs.
         var event: String? = nil
-        /// That event's own clock beside it, in whole seconds, or nil.
+        /// That event's own clock beside it in the old bars, in whole seconds, or nil.
         var eventClock: Int? = nil
         /// An off-duty event on a clock of its own: its name, and its whole seconds left (UI/ShiftPaperView.swift).
         var timer: String? = nil
         var timerSecs = 0
+        /// What it counts, of how many, and its picture: "food" or "present". No goal and its name stands there.
+        var timerDone = 0
+        var timerGoal = 0
+        var timerMark: String? = nil
         /// The shift meter (UI/ShiftMeterView.swift) draws it, and not the notched bar.
         var meter = ShiftMeter.on
     }

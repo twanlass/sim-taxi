@@ -12,6 +12,9 @@ struct LetterWordRow: Equatable {
     var whole = false
 }
 
+/// An event under way, as the shift bar shows it: its time first, then what it counts, in a shift's own place.
+struct EventTimer { var name: String; var left: Double; var done = 0; var goal = 0; var mark: String? = nil }
+
 final class OffDuty {
     private unowned let game: Game
     let events: BreakEvents
@@ -95,8 +98,8 @@ final class OffDuty {
     func label() -> String? { lunch?.label() ?? santa?.label() ?? letters?.label() }
     func seconds() -> Int? { lunch?.seconds() ?? santa?.seconds() ?? letters?.seconds() }
 
-    /// An event on a clock of its own in the shift bar (shiftpaper.js `timer`): its name and the seconds left.
-    func timer() -> (name: String, left: Double)? { letters?.timer().map { ("Letters", $0) } }
+    /// An event on a clock of its own in the shift bar (shiftpaper.js `timer`): its time, then what it counts.
+    func timer() -> EventTimer? { lunch?.timer() ?? santa?.timer() ?? letters?.timer().map { EventTimer(name: "Letters", left: $0) } }
 
     /// main.js `offDutyPointer`: where the edge arrow points while an event has marks out, and its colour.
     func pointer() -> (at: XZ, color: UInt32)? {

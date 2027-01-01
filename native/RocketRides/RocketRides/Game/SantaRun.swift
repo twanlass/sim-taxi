@@ -74,6 +74,8 @@ final class SantaRun {
         var home: Spot? = nil
         var thrown = 0
         var elapsed = 0.0
+        /// When the time ran out, for `timer`.
+        var rung = -Double.infinity
         // The pass: where it is aimed (the taxi when the present was taken), its heading, how far along.
         var cx = 0.0, cz = 0.0, dx = 1.0, dz = 0.0, s = 0.0, yaw = 0.0
         var targets: [XZ] = []
@@ -286,6 +288,7 @@ final class SantaRun {
             }
             let lying = presents.contains { $0.phase == "air" || $0.phase == "rest" }
             if (state.thrown >= n && !lying && state.held == 0) || state.clock <= 0 {
+                if state.thrown < n || lying || state.held > 0 { state.rung = state.elapsed }
                 endRun()
                 events.append(.finished(returned: state.returned, lost: state.thrown - state.returned, thrown: state.thrown))
             }
@@ -322,6 +325,12 @@ final class SantaRun {
         }
         return best
     }
+    /// As the lunch rush's: the presents picked up, of all that fall.
+    func timer() -> EventTimer? {
+        let on = state.phase == "run"
+        guard on || state.elapsed - state.rung < BUZZ_SECS else { return nil }
+        return EventTimer(name: "Presents", left: on ? state.clock : 0, done: state.collected, goal: state.targets.count, mark: "present")
+    }
     func label() -> String? {
         state.phase == "run" ? "Presents · \(state.held) aboard" : nil
     }
@@ -333,6 +342,7 @@ final class SantaRun {
         home.hideNow()
         write()
         state.elapsed = 0
+        state.rung = -Double.infinity
     }
 
     func instances() -> [String: InstanceSet] { ["santa-presents": paper, "santa-ribbons": ribbon] }

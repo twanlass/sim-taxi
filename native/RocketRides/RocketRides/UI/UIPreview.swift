@@ -100,13 +100,16 @@ final class UIPreview: GameUIActions {
         case "lunch":
             // The lunch rush under way: five orders, one of them handed over every four seconds, and round again.
             run(.arcade)
-            model.shiftBar = .init(shift: 3, done: 4, quota: 4, breakSecs: 12, event: "Lunch rush", eventClock: 69)
+            model.shiftBar = .init(shift: 3, done: 4, quota: 4, breakSecs: 12, event: "Lunch rush", timer: "Lunch rush", timerSecs: 69, timerDone: 0, timerGoal: 5, timerMark: "food")
             model.farePointers = [.init(id: 9, screen: CGPoint(x: size.width * 0.45, y: size.height + 300), dropoff: true, color: 0x22C3D6)]
             let began = CACurrentMediaTime()
             portraitTicker = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak model] _ in
                 guard let model else { return }
                 let now = CACurrentMediaTime()
-                LoadDiscs.want(&model.loads, "food", 5 - Int((now - began).truncatingRemainder(dividingBy: 24) / 4), now: now)
+                let t = (now - began).truncatingRemainder(dividingBy: 24), done = Int(t / 4)
+                LoadDiscs.want(&model.loads, "food", 5 - done, now: now)
+                if model.shiftBar?.timerDone != done { model.shiftBar?.timerDone = done }
+                if model.shiftBar?.timerSecs != 69 - Int(t) { model.shiftBar?.timerSecs = 69 - Int(t) }
                 model.tendLoads()
             }
         case "pops":
