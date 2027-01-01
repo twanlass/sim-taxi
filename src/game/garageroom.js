@@ -392,7 +392,14 @@ export function createGarageVisit({
     const { id } = act;
     letGo();
     if (id === 'tyres' || id === 'monster') for (const w of wheels()) w.rotation.z = 0;
-    if (id === REPAIR_ID) { damage.preview(true); settle(); if (act.t < STORM_TIME) storm.cut(); }
+    if (id === REPAIR_ID) {
+      // Only while it is being tried on, or is still to be paid in. Once paid the car really is mended, and a
+      // `preview` put on top of that was never taken off: no hit flash and no red pulse for the rest of the run
+      // (Tyler, 2027-01-01: "I don't think I ever saw the red flashing health state before wrecking").
+      if (owed || on.includes(REPAIR_ID)) damage.preview(true);
+      settle();
+      if (act.t < STORM_TIME) storm.cut();
+    }
     if (act.turn) lift.spin = REST;
     act = null;
     revs = Math.min(revs, 0.3);

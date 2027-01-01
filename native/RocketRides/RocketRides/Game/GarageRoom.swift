@@ -526,7 +526,13 @@ final class GarageRoom {
         guard let a = act else { return }
         letGo()
         if a.id == "tyres" || a.id == "monster" { for w in wheels { w.node.setEuler(0, 0, 0) } }
-        if a.id == REPAIR_ID { hooks.mended(true); settle(); if a.t < RepairStorm.TIME { storm?.cut() } }
+        if a.id == REPAIR_ID {
+            // Not once it is paid in: the car really is mended then, and a `preview` put on top was never taken
+            // off, so no hit flash and no red pulse for the rest of the run (garageroom.js `finish`).
+            if owed != nil || on.contains(REPAIR_ID) { hooks.mended(true) }
+            settle()
+            if a.t < RepairStorm.TIME { storm?.cut() }
+        }
         if a.turn != 0 { plate.spin = GarageRoom.REST }
         act = nil
         revs = min(revs, 0.3)
