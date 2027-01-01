@@ -150,6 +150,8 @@ final class Game {
     private var peopleRig: T3Rig?
     /// The people who live here (Game/Neighbors.swift): nil under `-neighbors classic`.
     private(set) var neighbors: Neighbors?
+    /// The keeper and the birds on the pigeon roof (Game/PigeonKeeper.swift).
+    private(set) var pigeons: PigeonKeeper?
     /// The Snow Day's city, rink, plow and lights (Game/SnowDay.swift), rebuilt with the weather.
     private(set) var snowScene: SnowDay?
     private var people: PeopleState?
@@ -365,6 +367,9 @@ final class Game {
             traffic.onTaxiLand { e in f.taxiFx.landed(x: e.x, z: e.z, yaw: e.yaw, v: e.v, deck: e.deck, big: e.big) }
             if let kit { let m = f.missing(kit: kit); if !m.isEmpty { print("[native] fx: the kit lacks \(m): re-bake it") } }
             fx = f
+            // main.js `createPigeonKeeper`.
+            if let kit, !PIGEONS_CLASSIC { pigeons = PigeonKeeper(site: f.ambient.section("pigeons"), rng: Rng(Int(runSeed) + 971)); pigeons?.bind(kit) }
+            else { kit?.node("pigeon-keeper")?.visible = false }
         }
         if let furl = Bundle.main.url(forResource: "fares", withExtension: "json") {
             try FareCity.load(furl)
@@ -386,6 +391,7 @@ final class Game {
             o.luggageRng = Rng(Int(runSeed) + 58)
             o.looksRng = Rng(Int(runSeed) + 60)
             o.specialRng = Rng(Int(runSeed) + 59)
+            o.chromies = { worn.owned.gear().kick }
             // story: the bank rider (L1639-1647), behind GameStory's gates.
             o.bankOpen = { [unowned self] in self.story?.bankOpen() ?? false }
             o.forceRob = { [unowned self] in self.story?.bankForced() ?? false }
@@ -421,7 +427,7 @@ final class Game {
                 n.bind(kit)
                 neighbors = n
             }
-            // Two black cars on the taxi's tail for a celebrity's ride. Shaken off, the celebrity tips,
+            // Four black cars round the star at the kerb, then on the taxi's tail for a celebrity's ride. Shaken off, the celebrity tips,
             // paid at the drop-off with the fare.
             paparazzi = Paparazzi(traffic: traffic, rng: Rng(Int(runSeed) + 61),
                                   seen: { [unowned self] x, z, margin in self.story?.inShot(x, z, margin) ?? true },
@@ -448,6 +454,7 @@ final class Game {
                 drawbridge?.onSnap = { [unowned self] x, z, dir, arms in
                     // The first arm of a lift is a half step on the meter.
                     if arms == 1 && !(self.fares?.state.gameOver ?? false) { self.shell?.landCombo("gate") }
+                    self.shell?.smashed("gate")
                     self.onSound?(.armSnap)
                     self.camera.kickShake(0.55)
                     self.fx?.dust.burst(x, z, dir > 0 ? -Double.pi / 2 : Double.pi / 2, 8, 0.6)
@@ -1412,6 +1419,10 @@ final class Game {
             let p = camera.project(at)
             return abs(p.x) < 1 + r / across && abs(p.y) < 1 + r / up
         }
+        pigeons?.update(dt) { [camera] at, r in
+            let p = camera.project(at)
+            return abs(p.x) < 1 + r / across && abs(p.y) < 1 + r / up
+        }
         snowScene?.updatePeople(dt)                            // the rink (L9422 on a Snow Day)
         ltrain?.update(dt)                                   // main.js L9426
         ltrain?.setFadePoints(ltrainFadePoints())            // L9431 (GameShaders.swift)
@@ -1458,7 +1469,8 @@ final class Game {
         var shiftCars: Int? = nil
         if !ShiftPlan.classic, let flow, flow.wavesOn(), flow.waves.timed {
             let n = flow.waves.state.wave
-            shiftCars = ShiftPlan.cars(total: Int(Difficulty.TUNING.carsStart), cops: patrolsFor(n), robos: shiftRobos(n).count)
+            shiftCars = ShiftPlan.cars(total: Int(Difficulty.TUNING.carsStart), cops: patrolsFor(n),
+                                       robos: shiftRobos(n).count + (paparazzi?.room() ?? 0))
         }
         applyCarRamp(traffic, delivered: fares?.state.delivered ?? 0, shiftCars: shiftCars)
         story?.applyPressure()
@@ -1508,7 +1520,8 @@ final class Game {
         robotaxis?.update(dt)                                // main.js L10427: its skins are posed by the traffic step
         offDuty?.update(dt)                                  // the breaks' events (main.js L10867), before the race they may offer
         story?.afterStreet(dt)                               // story: the race (L9715)
-        paparazzi?.update(dt, fares.flatMap { $0.state.gameOver ? nil : $0.carrying() })
+        let star = fares.flatMap { $0.state.gameOver ? nil : $0.state.fares.first { $0.special == .celeb && $0.stage == "waiting" } }
+        paparazzi?.update(dt, fares.flatMap { $0.state.gameOver ? nil : $0.carrying() }, star, star.map(kerbFor))
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
@@ -1567,6 +1580,10 @@ final class Game {
                     onFlow?(.popLabel("Woo! Tip +$\(Int(e.fare?.tip ?? 0))"))
                 } else { onFlow?(.popLabel("Boring. Just drive.")) }
                 fares.markDirected(e.fare)
+            case "thrill-step":
+                // One smashed, more to go. After the smash's own combo word, off the same queue.
+                onSound?(.haptic("knock"))
+                if let fare = e.fare, let move = fare.thrill { onFlow?(.popLabel("\(move.need - fare.thrillDone) to go!")) }
             case "delivered":
                 if let fare = e.fare { crash?.reels?.dropped(fare) }
                 if !rideFlag.get() { rideFlag.set() }
@@ -1971,9 +1988,10 @@ final class Game {
         }
         fx?.airTrails?.aside = crash?.replaying ?? false         // main.js: the crash replay's `hide`
         fx?.pose(kit: kit)
+        pigeons?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
         errands?.pose(kit: kit)
-        paparazzi?.pose(kit: kit)                            // the photographers' flashes
+        paparazzi?.pose(kit: kit, aside: crash?.replaying ?? false)   // the photographers and their flashes
         offDuty?.pose(kit: kit)
         if let look = weather?.look {
             // The city's lights (main.js `rainLightsOn`, L2949), the panes included: only in a city with
@@ -2036,6 +2054,8 @@ final class Game {
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
         if let kit { PeopleSkins.geometries(kit, into: &out) }
         if let neighbors { out[Neighbors.KEY] = neighbors.geometry() }
+        if paparazzi?.shooting ?? false { out[Shooter.KEY] = Shooter.geometry }
+        if let pigeons { out[PigeonKeeper.KEY] = pigeons.geometry() }
         // The special riders' glyphs, while one is up (Game/RiderGlyph.swift).
         for slot in fares?.slots ?? [] {
             guard slot.marker.groupVisible, let kind = slot.marker.glyph else { continue }
@@ -2066,6 +2086,7 @@ final class Game {
             out["boat-wake"] = InstanceSet(count: wake.alphas.count, matrices: wake.matrices, colors: [], alphas: wake.alphas)
         }
         for flock in flocks { out.merge(flock.instances()) { a, _ in a } }
+        if let pigeons { out.merge(pigeons.instances()) { a, _ in a } }
         if let parts { out.merge(parts.slobber.instances()) { a, _ in a } }
         if let story { out.merge(story.instances()) { a, _ in a } }   // story: the cash trail
         if let offDuty { out.merge(offDuty.instances()) { a, _ in a } }   // Santa's presents

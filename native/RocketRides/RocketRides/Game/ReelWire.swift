@@ -168,7 +168,7 @@ final class ReelWire {
         bare()
         hidden = slots.flatMap { s in kit?.children(of: s).filter { ReelWire.MARKS.contains($0.name) } ?? [] }
         for name in ["parcel-board", "parcel-flight", "route-line"] + (0..<16).map({ "squawk-note-\($0)" })
-            + (0..<5).map({ "squawk-ring-\($0)" }) + (0..<6).map({ "paparazzi-flash-\($0)" }) {
+            + (0..<5).map({ "squawk-ring-\($0)" }) + (0..<16).map({ "paparazzi-flash-\($0)" }) {
             hidden += kit?.all(name) ?? []
         }
         reel.start()

@@ -136,10 +136,10 @@ const FLAP_SWELL = 0.62;
 // −0.63, so the wing disappears into the bird's own outline and the walking silhouette is the body.
 // (Both in the model's own units, before `BIRD_SCALE` — it moves them together, so an angle picked
 // against those two numbers stays right at any size.)
-const FOLD_SWEEP = 1.45;
+export const FOLD_SWEEP = 1.45;
 // Dropped far enough to sit beside the back rather than on top of it, which is what keeps the two
 // wings from meeting in a flat line down the spine.
-const FOLD_DROOP = -0.25;
+export const FOLD_DROOP = -0.25;
 
 // --- Fades -----------------------------------------------------------------------
 // Distance from where they took off, solid to gone. They are still climbing when they reach the

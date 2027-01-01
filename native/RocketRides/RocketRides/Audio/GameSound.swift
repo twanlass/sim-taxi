@@ -243,6 +243,8 @@ final class GameSound {
             let m = f.centre()
             return (f.state.flights, f.state.landings, (f.state.launch.x, f.state.launch.z), (m.x, m.z))
         }
+        // The rooftop's, in the same two recordings.
+        if let p = game.pigeons { c.flocks.append((p.state.flights, p.state.landings, (p.anchor.x, p.anchor.z), (p.anchor.x, p.anchor.z))) }
         if let b = game.drawbridge { c.bridge = (b.state.phase, b.span.cx, (b.span.z0 + b.span.z1) / 2) }
         if let fx = game.fx {
             let p = fx.flyover

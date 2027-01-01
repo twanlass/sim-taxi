@@ -258,7 +258,7 @@ final class Person {
         body?.plumb(group.quaternion)
     }
     /// A solved pose, standing on the spot. `yaw` is left to whoever placed the figure.
-    private func strike(_ p: BlockPose) {
+    func strike(_ p: BlockPose) {
         group.position = T3Vec(0, 0, 0)
         group.rotation = T3Vec(0, group.rotation.y, 0)
         group.setScalar(1)

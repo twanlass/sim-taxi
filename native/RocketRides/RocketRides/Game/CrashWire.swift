@@ -582,6 +582,7 @@ final class CrashWire {
 
     /// `crushLanding` (L4222-4255): Big Air came down on a car.
     private func crushLanding(_ e: CrushEvent) {
+        game.shell?.smashed("car")
         if e.airborne { crushOwed = true } else if !gameOver { landCombo("crush") }
         crushSlowMo.start(nowMs)
         reels?.spotter.crushed(simClock, 1 + e.splash.count)
@@ -621,6 +622,7 @@ final class CrashWire {
         // The crash's crunch, short of a wreck's, with the crush's own haptic.
         game.onCrashCue?(.crushBang(gain: 0.4, rate: 1.25))
         if !gameOver { landCombo("flat") }
+        game.shell?.smashed("car")
     }
 
     /// `crushBang` (L4208-4221).

@@ -35,6 +35,7 @@ import { createPoliceYard } from '../src/city/policestation.js';
 import { BASE as LOT_BASE } from '../src/city/lots/kits.js';
 import { createBillboard } from '../src/city/billboard.js';
 import { createCrane } from '../src/city/crane.js';
+import { createPigeonLoft } from '../src/city/pigeonloft.js';
 import { planFences } from '../src/city/fences.js';
 import { STREET_KINDS, createPlacedProps } from '../src/city/placedprops.js';
 import { createFences } from '../src/game/fencesmash.js';
@@ -131,6 +132,7 @@ export function buildCity(seed) {
   add('chainlink', createChainlink(LOT_BASE)?.mesh);
   city.billboards.forEach((b, i) => add(`billboard-${i}`, createBillboard(b).group));
   if (city.crane) add('crane', createCrane(city.crane, makeRng(seed + 547)).group);
+  if (city.loft) add('pigeon-loft', createPigeonLoft(city.loft).mesh);
   if (layout.roadsideBlock) {
     const create = roadsideKind(seed) === 'gas' ? createGasStation : createCarWash;
     add('roadside', create(layout.roadsideBlock, makeRng(seed + 141)).group);

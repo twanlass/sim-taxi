@@ -14,7 +14,7 @@ import { firstShift, planned } from './shiftplan.js';
  * riders that maybe require different drive styles". The first ones, and the order they are built:
  *
  *   group   2 or 3 friends on one kerb, all going to the same place — "we'll have 2-3 people on
- *           the curb waiting". One stop counts 2 or 3 toward the shift's quota, and each pays.
+ *           the curb waiting". One stop, one drop-off toward the shift's quota, and it pays more.
  *   thrill  a thrill seeker. They get in shouting a move and won't say where they are going until
  *           you land it — "you have to complete said combo before their dropoff location appears".
  *           Then the drop-off appears and they tip big. A detour that costs shift clock.
@@ -87,20 +87,29 @@ export const PARTY_SIZES = Object.freeze([2, 3]);
  * never diagonally into the block.
  */
 export const PARTY_SPACING = 1.8;
-/** Each rider in a group pays the trip's ordinary price — a full cab is a full fare per seat. */
-export const partyPay = (value, party) => value * party;
+/**
+ * What a group's stop pays, as a multiple of the trip's ordinary price (Tyler, 2027-01-01: "1.5x for 2 and
+ * 3x for 3"). The stop is one drop-off toward the quota, like anyone's.
+ */
+const PARTY_MULT = Object.freeze({ 2: 1.5, 3: 3 });
+export const partyPay = (value, party) => Math.round(value * PARTY_MULT[party]);
 
 // --- Thrill seeker ------------------------------------------------------------------------------
 
+/** How many things a thrill seeker wants smashed. One is an accident: there is a post box on most blocks. */
+export const THRILL_SMASHES = 3;
 /**
- * The moves a thrill seeker asks for, by the combo key main.js lands them under
- * (game/combometer.js), and what they shout. Only moves a Joystick player can land anywhere on the
- * island: a drift needs a corner and some speed, a Big Air any arched bridge or ramp (a Mega Air off
- * the drawbridge counts too — `accepts`).
+ * The moves a thrill seeker asks for, by the key main.js lands them under, what they shout, and how
+ * many it takes (`need`). Three and no more (Tyler, 2027-01-01: "Keep it simple, just those 3"):
+ *
+ *   launch  a Big Air off a ramp truck or an arched bridge (a Mega Air off the drawbridge counts too).
+ *   smash   anything that breaks: a post box, a hot dog cart, a fence (main.js `smashed`).
+ *   drift   only while the taxi wears the Chromies (`chromies`), which are what a drift pays on.
  */
 export const THRILL_MOVES = Object.freeze([
-  { key: 'drift', ask: 'Drift for me!', accepts: ['drift'] },
-  { key: 'launch', ask: 'Show me a Big Air!', accepts: ['launch', 'megaair'] },
+  { key: 'drift', ask: 'Drift for me!', accepts: ['drift'], need: 1, chromies: true },
+  { key: 'launch', ask: 'Show me a Big Air!', accepts: ['launch', 'megaair'], need: 1 },
+  { key: 'smash', ask: `Smash ${THRILL_SMASHES} things!`, accepts: ['smash'], need: THRILL_SMASHES },
 ]);
 /** The tip for landing it, as a multiple of the trip's price. */
 export const THRILL_TIP = 2;
@@ -159,7 +168,7 @@ export function createSpecialRiders({ rng, forced = FORCED, off = SPECIALS_OFF }
     },
     /** A party size and a thrill move, drawn at spawn off the same stream. */
     partySize: () => rng.pick(PARTY_SIZES),
-    thrillMove: () => rng.pick(THRILL_MOVES),
+    thrillMove: ({ chromies = false } = {}) => rng.pick(THRILL_MOVES.filter((m) => chromies || !m.chromies)),
     reset() { Object.assign(state, { shift: 0, given: 0, last: null, dealt: [] }); },
   };
 }

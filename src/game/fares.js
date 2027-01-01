@@ -1116,6 +1116,8 @@ export function createFareSystem(rng, scene, {
   looksRng = makeRng(60),
   // A kind to force on every eligible spawn, for the tools (undefined: the URL's `?special=`).
   forceSpecial = undefined,
+  // Whether the taxi wears the Chromies: a thrill seeker only asks for a drift if it does.
+  chromies = () => false,
 } = {}) {
   const state = {
     // Active fares, newest last. At most MAX_FARES, and up to MAX_FARES - 1 of them can be
@@ -1731,12 +1733,13 @@ export function createFareSystem(rng, scene, {
       stage: 'waiting',
       vip,
       special,
-      // A group's head count, leader included (1 for everyone else) — what the drop-off counts
-      // toward the shift's quota.
+      // A group's head count, leader included (1 for everyone else): what the fare pays by.
       party: special === 'group' ? specials.partySize() : 1,
       // A thrill seeker's move (specialriders.js THRILL_MOVES), and whether the drop-off is still
       // theirs to name — `veiled` until the move lands or they give up (`nameDropoff`).
-      thrill: special === 'thrill' ? specials.thrillMove() : null,
+      thrill: special === 'thrill' ? specials.thrillMove({ chromies: chromies() }) : null,
+      // How many times it has landed so far, of the move's `need`.
+      thrillDone: 0,
       veiled: false,
       // The bank rider (see BANK_CHANCE): where they stand, and the coin. `stand` goes at pickup.
       bank,
@@ -1812,7 +1815,7 @@ export function createFareSystem(rng, scene, {
     // the drop-off, because it is about how the trip gets driven (see "The combo meter").
     fare.vipMultiplier = vip ? VIP_PAYOUT : santa ? SANTA_PAYOUT : 1;
     fare.value = Math.round(priceFor(spot, fare.dropoff) * fare.vipMultiplier);
-    // A group pays per seat (specialriders.js `partyPay`).
+    // A group pays by its size (specialriders.js `partyPay`).
     if (fare.party > 1) fare.value = partyPay(fare.value, fare.party);
 
     // The clock, last: it is budgeted from the trip that was just decided, plus whatever the taxi
@@ -2283,13 +2286,19 @@ export function createFareSystem(rng, scene, {
   }
 
   /**
-   * main.js landed a combo move (`landCombo`, keyed as game/combometer.js keys them). A thrill
-   * seeker aboard who asked for it names their drop-off. Answers whether it did.
+   * main.js landed a combo move (`landCombo`, keyed as game/combometer.js keys them) or broke
+   * something (`smashed`, key 'smash'). A thrill seeker aboard who asked for it names their drop-off
+   * once it has landed `need` times, and counts down until then. Answers whether it counted.
    */
   function moveLanded(key) {
     const fare = carrying();
     if (!fare?.veiled || !fare.thrill.accepts.includes(key)) return false;
-    nameDropoff(fare, true);
+    fare.thrillDone += 1;
+    // Several in one frame (a line through the café tables) are one count, the last.
+    const said = pendingEvents.findIndex((e) => e.type === 'thrill-step');
+    if (said >= 0) pendingEvents.splice(said, 1);
+    if (fare.thrillDone >= fare.thrill.need) nameDropoff(fare, true);
+    else pendingEvents.push({ type: 'thrill-step', fare });
     return true;
   }
 
@@ -3257,8 +3266,6 @@ export function createFareSystem(rng, scene, {
             margin: fare.limit > 0 ? fare.timeLeft / fare.limit : 0,
             mult: verdict.mult,
             elapsed: state.elapsed,
-            // A group's drop-off counts once per rider (game/specialriders.js).
-            count: fare.party ?? 1,
           });
           if (next !== null) emit('wave', { wave: next });
         }
@@ -3278,7 +3285,7 @@ export function createFareSystem(rng, scene, {
       // Just short of the quota with the drop-off in sight, their ring stays for the shot to be about.
       const gap = aboard && outcome === 'missed' && nearMissOn() ? distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS : Infinity;
       const feet = aboard && !aboard.veiled && !aboard.hot   // neither has a ring to be short of
-        ? feetShort({ need: timedWave.quota(), got: timedWave.state.cleared, seats: aboard.party ?? 1, gap }) : null;
+        ? feetShort({ need: timedWave.quota(), got: timedWave.state.cleared, gap }) : null;
       // Off the board either way, with whatever still showed them: a figure caught climbing in, the
       // clock over the roof, which would hang in the air as the taxi rolls on from under it.
       if (aboard) clear(aboard);

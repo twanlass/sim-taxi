@@ -325,6 +325,10 @@ export const SHOTS = [
   // zoom. Appended, for the index reason.
   { name: 'courtyard', description: 'the courtyard block, close', target: [0, 0], zoom: 16, warmup: 12, atCourtyard: true },
   { name: 'courtyard-far', description: 'the courtyard block at play zoom', target: [0, 0], zoom: 52, warmup: 12, atCourtyard: true },
+  // The pigeon roof (city/pigeonloft.js): close on the shed and its keeper, and at play zoom, where
+  // the flock has to carry it. `__pigeonStep` films it. Appended.
+  { name: 'pigeons', description: 'the rooftop pigeon loft, close', target: [0, 0], zoom: 9, warmup: 12, atPigeons: true },
+  { name: 'pigeons-far', description: 'the rooftop pigeon loft at play zoom', target: [0, 0], zoom: 52, warmup: 12, atPigeons: true },
 ];
 
 export function getActiveShot() {
