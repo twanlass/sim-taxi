@@ -3772,8 +3772,8 @@ cyan, which a claimed rider also turns under `?roboclaim=classic` (one head only
 
 - **Group fare** (two sea green heads or three blue ones, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
   people on the curb waiting"), going to the same place. They board and get out together, the drop-off
-  counts once per rider toward the quota (`waves.delivered({ count })`). The stop pays 1.5x the trip's price for a pair and 3x
-  for three (`PARTY_MULT`; Tyler, 2027-01-01).
+  counts as one toward the quota, like anyone's (Tyler, 2027-01-01: "groups still count as 1 dropoff, they just pay more"). It pays 1.5x the trip's price for a pair and 3x
+  for three (`PARTY_MULT`).
 - **Thrill seeker** (pink lightning bolt): gets in shouting one of three things (`THRILL_MOVES`; Tyler,
   2027-01-01: "Keep it simple, just those 3") and keeps the drop-off to themselves until it lands (Tyler: "you have to
   complete said combo before their dropoff location appears"). Until then there is no ring, no

@@ -187,12 +187,12 @@ final class Waves {
     }
     /// A drop-off. `margin` is the share of the rider's clock left on arrival, `mult` the combo
     /// multiplier it paid at. Returns the new wave's number when this one cleared it, else nil.
-    /// `count` is how many riders got out (timed shifts only).
-    func delivered(margin: Double, mult: Double = 1, elapsed: Double, count: Int = 1) -> Int? {
+    /// A group is one drop-off.
+    func delivered(margin: Double, mult: Double = 1, elapsed: Double) -> Int? {
         if timed {
             // A new player's untimed first ride: it starts the first shift's clock and counts for nothing.
             if state.shiftLeft == nil { state.shiftLeft = shiftClockFor(state.wave); return nil }
-            state.cleared += count
+            state.cleared += 1
             return nil
         }
         state.heat = clamp(state.heat + HEAT_STEP + HEAT_PER_MARGIN * (clamp(margin, 0, 1) - TARGET_MARGIN) + (mult >= 2 ? HEAT_COMBO : 0), -1, 1)

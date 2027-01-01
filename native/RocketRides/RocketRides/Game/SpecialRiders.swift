@@ -3,7 +3,7 @@ import Foundation
 // game/specialriders.js: the special riders, who ask for a different way of driving and wear a glyph
 // (Game/RiderGlyph.swift) where an ordinary rider wears the pie.
 //
-//   group   2 or 3 friends on one kerb. One stop pays 1.5x or 3x (`PARTY_MULT`), each counts toward the shift's quota.
+//   group   2 or 3 friends on one kerb. One stop pays 1.5x or 3x (`PARTY_MULT`), and counts as one drop-off.
 //   thrill  shouts a move and keeps the drop-off to themselves until it lands, then tips double.
 //   celeb   two black cars of photographers come after the taxi (Game/Paparazzi.swift); lose them
 //           and they tip half as much again on top of the fare.

@@ -1733,8 +1733,7 @@ export function createFareSystem(rng, scene, {
       stage: 'waiting',
       vip,
       special,
-      // A group's head count, leader included (1 for everyone else) — what the drop-off counts
-      // toward the shift's quota.
+      // A group's head count, leader included (1 for everyone else): what the fare pays by.
       party: special === 'group' ? specials.partySize() : 1,
       // A thrill seeker's move (specialriders.js THRILL_MOVES), and whether the drop-off is still
       // theirs to name — `veiled` until the move lands or they give up (`nameDropoff`).
@@ -3267,8 +3266,6 @@ export function createFareSystem(rng, scene, {
             margin: fare.limit > 0 ? fare.timeLeft / fare.limit : 0,
             mult: verdict.mult,
             elapsed: state.elapsed,
-            // A group's drop-off counts once per rider (game/specialriders.js).
-            count: fare.party ?? 1,
           });
           if (next !== null) emit('wave', { wave: next });
         }
@@ -3288,7 +3285,7 @@ export function createFareSystem(rng, scene, {
       // Just short of the quota with the drop-off in sight, their ring stays for the shot to be about.
       const gap = aboard && outcome === 'missed' && nearMissOn() ? distanceToTarget(aboard, taxiCar) - ARRIVE_RADIUS : Infinity;
       const feet = aboard && !aboard.veiled && !aboard.hot   // neither has a ring to be short of
-        ? feetShort({ need: timedWave.quota(), got: timedWave.state.cleared, seats: aboard.party ?? 1, gap }) : null;
+        ? feetShort({ need: timedWave.quota(), got: timedWave.state.cleared, gap }) : null;
       // Off the board either way, with whatever still showed them: a figure caught climbing in, the
       // clock over the roof, which would hang in the air as the taxi rolls on from under it.
       if (aboard) clear(aboard);

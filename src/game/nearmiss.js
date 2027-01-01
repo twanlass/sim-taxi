@@ -18,11 +18,11 @@ export const NEAR_GAP = 36;
 const FEET = 4;
 
 /**
- * Was that one just short? `need` and `got` are the shift's, `seats` how many riders are aboard, and
- * `gap` how much further the taxi had to go to have dropped them off. Null, or the feet it was short by.
+ * Was that one just short? `need` and `got` are the shift's, and `gap` how much
+ * further the taxi had to go to have dropped its fare off. Null, or the feet it was short by.
  */
-export function feetShort({ need, got, seats, gap }) {
-  if (got + seats < need || gap > NEAR_GAP) return null;
+export function feetShort({ need, got, gap }) {
+  if (got + 1 < need || gap > NEAR_GAP) return null;
   return Math.max(1, Math.round(gap * FEET));
 }
 
