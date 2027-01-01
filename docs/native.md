@@ -726,7 +726,7 @@ each a Swift file of the same name in `Game/`, each traced against the web to ze
 | `game/fire.js` (seven fires, the engine, a rain-out) | `Fire.swift` | 390 315 | 0 | 1.9e-6 |
 | `game/garbage.js` (the round, two wrecks, every lane shut) | `Garbage.swift` | 849 773 | 8.9e-16 | 3.8e-6 |
 | `game/robotaxi.js` (shifts 3 to 8, 17 rams, 3 wrecks) | `RoboTaxis.swift` | 899 394 | 2.8e-13 | 3.8e-6 |
-| `game/paparazzi.js` (eight celebrities, 2 wrecks) | `Paparazzi.swift` | 57 426 | 2.8e-13 | none |
+| `game/paparazzi.js` (eight celebrities, 2 wrecks, `--run 7`) | `Paparazzi.swift` | 97 261 | 1.0e-12 | none |
 
 Node and pool diffs are float32 (the kit's precision); the tolerance is 1e-9 for state and 1e-5 for
 nodes and pools. The knock-over props (`game/streetprops.js`) came in on the integration line as
@@ -3757,10 +3757,13 @@ says which shifts have a group fare, a thrill seeker or a celebrity.
   re-bake). `FaresPose` hides it, or it hangs as a second icon over whoever has that slot. `faretrace Data/sim.json
   Data/fares.json Data/kit.bin` fails if one still shows; `... spill` in the kit's place checks that riders tipped out
   of rammed robo-taxis never share a corner.
-- **`Game/Paparazzi.swift`** is the celebrity's two black cars. They have no mesh of their own here: they
+- **`Game/Paparazzi.swift`** is the celebrity's four black cars (`-paparazzi classic` for two). They have no mesh of their own here: they
   are extra instances in the traffic's pools, past every slot traffic uses, painted black, and a wrecked
   one keeps a slot of its own so the crash replay's tape has it. The flashes are copies of the fender
-  glint's quad with a fatter core, which `Shaders.metal` reads from the node's second parameter.
+  glint's quad with a fatter core, which `Shaders.metal` reads from the node's second parameter, and so are the
+  pools of light they throw on the road. The photographer out of each side window (`Shooter`, same file) is a copy of a kit
+  suitcase wearing vertices built in code, so nothing needs baking; the crash replay puts them away, as its tape has
+  only the pools.
 - **The band wears their hue** at pickup: a special rider is marked directed as they get in, as the web's
   `dispatchToDropoff` does for every rider. The app does not do that for ordinary riders (it never has).
 - **The thrill seeker's three asks**: `THRILL_MOVES`, with main.js's `smashed` as `ShellWire.smashed` (through
@@ -3771,7 +3774,9 @@ says which shifts have a group fare, a thrill seeker or a celebrity.
 **Proof**: `tools/faretrace` has six more runs (`special*`: dealt by the shifts, then each kind forced, with
 moves landing, patience running out and a crash). The board, clocks, pay, tips, glyphs and friends match
 the web: 378 768 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
-traffic: 8 celebrities, 5 shook them off, 258 flashes, 2 wrecks; 54 343 lines, state 2.3e-13.
+traffic: 8 celebrities, each waiting at a kerb first. With four cars (2027-01-01), `--run 7` and `--run 9` match (97 261 lines and
+95 603, state 1.4e-12); 296 and 8 match for over nine minutes, until an ordinary car held at a junction sets off one frame
+later in the app. The photographers and the taxi are the same on both sides at that frame, and the cause in the traffic is not found.
 
 **Seen** in the simulator on 2026-12-26 (iPhone; Apple TV compiled only), which found what no trace can: the
 cars' slots ran past the end of the renderer's buffer, so they were never drawn (`uploadInstances` now packs

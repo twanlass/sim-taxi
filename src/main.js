@@ -8904,7 +8904,8 @@ function applyWorldPressure() {
     // A timed shift holds the road at one number of vehicles, its cops and robo-taxis among them
     // (shiftplan.js `carsFor`).
     if (wavesOn() && waves.timed && !PLAN_CLASSIC) {
-      traffic.fitCarCount(carsFor(difficulty.openingCars(), patrolsOut(), robotaxis ? shiftFleet()?.count ?? 0 : 0));
+      traffic.fitCarCount(carsFor(difficulty.openingCars(), patrolsOut(),
+        (robotaxis ? shiftFleet()?.count ?? 0 : 0) + (paparazzi?.room() ?? 0)));
     } else traffic.setCarCount(difficulty.carCount(delivered));
   }
   patrol.setCooldownRange(difficulty.policeCooldown(delivered));
@@ -12712,7 +12713,9 @@ function tick() {
   if (eventShut('race')) race?.withdraw();
   race?.update(dt);
   // After the traffic step: the photographers' bodies are posed by it.
-  paparazzi?.update(dt, fares.state.gameOver ? null : fares.carrying());
+  const star = fares.state.gameOver ? null
+    : fares.state.fares.find((f) => f.special === 'celeb' && f.stage === 'waiting') ?? null;
+  paparazzi?.update(dt, fares.state.gameOver ? null : fares.carrying(), star, star && kerbFor(star));
   raceTalk?.update(dt);
   // Up for as long as the racer is on the road — its parting word included, said as it drives off.
   if (race?.state.phase === 'waiting' && raceTalk?.isOpen()) raceTalk.hide();
