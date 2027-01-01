@@ -11582,7 +11582,10 @@ function rideToPickup() {
   check('the bonnet keeps its winding', cm.determinant() > 0);
   // The hanging bar's free end is on the road, and the end it left is bare: the tail bar is still
   // where it was, and no instance sits at the nose's rest position.
+  // Sat level, as the bar is hung for: a car pulling away rides 6° nose up, which takes a bar off its
+  // nose 0.4 clear of the road, and whether it is doing that on this frame is the draw's business.
   victim.wear.bumper.lift = 0;
+  victim.pitch = victim.pitchV = victim.cornerRoll = victim.cornerRollV = 0;
   cTraffic.update(1 / 60);
   bumpers.getMatrixAt(victim.instanceIndex * 2, cm);
   const freeEnd = new THREE.Vector3(0, -BUMPER_H_PROBE / 2, -bumperLengthProbe(CAR_W) / 2).applyMatrix4(cm);
@@ -21782,9 +21785,9 @@ let chopperOrder; // likewise
     // The checkpoint getaway (`?getaway=classic`) for everything down to the heat chase's own block:
     // the fleet's driving, the roadblocks and the arrest are shared, and measured on this one.
     setGetawayMode('classic');
-    const runEvent = ({ delivered = 5, carrying = false, cooldown = null, slip } = {}) => {
+    const runEvent = ({ delivered = 5, carrying = false, cooldown = null, slip, draw = 0 } = {}) => {
       const s2 = new THREE.Scene();
-      const t2 = createTraffic(makeRng(seed + 44), s2, 10, 18);
+      const t2 = createTraffic(makeRng(seed + 44 + draw), s2, 10, 18);
       const f2 = createFareSystem(makeRng(seed + 55), s2);
       t2.warmup(3);
       f2.state.delivered = delivered;
@@ -22588,9 +22591,10 @@ let chopperOrder; // likewise
         // pitch) every chance came on the north ring road with a queue at the next stop coming the
         // other way, 0 passes in 30 getaways, against 2-6 in 30 at three other seeds' banks. So the
         // overtake is looked for at other banks too when this one offers none, rather than resting a
-        // claim about the cops on one street's traffic.
+        // claim about the cops on one street's traffic. Up to eight: with the north row the twelve here and
+        // the 36 at three other banks offered none on one draw in five, and it stops at the first.
         let passesElsewhere = 0;
-        for (let extra = 1; extra <= 3 && passes + passesElsewhere === 0; extra++) {
+        for (let extra = 1; extra <= 8 && passes + passesElsewhere === 0; extra++) {
           const sx = seed + extra * 101;
           const xLayout = nativeLayout(sx);
           const xBank = createBuildings(makeRng(sx + 22), xLayout).bank;
@@ -22897,9 +22901,11 @@ let chopperOrder; // likewise
           // lands right on the next hold line, where the taxi stopped mid-box on one draw of this
           // city's traffic (a first cut of the double graveyard) and gridlocked the cops behind it.
           // So it also has to be a car length into its street: on the wider pitch it stopped a unit past
-          // the next junction instead, its tail in the box, to the same end.
+          // the next junction instead, its tail in the box, to the same end. And 9 units into it, room for
+          // a car to pull in behind: a car length left the one waiting to follow it stuck at the corner,
+          // and the cops behind that one, for no police at all in 3 scenes of 96 (0 of 96 at 9).
           if (watch && Math.hypot(t5.taxi.x - J5.x, t5.taxi.z - J5.z) > 16 && t5.taxi.state === 'drive'
-            && t5.taxi.s > CAR_LEN + 1) t5.taxi.braking = true;
+            && t5.taxi.s > 9) t5.taxi.braking = true;
           t5.update(1 / 60);
           rob5.update(1 / 60);
           f5.update(1 / 60, t5.taxi);
@@ -23242,13 +23248,25 @@ let chopperOrder; // likewise
       }
       check('a bite pops the nose up and puts it back down', nose > 0.5 && ht.taxi.chompT === null
         && Math.abs(ht.taxiGroup.rotation.z) < 0.15, `nose ${nose.toFixed(2)}, then ${ht.taxiGroup.rotation.z.toFixed(2)}`);
-      const range = () => ht.policeCars.filter((c) => c.spooked)
-        .reduce((sum, c, _, all) => sum + Math.hypot(c.x - ht.taxi.x, c.z - ht.taxi.z) / all.length, 0);
-      hr.spook();
-      const from = range();
-      for (let f = 0; f < 330; f++) { ht.update(1 / 60); hr.update(1 / 60); }
-      // (Or are already most of the island away: the draw decides where the fleet is when it bites.)
-      check('scared cops drive away from the taxi', range() > Math.min(from + 10, Math.max(from, 50)), `${from.toFixed(0)} -> ${range().toFixed(0)} units`);
+      const flee = (rob, sim) => {
+        const range = () => sim.policeCars.filter((c) => c.spooked)
+          .reduce((sum, c, _, all) => sum + Math.hypot(c.x - sim.taxi.x, c.z - sim.taxi.z) / all.length, 0);
+        rob.spook();
+        const from = range();
+        for (let f = 0; f < 330; f++) { sim.update(1 / 60); rob.update(1 / 60); }
+        return { from, to: range() };
+      };
+      // Eight getaways, averaged. One at a time, a cop that has to come round the block first gets less
+      // than ten units clear in the 5.5 s on 5 draws of 24, the same on the map before the north row.
+      const fled = [flee(hr, ht)];
+      for (let draw = 1; draw < 8; draw++) {
+        const { rob, traffic: sim } = runEvent({ draw });
+        for (let f = 0; f < 540; f++) { sim.update(1 / 60); rob.update(1 / 60); }
+        fled.push(flee(rob, sim));
+      }
+      const mean = (key) => fled.reduce((sum, run) => sum + run[key], 0) / fled.length;
+      check('scared cops drive away from the taxi', mean('to') > mean('from') + 10,
+        `${mean('from').toFixed(0)} -> ${mean('to').toFixed(0)} units over ${fled.length} getaways (${fled.map((run) => `${run.from.toFixed(0)}-${run.to.toFixed(0)}`).join(', ')})`);
       const oiled = ht.policeCars.find((c) => c.spooked && !c.crashed);
       const took = hr.spunOut(oiled);
       for (let f = 0; f < 60; f++) hr.update(1 / 60);
