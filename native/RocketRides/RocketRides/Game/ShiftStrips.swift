@@ -68,7 +68,8 @@ enum Fresh: CaseIterable, Equatable {
 }
 
 struct StripNews: Equatable {
-    enum Kind: Equatable { case next, done, failed }
+    /// `event`: an off-duty event out of time, the red pair small in the middle, until a tap.
+    enum Kind: Equatable { case next, done, failed, event }
     var kind: Kind
     var shift: Int
     /// A run's first shift is plain "SHIFT 1".
@@ -79,12 +80,18 @@ struct StripNews: Equatable {
     var earned = 0
     /// What a next shift brings for the first time, in place of "Ready?".
     var fresh: Fresh? = nil
+    /// An event's own headline and line.
+    var said = "", under = ""
 
+    static func event(_ said: String, _ under: String) -> StripNews {
+        StripNews(kind: .event, shift: 0, need: 0, said: said, under: under)
+    }
     var title: String {
         switch kind {
         case .next: return first ? "SHIFT \(shift)" : "NEXT: SHIFT \(shift)"
         case .done: return "SHIFT COMPLETE!"
         case .failed: return "SHIFT FAILED!"
+        case .event: return said
         }
     }
     var edition: String { kind == .next ? "Morning edition" : kind == .done ? "Good news edition" : "Bad news edition" }
@@ -94,6 +101,7 @@ struct StripNews: Equatable {
         case .next: return fresh?.name ?? "Ready?"
         case .done: return "Shift \(shift)"
         case .failed: return "\(need - got <= 2 ? "Just " : "")\(riders(need - got)) short!"
+        case .event: return under
         }
     }
     var clock: String { StripNews.mmss(seconds) }
@@ -103,6 +111,7 @@ struct StripNews: Equatable {
         case .next: return "\(first ? "" : "Next: ")Shift \(shift). \(fresh.map { "New this shift: \($0.name). " } ?? "")\(riders(need)) in \(clock). Tap to continue."
         case .done: return "Shift \(shift) complete. \(got) of \(riders(need)), $\(earned) earned."
         case .failed: return "Shift \(shift) failed. \(got) of \(riders(need))."
+        case .event: return "\(said) \(under). Tap to continue."
         }
     }
 }
@@ -130,7 +139,7 @@ final class ShiftStrips {
         guard var c = card else { return }
         c.ms += ms
         if !c.leaving {
-            let hold = c.news.kind == .next ? Double.infinity : c.news.kind == .done ? StripBeats.holdDone : StripBeats.holdFailed
+            let hold = c.news.kind == .next || c.news.kind == .event ? Double.infinity : c.news.kind == .done ? StripBeats.holdDone : StripBeats.holdFailed
             if c.ms >= hold { c.leftAt = c.ms }
         }
         card = c.ms >= c.leftAt + StripBeats.out ? nil : c

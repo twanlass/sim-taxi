@@ -3463,6 +3463,7 @@ when they are picked up. A new player has heard it from the tutorial by then, so
 | Next shift | yellow, "NEXT: SHIFT 3" ("SHIFT 1" for a run's first) | "Ready?" or what is new this shift, riders needed, the clock | on a tap |
 | Made | green, "SHIFT COMPLETE!" | "Shift 2", riders 4/4 counting up, cash landing on the pile | by itself after 3.4 s, or on a tap |
 | Missed | red, "SHIFT FAILED!" | "Just 1 rider short!", riders 4/5 in red and shaking, the run's cash | after 2.4 s, to [the front page](#the-front-page) |
+| Off-duty event out of time | red and small, "OUT OF TIME!" | "1 of 5 letters" | on a tap |
 
 "Just" is only for one or two short. A tap counts from 1.3 s in (`STRIP_BEATS.arm`): sooner, the thumb
 still driving at the buzzer would take them down unread. The failed strips come 0.7 s after the buzzer, once the
@@ -3635,8 +3636,16 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   90 s). Out of time, the rest drop through the road at no cost. The letters are
   solid white and turn once in 7 s (`TURN_SECS`). The same letters, small, fill in at the bottom center, in the place of the break's Shop button (game/letterword.js,
   drawn on 2D canvases): those rock, since a full turn shows a letter's back half the time, and go once round as they are
-  taken. The time left stands where a shift's does, on the front page scrap with "Letters" for the
-  count (`timer` in game/shiftpaper.js; Tyler, 2026-12-30): red from 20 s, the 3D clock from 10, sprung open at nought.
+  taken. The time left stands where a shift's does, on the front page scrap, with a white D and the letters got for the
+  rider and the count: "0:44 | D 1/5" (`timer` in game/shiftpaper.js; Tyler, 2027-01-01: "time first (like an active shift) and goal
+  second"). Red from 20 s, the 3D clock from 10, sprung open at nought. Once it is over the last time and count
+  stay (`spent`) until the next shift's strips, where "Next shift in 0:02" used to come back under the result.
+  "Out of time" comes once the clock has gone, or the words cover it. That is the failed shift's
+  red pair made small, in the middle of the screen, with "Tap to continue" at the bottom as on a shift's (`event` in game/shiftstrips.js; Tyler, 2026-12-31:
+  "almost like a mini new shift newspaper ui", and of a first cut that flew by under the timer while he drove,
+  "should be centered on the screen and have a tap to continue below it"). It stops the game until the tap, with the
+  timer left up (`body.event-strips`), and the next shift's strips come as it goes (`HUNT_BEAT`).
+  `?shiftstrips=classic` keeps the outlined words.
   The edge arrow points at the nearest one.
   `?letterhunt=classic` leaves it out.
 

@@ -1341,6 +1341,11 @@ final class Game {
         if crash?.reels?.frame(wallDt) == true { onCardFrame?(wallDt); return }
         // A finished or starting shift, once it is black: nothing steps. The radio plays on; the engine does not.
         let slow = shiftDone.scale() * shiftStart.scale() * shiftStrips.scale()
+        if slow == 0 && shiftStrips.isUp(.event) {
+            // An event's bad news: the same freeze, with nothing wiped.
+            onSound?(.still)
+            return
+        }
         if slow == 0 {
             // Last shift's paint, and at the start of the next what the break laid.
             parts?.trail.wipe()

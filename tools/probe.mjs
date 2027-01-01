@@ -27550,12 +27550,15 @@ let chopperOrder; // likewise
     hunt.update(0.1, taxi, { open: true });
     hunt.update(0.1, { ...hunt.offerAt(), air: 0 }, { open: true });
     let cold = null;
-    const running = hunt.timer()?.left;
+    const running = hunt.timer();
     for (let t = 0; t < 200 && !cold; t += 0.5) cold = hunt.update(0.5, far).find((e) => e.type === 'finished') ?? null;
-    const buzz = hunt.timer()?.left;
+    const buzz = hunt.timer();
     wait(2);
-    check('letter hunt: the shift bar counts it down, rings at nought, and is handed back',
-      running === hunt.state.limit && buzz === 0 && hunt.timer() === null, `${running}s, ${buzz}, ${hunt.timer()}`);
+    const kept = hunt.timer();
+    wait(5);
+    const reads = (t, left, spent) => t && t.left === left && t.done === 1 && t.goal === HUNT_WORD.length && t.mark === HUNT_WORD[0] && t.spent === spent;
+    check('letter hunt: the shift bar has its time and letters got, rings at nought, keeps both after, and is handed back',
+      reads(running, hunt.state.limit, false) && reads(buzz, 0, false) && reads(kept, 0, true) && hunt.timer() === null, JSON.stringify([running, buzz, kept, hunt.timer()]));
     check('letter hunt: out of time, the rest of the word goes and nothing is charged',
       cold && !cold.whole && cold.bonus === 0 && cold.got === 1 && hunt.letters.every((l) => !l.mesh.visible), JSON.stringify(cold));
   }
