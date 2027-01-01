@@ -170,7 +170,7 @@ struct PopsView: View {
         }
     }
 
-    private static let RISE_MS = HUDModel.RISE_MS
+    private static let RISE_MS = 560.0
     private static let FLY_MS = 380.0
     private static let COMBO_TALLY_MS = 520.0
 
@@ -181,28 +181,19 @@ struct PopsView: View {
         // price comes first only when the meter is on screen, which it is not on the default path
         // (it rides the hidden fuel gauge, `body.fuel-bottomless`), so the tally starts as the pop lands.
         let combo = e.tallyTo != nil
-        // A group is counted out first, a rider a beat.
-        let seatMs = Double(e.seats - 1) * HUDModel.SEAT_BEAT_MS
-        let tallyAt = PopsView.RISE_MS + seatMs
-        let counting = ms >= PopsView.RISE_MS && ms < tallyAt
-        let beat = max(0, ms - PopsView.RISE_MS) / HUDModel.SEAT_BEAT_MS
-        let seat = min(e.seats, 2 + Int(beat))
-        let flyAt = combo ? tallyAt + PopsView.COMBO_TALLY_MS + 380 : tallyAt
+        let tallyAt = PopsView.RISE_MS
+        let flyAt = combo ? tallyAt + PopsView.COMBO_TALLY_MS + 380 : PopsView.RISE_MS
         let rise = min(1, ms / PopsView.RISE_MS)
         let fly = e.wipe != nil ? 0 : min(1, max(0, (ms - flyAt) / PopsView.FLY_MS))
         let flown = CubicBezier.easeInOut(fly)
         let target = e.to ?? counter
         let tally = min(1, max(0, (ms - tallyAt) / PopsView.COMBO_TALLY_MS))
-        let punch: Double = combo && ms >= tallyAt && ms < flyAt
-            ? Keyframes.whole(tally, .easeOut, [(0, 1), (0.18, 1.45), (0.45, 0.92), (0.7, 1.06), (1, 1)])
-            : counting ? Keyframes.whole(beat - floor(beat), .easeOut, [(0, 1), (0.3, 1.2 + 0.12 * Double(seat)), (1, 1)]) : 1
+        let punch = combo && ms >= tallyAt && ms < flyAt
+            ? Keyframes.whole(tally, .easeOut, [(0, 1), (0.18, 1.45), (0.45, 0.92), (0.7, 1.06), (1, 1)]) : 1
         let opacity = ms < PopsView.RISE_MS ? Keyframes.whole(rise, .rise, [(0, 0), (0.35, 1), (1, 1)]) : ms < flyAt ? 1 : 1 - flown
         let scale = (ms < PopsView.RISE_MS ? Keyframes.whole(rise, .rise, [(0, 0.7), (0.35, 1.12), (1, 1)]) : ms < flyAt ? punch : 1 - 0.45 * flown)
         let lift = ms < PopsView.RISE_MS ? Keyframes.whole(rise, .rise, [(0, 10), (0.35, 0), (1, 0)]) : 0
         let text: String = {
-            if e.seats > 1, ms >= PopsView.RISE_MS, ms < tallyAt || !combo {
-                return "$\(HUDModel.seatShare(combo ? e.tallyFrom : e.amount, e.seats, seat))"
-            }
             guard let to = e.tallyTo, ms >= tallyAt else { return e.text }
             let eased = 1 - pow(1 - tally, 3)
             return "$\(Int((Double(e.tallyFrom) + Double(to - e.tallyFrom) * eased).rounded()))"

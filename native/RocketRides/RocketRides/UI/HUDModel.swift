@@ -478,22 +478,9 @@ final class HUDModel: ObservableObject {
         var tallyFrom = 0
         /// What it pays, for the bills it comes apart into, and that wipe once it has begun.
         var amount = 0
-        /// A group's head count: the price opens on the first one's share and punches up for each of the rest (main.js `countSeats`).
-        var seats = 1
         var wipe: (began: Date, ms: Double)? = nil
     }
     @Published var earnings: [Earning] = []
-    static let RISE_MS = 560.0, SEAT_BEAT_MS = 300.0
-    /// What the first `n` of `seats` pay of `amount` (`seatShare`).
-    static func seatShare(_ amount: Int, _ seats: Int, _ n: Int) -> Int { Int((Double(amount * n) / Double(seats)).rounded()) }
-    /// The last group dropped off, whose riders the shift's count ticks over one at a time (`seatsOwed`).
-    private var groupPaid: (wave: Int, seats: Int, began: Date)? = nil
-    func payGroup(wave: Int, seats: Int) { groupPaid = seats > 1 ? (wave, seats, Date()) : nil }
-    func seatsOwed(wave: Int, at now: Date = Date()) -> Int {
-        guard let g = groupPaid, g.wave == wave else { return 0 }
-        let beats = Int(floor((now.timeIntervalSince(g.began) * 1000 - HUDModel.RISE_MS) / HUDModel.SEAT_BEAT_MS)) + 1
-        return max(0, g.seats - 1 - max(0, beats))
-    }
 
     struct Label: Identifiable {
         let id: Int
@@ -562,19 +549,19 @@ final class HUDModel: ObservableObject {
 
     /// main.js `popEarning(amount, to)` (L6193): "$12" pops mid-screen (centre, 42% down), holds
     /// 560 ms, flies to the counter in 380 ms, then the counter rolls to `money`. Negative is a charge.
-    func popEarning(_ amount: Int, to: CGPoint? = nil, seats: Int = 1, size: CGSize) {
-        earnings.append(Earning(id: nextId(), text: amount < 0 ? "−$\(-amount)" : "$\(HUDModel.seatShare(amount, seats, 1))",
+    func popEarning(_ amount: Int, to: CGPoint? = nil, size: CGSize) {
+        earnings.append(Earning(id: nextId(), text: amount < 0 ? "−$\(-amount)" : "$\(amount)",
                                 color: amount < 0 ? UIPalette.charge : UIPalette.earn,
-                                start: CGPoint(x: size.width / 2, y: size.height * 0.42), began: Date(), to: to, up: amount >= 0, amount: amount, seats: seats))
+                                start: CGPoint(x: size.width / 2, y: size.height * 0.42), began: Date(), to: to, up: amount >= 0, amount: amount))
     }
 
     /// main.js `popComboPayout(fare)` (L6321): `$base` pops, rolls up to `fare.value` in the combo
     /// colour, then flies home. (The web also flies a copy of the combo meter into the figure; the
     /// meter is not on screen on the default path, so that part is not drawn.)
-    func popComboPayout(base: Int, total: Int, seats: Int = 1, size: CGSize) {
-        earnings.append(Earning(id: nextId(), text: "$\(HUDModel.seatShare(base, seats, 1))", color: UIPalette.earn,
+    func popComboPayout(base: Int, total: Int, size: CGSize) {
+        earnings.append(Earning(id: nextId(), text: "$\(base)", color: UIPalette.earn,
                                 start: CGPoint(x: size.width / 2, y: size.height * 0.42), began: Date(), to: nil, up: true,
-                                tallyTo: total, tallyFrom: base, amount: total, seats: seats))
+                                tallyTo: total, tallyFrom: base, amount: total))
     }
 
     /// Called by the earnings layer when a pop reaches the counter (`rollMoneyTo(fares.state.money, up)`).

@@ -3773,9 +3773,7 @@ cyan, which a claimed rider also turns under `?roboclaim=classic` (one head only
 - **Group fare** (two sea green heads or three blue ones, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
   people on the curb waiting"), going to the same place. They board and get out together, the drop-off
   counts once per rider toward the quota (`waves.delivered({ count })`). The stop pays 1.5x the trip's price for a pair and 3x
-  for three (`partyMult`; Tyler, 2027-01-01, who cut a first try at 3x and 5x with the number over their heads: "Keep the ui simple"). At the drop-off the
-  price opens on one rider's share and punches up for each of the rest, 0.3 s apart, with the shift's count ticking over
-  beside it (`countSeats` in main.js); the sim counts them all at once. `?grouppay=classic` is a fare per seat (2x, 3x) in one lump sum.
+  for three (`PARTY_MULT`; Tyler, 2027-01-01).
 - **Thrill seeker** (pink lightning bolt): gets in shouting one of three things (`THRILL_MOVES`; Tyler,
   2027-01-01: "Keep it simple, just those 3") and keeps the drop-off to themselves until it lands (Tyler: "you have to
   complete said combo before their dropoff location appears"). Until then there is no ring, no

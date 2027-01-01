@@ -278,14 +278,6 @@ final class GameSound {
     /// A drop-off paid at the combo meter: the tally's buzz (`popComboPayout`, L6346). The meter is
     /// not on screen on the default path, so the tally runs at once.
     func comboPayout() { sound.haptic("perfect") }
-    /// A group's drop-off counted out (main.js `countSeats`): a buzz for each rider after the first.
-    func seatsPaid(_ seats: Int) {
-        for n in 0..<(seats - 1) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + (HUDModel.RISE_MS + Double(n) * HUDModel.SEAT_BEAT_MS) / 1000) { [weak self] in
-                self?.sound.haptic("fare-out")
-            }
-        }
-    }
 
     /// One line of the backstory read out (`speakBackstory`, L8371): the voice's length, or nil to
     /// tell it in text alone. The line before it is cut.

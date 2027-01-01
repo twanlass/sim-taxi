@@ -186,7 +186,7 @@ import { createRoboDebug } from './game/robodebug.js';
 import { FLEET_LOOKS } from './geometry/robofleet.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
 import { createPaparazzi } from './game/paparazzi.js';
-import { CELEB_TIP, SPECIALS_OFF, FORCED as FORCED_SPECIAL, perShift as specialsPerShift, GROUP_PAY_CLASSIC } from './game/specialriders.js';
+import { CELEB_TIP, SPECIALS_OFF, FORCED as FORCED_SPECIAL, perShift as specialsPerShift } from './game/specialriders.js';
 import { createSpeech } from './game/speech.js';
 import { MARKER_BASE } from './game/faremarker.js';
 import { createFlatbed } from './game/flatbed.js';
@@ -8180,7 +8180,7 @@ function showWaveHud() {
     const quotaOf = waves.timed ? timedQuotaFor : quotaFor;
     shiftBar.set(breakLeft > 0
       ? { shift: wave, done: quotaOf(prev), quota: quotaOf(prev), breakSecs: Math.ceil(breakLeft), event: offDutyLabel(), eventClock: offDutyClock(), timer: lunchRush?.timer() ?? santaRun?.timer() ?? letterHunt?.timer() ?? null }
-      : { shift: wave, done: Math.max(0, cleared - (seatsOwed.wave === wave ? seatsOwed.n : 0)), quota: quotaOf(wave), clock, left: clock === null ? null : shiftLeft });
+      : { shift: wave, done: cleared, quota: quotaOf(wave), clock, left: clock === null ? null : shiftLeft });
   }
   // The alarm clock's seconds, in the hand as well, while the shift is still short: the clock's own red.
   if (clock !== clockFelt) {
@@ -8664,12 +8664,12 @@ function rollMoneyTo(target, up = true, ms = 0) {
  * `to` sends it somewhere else instead, read at the moment of the flight: a street race lost pays
  * the racer, so the money flies to the car (Tyler) and the counter only rolls once it has gone.
  */
-function popEarning(amount, to = null, seats = 1) {
+function popEarning(amount, to = null) {
   const counter = counterScreenPos();
   const start = payoutScreenPos();
   const el = document.createElement('div');
   el.className = amount < 0 ? 'earning is-charge' : 'earning';
-  el.textContent = amount < 0 ? `−$${-amount}` : `$${seatShare(amount, seats, 1)}`;
+  el.textContent = amount < 0 ? `−$${-amount}` : `$${amount}`;
   el.style.left = `${start.x}px`;
   el.style.top = `${start.y}px`;
   document.body.append(el);
@@ -8681,7 +8681,7 @@ function popEarning(amount, to = null, seats = 1) {
     { opacity: 1, transform: 'translate(-50%, -50%) translateY(0)    scale(1)' },
   ], { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
 
-  rise.onfinish = () => countSeats(el, amount, seats, () => {
+  rise.onfinish = () => {
     if (amount > 0 && !to && burstIntoBills(el, amount)) return;
     // The target is resolved *at launch* rather than baked into a CSS keyframe, so a window resize
     // between deliveries still aims each flight at where the counter actually is now — and a car
@@ -8699,37 +8699,8 @@ function popEarning(amount, to = null, seats = 1) {
       el.remove();
       rollMoneyTo(fares.state.money, amount >= 0);
     };
-  });
-}
-
-/**
- * A group pays one after another (Tyler, 2027-01-01, on making them worth a detour): the price opens on the
- * first rider's share and punches up once for each of the rest, and the shift's count ticks over with it
- * (`seatsOwed`, read in `showWaveHud`). One lump sum looked like any other fare's. `done` runs at once for a
- * rider alone.
- */
-const SEAT_BEAT_MS = 300;
-let seatsOwed = { wave: 0, n: 0 };
-const seatShare = (amount, seats, n) => Math.round((amount * n) / seats);
-function countSeats(el, amount, seats, done) {
-  let n = 1;
-  const next = () => {
-    if (n >= seats) { done(); return; }
-    n += 1;
-    seatsOwed.n = Math.max(0, seatsOwed.n - 1);
-    el.textContent = `$${seatShare(amount, seats, n)}`;
-    haptic('fare-out');
-    el.animate([
-      { transform: 'translate(-50%, -50%) scale(1)' },
-      { transform: `translate(-50%, -50%) scale(${1.2 + 0.12 * n})`, offset: 0.3 },
-      { transform: 'translate(-50%, -50%) scale(1)' },
-    ], { duration: SEAT_BEAT_MS, easing: 'ease-out' });
-    setTimeout(next, SEAT_BEAT_MS);
   };
-  next();
 }
-/** The seats of a drop-off still to be counted out on screen. */
-const partySeats = (fare) => (GROUP_PAY_CLASSIC ? 1 : fare.party ?? 1);
 
 /**
  * A payout's number comes apart into banknotes that fly up and land on the pile beside the counter
@@ -8848,8 +8819,7 @@ function popComboPayout(fare) {
   const start = payoutScreenPos();
   const el = document.createElement('div');
   el.className = 'earning';
-  const seats = partySeats(fare);
-  el.textContent = `$${seatShare(base, seats, 1)}`;
+  el.textContent = `$${base}`;
   el.style.left = `${start.x}px`;
   el.style.top = `${start.y}px`;
   document.body.append(el);
@@ -8888,7 +8858,7 @@ function popComboPayout(fare) {
     { opacity: 0, transform: at(0.7, 10) },
     { opacity: 1, transform: at(1.12), offset: 0.35 },
     { opacity: 1, transform: at(1) },
-  ], { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }).onfinish = () => countSeats(el, base, seats, () => {
+  ], { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }).onfinish = () => {
     // Lift the meter off the HUD. Measured now rather than at the drop-off: it may have moved.
     const meter = comboTag.el;
     const from = meter && !meter.classList.contains('is-off-job') ? meter.getBoundingClientRect() : null;
@@ -8917,7 +8887,7 @@ function popComboPayout(fare) {
       fly.remove();
       tally();
     };
-  });
+  };
 }
 
 /**
@@ -13073,9 +13043,8 @@ function tick() {
       sfx?.play('doorOpen');
       sfx?.play('doorClose', { delay: 0.7 });
       comboTag.lingerUntil = performance.now() + COMBO_LINGER_MS;
-      seatsOwed = { wave: waves.state.wave, n: partySeats(fare) - 1 };
       if (fare.runs?.length) popComboPayout(fare);
-      else { popEarning(fare.value, null, partySeats(fare)); haptic('fare-out'); }
+      else { popEarning(fare.value); haptic('fare-out'); }
       // A third of a tank of boost fuel as the ordinary delivery reward — the only way any fuel
       // enters the meter otherwise. A VIP pays out bigger here too: the tank tops all the way to
       // full rather than by a third, on the same delayed pour as everything else so it reads as

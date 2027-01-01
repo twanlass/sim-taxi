@@ -3,7 +3,7 @@ import Foundation
 // game/specialriders.js: the special riders, who ask for a different way of driving and wear a glyph
 // (Game/RiderGlyph.swift) where an ordinary rider wears the pie.
 //
-//   group   2 or 3 friends on one kerb. One stop pays 1.5x or 3x (`partyMult`), each counts toward the shift's quota.
+//   group   2 or 3 friends on one kerb. One stop pays 1.5x or 3x (`PARTY_MULT`), each counts toward the shift's quota.
 //   thrill  shouts a move and keeps the drop-off to themselves until it lands, then tips double.
 //   celeb   two black cars of photographers come after the taxi (Game/Paparazzi.swift); lose them
 //           and they tip half as much again on top of the fare.
@@ -23,7 +23,7 @@ func perShift(_ shift: Int) -> Int { ShiftPlan.planned(.vips, shift) }
 
 /// palette.js `specialGroup2`, `specialGroup3`, `specialThrill`, `specialCeleb`, `paparazziBody`, `paparazziFlash`.
 enum SpecialPalette {
-    static let group2 = "#1DBE94", group3 = "#3D7BFF", thrill = "#FF3D9A", celeb = "#FFB020", pay = "#FFFFFF"
+    static let group2 = "#1DBE94", group3 = "#3D7BFF", thrill = "#FF3D9A", celeb = "#FFB020"
     static let paparazziBody = "#1C1E23", paparazziFlash = "#F2F6FF"
 }
 
@@ -46,11 +46,9 @@ func markOf(_ fare: Fare) -> SpecialMark? {
 let PARTY_SIZES = [2, 3]
 /// How far a friend stands from the leader, along one of the corner's two kerbs.
 let PARTY_SPACING = 1.8
-/// What a group's stop pays as a multiple of the trip's price (specialriders.js `partyMult`).
-/// `-grouppay classic` is a fare a seat, paid in one lump sum.
-let GROUP_PAY_CLASSIC = UserDefaults.standard.string(forKey: "grouppay") == "classic"
-func partyMult(_ party: Int) -> Double { GROUP_PAY_CLASSIC ? Double(party) : [2: 1.5, 3: 3][party] ?? Double(party) }
-func partyPay(_ value: Double, _ party: Int) -> Double { (value * partyMult(party)).rounded() }
+/// What a group's stop pays as a multiple of the trip's price (specialriders.js `PARTY_MULT`).
+private let PARTY_MULT = [2: 1.5, 3: 3]
+func partyPay(_ value: Double, _ party: Int) -> Double { (value * PARTY_MULT[party]!).rounded() }
 
 /// A move a thrill seeker asks for: the keys that satisfy it, what they shout, how many it takes, and
 /// whether it is only asked for while the taxi wears the Chromies.

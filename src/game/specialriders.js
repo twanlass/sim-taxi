@@ -89,15 +89,10 @@ export const PARTY_SIZES = Object.freeze([2, 3]);
 export const PARTY_SPACING = 1.8;
 /**
  * What a group's stop pays, as a multiple of the trip's ordinary price (Tyler, 2027-01-01: "1.5x for 2 and
- * 3x for 3. No number above the rider icon", of a first try at 3x and 5x with the number over their heads).
- * Each rider counts one toward the quota whatever they pay. `?grouppay=classic` is a fare per seat, 2x and
- * 3x, paid in one lump sum.
+ * 3x for 3"). Each rider counts one toward the quota whatever they pay.
  */
-export const GROUP_PAY_CLASSIC = ((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('grouppay') : null)
-  ?? globalThis.process?.env?.GROUPPAY) === 'classic';
 const PARTY_MULT = Object.freeze({ 2: 1.5, 3: 3 });
-export const partyMult = (party) => (GROUP_PAY_CLASSIC ? party : PARTY_MULT[party] ?? party);
-export const partyPay = (value, party) => Math.round(value * partyMult(party));
+export const partyPay = (value, party) => Math.round(value * PARTY_MULT[party]);
 
 // --- Thrill seeker ------------------------------------------------------------------------------
 
