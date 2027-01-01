@@ -27492,7 +27492,8 @@ let chopperOrder; // likewise
   w.state.shiftLeft = 0.01;
   w.tick(1, 50);
   const outcome = w.buzzer({ elapsed: 50 });
-  w.delivered({ elapsed: 55, count: 2 });
+  w.delivered({ elapsed: 54 });
+  w.delivered({ elapsed: 55 });
   const carried = w.state.cleared;
   const before = w.breakLeft(55);
   for (let t = 55; t < 115; t += 1) w.holdBreak(1, t + 1);
@@ -27582,8 +27583,8 @@ let chopperOrder; // likewise
     }
   }
   check('timed shifts: just short is one drop-off away and in sight, and the taxi never rolls into its reach',
-    feetShort({ need: 3, got: 2, seats: 1, gap: 8 }) === 32 && feetShort({ need: 3, got: 1, seats: 1, gap: 8 }) === null
-      && feetShort({ need: 3, got: 1, seats: 2, gap: 0.05 }) === 1 && feetShort({ need: 3, got: 2, seats: 1, gap: NEAR_GAP + 1 }) === null
+    feetShort({ need: 3, got: 2, gap: 8 }) === 32 && feetShort({ need: 3, got: 1, gap: 8 }) === null
+      && feetShort({ need: 3, got: 2, gap: 0.05 }) === 1 && feetShort({ need: 3, got: 2, gap: NEAR_GAP + 1 }) === null
       && into === 0 && still === 0, `${into} reached it, ${still} still rolling`);
 
   // Whichever way the taxi came, the whole ring is over the words by the time they land: they reach up

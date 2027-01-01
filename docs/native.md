@@ -3747,7 +3747,7 @@ says which shifts have a group fare, a thrill seeker or a celebrity.
 
 - **`Game/SpecialRiders.swift`** is game/specialriders.js: who turns up when, off a stream of its own
   (`runSeed + 59`), what each pays, and a group's friends (`FareParty`). `Fares.swift` and
-  `FareSystem.swift` carry the fare's side: seats counted toward the quota, the veiled drop-off, the
+  `FareSystem.swift` carry the fare's side: the veiled drop-off, the
   move asked for, the tips.
 - **`Game/RiderGlyph.swift`** builds the five icons over the head in code (one head is an ordinary rider's
   in a timed shift, `PLAIN_MARK`; `-riderpin classic` keeps the pie). **Nothing new needs baking**:
