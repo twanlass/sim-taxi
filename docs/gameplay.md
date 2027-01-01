@@ -6122,7 +6122,9 @@ whatever is highest on its roof. On the street the taxi does not wear it: it hun
 - **The new taxi is whole**: full HP, stopped where the old one was hit, facing the same way, wearing everything else
   that was bought. It flashes white for 2.2 s, faster and faster until it
   stops on its own paint (`flashAt`), and nothing can hurt, wreck or bust it until that is over
-  (`taxi.untouchable`). It can be driven from the first frame.
+  (`taxi.untouchable`). It can be driven from the first frame. The graveyard's wall leaves no dent in it, a cop
+  against it has not begun to pin it, and a car it is still touching as the flash ends is not a fresh hit. No words go
+  up with it: the flash says it (Tyler, 2026-12-31: "cut the 'new taxi' text").
 - **Whoever is aboard stays aboard**, and every fare clock is held while there is no taxi. The shift's clock is not.
 - The car it hit is consumed by its explosion, or the new taxi would appear inside it.
 - Being caught by the police is not a wreck, and it does not help there.

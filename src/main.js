@@ -6124,7 +6124,6 @@ function newTaxi() {
   controller.kickShake(0.5);
   sfx?.play('land', { gain: 0.6 });
   haptic('perfect');
-  popLabel('New taxi!');
 }
 
 collisions.onImpact(({ x, z, speed, closing, other }) => {
@@ -6389,8 +6388,11 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
     wreckOnWall({ x: cx, z: cz, speed: v, closing: into });
     return { wrecked: true };
   }
-  hitCue?.hit({ damage, hp: taxi.hp, taxi });
-  taxiDamage.hit(cx, cz);
+  // A new taxi still flashing in goes through the wall without a mark on it.
+  if (!taxi.untouchable) {
+    hitCue?.hit({ damage, hp: taxi.hp, taxi });
+    taxiDamage.hit(cx, cz);
+  }
   haptic('bump');
   controller.kickShake(BUMP_SHAKE + into * BUMP_SHAKE_PER_UNIT * 1.4);
   // The crash, lower and heavier than a pole going (the drawbridge arm's `rate` 1.45), with the bump

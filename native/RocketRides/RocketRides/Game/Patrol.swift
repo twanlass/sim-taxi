@@ -35,6 +35,8 @@ final class Pin {
     init(_ taxi: Car) { self.taxi = taxi }
     func reset() { held = 0 }
     func update(_ dt: Double, _ cops: [Car]) -> Car? {
+        // A new taxi still flashing in appears stopped, often with a cop alongside: that is not being pinned.
+        if taxi.untouchable { held = 0; return nil }
         var on: Car? = nil
         if !taxi.crashed && !taxi.staged && abs(taxi.v) < PIN_SPEED {
             for cop in cops where !cop.crashed && touching(taxi, cop, TOUCH_SLACK) {
