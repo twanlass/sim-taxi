@@ -3672,12 +3672,44 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   The edge arrow points at the nearest one.
   `?letterhunt=classic` leaves it out.
 
+Winning any of them also gives the player a shop card ([below](#a-won-events-card)).
+
 The prices and clocks of all three are untuned first guesses. The order is shuffled once a run and cycled,
 so no event repeats before every other has had a break. The countdown stops while the garage, a race or a
 getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so neither eats
 the next shift's clock. An event nobody took leaves
 as the shift starts, at no cost. A getaway keeps its own clock and does not count toward the quota. Every other time in
 Arcade both stay shut (`eventShut` in main.js). `?breakevents=classic` leaves the breaks empty.
+
+#### A won event's card
+
+**An event that is won pays its cash and a random shop part, free, put on the taxi where it stands or kept for the garage**
+(game/eventprize.js; Tyler, 2027-01-01: "instead of just cash, doing an event might also unlock a random card for
+you"). Taking an event costs the visit to the garage, since it ends the break, and this is the other side of that.
+Won means first over the line, the robber dropped off, every order delivered, every present handed back, or the whole
+word. Anything less pays what it did and keeps its own paper.
+
+- **What is seen.** The city stops as it does under the newspapers. A green Daily Fare strip says what was won, a second
+  one the cash. The Mystery Card comes up out of the taxi and turns over above two torn paper buttons, Equip and Use
+  later (Tyler's comments on the canvas row "Event cards"). Only the buttons count, or Loco's key for Equip and the
+  brake's for Use later, which is ✕ and □ on a pad.
+- **Equip.** The papers go, the camera closes in, the card dives into the taxi, and the taxi hops, turns once in the air
+  and lands with the part on. **The hop is the lift**: the garage has one to put a part on with and the street does not.
+  Then straight to the page on what the part does, where there is one (`shopLesson`), and the next shift.
+- **Use later.** The card flies off to the garage and the next shift starts, with no word about it (Tyler: "no confirmation needed"). It is on top of the deck at the
+  next visit with a tag that reads Yours (Tyler, 2027-01-01, for "FREE"), and at every one after until it is put on (`keep` in upgrades.js); the Buy button reads
+  Equip while the total is nothing. It is never dealt for money meanwhile, nor won again, and it goes with the run.
+  Its page shows when it goes on.
+- **What can be won** (`drawPrize` in upgrades.js). The garage's own tickets, so Chromies come up most, but never one of
+  the $8 jokes, never a part that would take another off the taxi, and never one whose `needs` is missing. With nothing
+  left to win there is no card.
+- **When.** 1.5 s before the break's end (`PRIZE_AT` in main.js), once the taxi is on its wheels and the arrest
+  has been watched. The break is held there until it is up (`prizeHolds`).
+- **The balance is open.** An event pays roughly $40 (the race) to $140, and the average part won is worth about $60
+  more, so against a garage visit it is ahead on paper. What is left on the garage's side is the choice of part and the
+  repair, and Use later takes some of that away again. If events still always win, the next thing to try is a won part that lasts one shift.
+
+`?eventcard=classic` pays the cash alone. The iPhone app does not have it yet.
 
 **Under `?timedshift=classic` riders carry the clocks instead**, as follows:
 
@@ -3872,11 +3904,29 @@ which is theirs alone, none in 5, then two, three, three and four ([the shift pl
 whole fleet keener, the ones already out included: 0.12 more of `ROBO_SPEED` per shift from the
 race's 1.42, capped at 1.8 (an ordinary car's cruise, so they never tailgate traffic), and the
 all-way-stop halt cut by 15% of a car's a shift, down to 40% of it. A shift without them sends
-them off the road the way a surplus one leaves. `?wave=4` opens Arcade on shift 4 to test them. Off duty, in the break between shifts, they cruise
+them home the way a surplus one goes. `?wave=4` opens Arcade on shift 4 to test them. Off duty, in the break between shifts, they cruise
 and take nobody (`offDuty`), because the break's board belongs to its race or robbery. It is a rule of the shift, never of the taxi. All
 first guesses, for tuning. `?shiftrobos=classic` is Arcade with none, as it was from 2026-12-05;
 `?arcaderobos=classic` is the older race, with them on from the first drop-off. `soon` overrides the
 day and the mode.
+
+**They come from their depot and go home to it** (Tyler, 2027-01-01: "hook it up for robos to come and go naturally";
+game/roborun.js, the building in [city.md](city.md)). One joining the fleet drives up the ramp, waits with its nose at the kerb for
+a gap, and turns whichever way is the shorter drive to a waiting rider. One the shift has no more use for finishes its ride,
+drives across town and goes down the ramp; it can be rammed on the way like any other. The next shift's count
+holds from the moment the last one ends, so they have the break to get back in. On the ramp a car is staged
+(`stageCar`), like the taxi in its garage, so traffic cannot see it: it crosses the street only when that is empty, and
+cars coming up behind sit on their brakes until it is over (`holdBack`). Park the taxi across the mouth and they stay in.
+A written-off one is replaced out of the depot after the same 25 seconds. `?robodepot=classic` has them come on anywhere off
+screen and fade out where they stand, as they do in a city with no depot.
+
+**The first shift with them opens on a scene** (Tyler, 2027-01-01: "a couple of them come out of the garage and turn opposite directions,
+like they're going to start roaming the street"; `cueRoboIntro` in main.js, `introduce` in game/robotaxi.js). Once the strips saying "New this
+shift" are tapped away it cuts to the depot's mouth for ten seconds: they come up nose to tail and turn left and right by turns, with more
+still coming as it cuts back. Six are in it (`SHOW`) where the shift has two; the other four are taken off behind the
+second black, so the street is no fuller for it. The ordinary cars near the mouth are moved elsewhere behind the first
+(`clearAround`). The shift's clock and the taxi are held, and a tap ends it. Coming out of the garage into that shift, it plays
+before the door opens.
 
 **Ram one with a rider in it and the rider pops out** (Tyler, 2026-12-24: "We should have the rider
 pop out so you can steal em"). The rider aboard, or one still climbing in, hops out of the stood-down

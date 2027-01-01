@@ -185,6 +185,11 @@ export function createRoboDepot({ y }) {
     occluders: [floor, shell],
     entryObject: { object: house, x: at.x, z: at.z, rand: hash01(at.x, at.z) },
     /** What the taxi is kept out of beside the building: the open end of the ramp. */
+    /** The way a car takes down it (game/roborun.js): the kerb line, the middle, each lane's offset, and the deck's height at a world x. */
+    drive: {
+      kerbX: pit.x1, z: at.z, laneZ: 1.9,
+      heightAt: (x) => Math.min(0, ((x - pit.x1) * DEPTH) / (x0 - x1)),
+    },
     box: { cx: (pit.x0 + pit.x1) / 2, cz: (pit.z0 + pit.z1) / 2, hx: (pit.x1 - pit.x0) / 2, hz: (pit.z1 - pit.z0) / 2 },
   };
 }

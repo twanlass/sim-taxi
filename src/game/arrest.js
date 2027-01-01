@@ -492,6 +492,14 @@ export function createArrest({ traffic, taxi, inShot = null }) {
       if (a <= along || Math.abs(laneAt(c) - laneAt(car)) >= 1.5) continue;
       if ((c.v * c.v) / (2 * hardBrake()) > a - along - CAR_LEN - 0.5) return;
     }
+    // The same for one still coming round the corner onto this road: out in the turn it is off this
+    // lane's line, so the test above misses it. On the map with the north row a second cop came off
+    // the corner at 17 u/s and drove 0.93 into the one just staged, on 1 scene in 96.
+    const from = cityNetwork().nodeById.get(car.lane.from);
+    const turningIn = (c) => c.state === 'turn' && !c.crashed && !c.staged && !c.isTaxi
+      && c.dOut === car.d && c.i === from.gi && c.j === from.gj;
+    const roomTo = (c) => Math.hypot(c.x - car.x, c.z - car.z) - CAR_LEN - 0.5;
+    if (traffic.cars.some((c) => turningIn(c) && (c.v * c.v) / (2 * hardBrake()) > roomTo(c))) return;
     let run = null;
     if (!ahead && along < armHalf(arm) + STOP_SETBACK + 2) {
       // Pulled up at the line, not still arriving at a chase's 20 u/s: the run in is sized from a
@@ -544,8 +552,10 @@ export function createArrest({ traffic, taxi, inShot = null }) {
     // nose into the tail of the first). So it sits on its brakes for as long as the pull-out
     // takes, on the same `stun` a bumped car uses to do exactly that.
     for (const c of traffic.cars) {
-      if (c === car || c.crashed || c.staged || c.lane !== car.lane || c.state !== 'drive') continue;
-      if (c.s < car.s && car.s - c.s < 14) c.stun = Math.max(c.stun ?? 0, PULL_OUT);
+      if (c === car || c.crashed || c.staged) continue;
+      const behind = turningIn(c) ? roomTo(c) < 10
+        : c.lane === car.lane && c.state === 'drive' && c.s < car.s && car.s - c.s < 14;
+      if (behind) c.stun = Math.max(c.stun ?? 0, PULL_OUT);
     }
   }
 

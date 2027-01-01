@@ -460,7 +460,8 @@ export function createCarGhosts(scene, traffic) {
     if (envelope > 0) {
       const limit = GHOST_RADIUS * GHOST_RADIUS;
       for (const car of cars) {
-        const ghost = car.skinRoot?.userData.ghost;
+        // On the robo-taxi depot's ramp it is behind the ground, and the outline drew it through the pavement.
+        const ghost = car.inDepot ? null : car.skinRoot?.userData.ghost;
         if (!ghost || car.crashed) continue;
         skinGhosts.add(ghost);
         // A robo-taxi is outlined wherever it is (Tyler, 2026-11-27: "robos don't have a ghost
