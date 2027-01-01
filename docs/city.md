@@ -170,12 +170,14 @@ whatever the line does, and nothing stops it being dragged in over one: the firs
 **Destructibles**, beside the Fog line (Tyler, 2026-12-31: "Add support to our ?dev editor to place destructibles";
 `game/propplace.js`, dev server only). Pick a hydrant, a wood fence, a mailbox, a hot dog cart, a newspaper box, a sandwich
 board, a café table or a bench and click the map: the thing itself is there at once, and Play drives into it. The white
-dots are the ones the generator stood and the orange ones were put down by hand. Drag a dot to move it, **R** turns it,
+dots are the ones the generator stood and the orange ones were put down by hand. Drag a dot to move it, **R** turns it (not a mailbox or a newspaper box, below),
 right-click or Delete takes it away, ⌘Z undoes, and a dashed dot is one taken away, which a click puts back. A
 fence has a white grip at each end for its length.
 
 A hydrant, a mailbox, a newspaper box and a cart let go near a kerb stand at it and face the road (`kerbSpot`; Shift
-holds that off). Nothing goes on a road, since the traffic would drive through it, or in the water or a wall. The
+holds that off). The kerb is read off the road itself, so a curved one works like a straight one. A mailbox and a newspaper
+box have no Turn: wherever they are put, Shift or not, they stand parallel to the nearest kerb (Tyler, 2026-12-31: "instead of
+a turn option, can we simply have newspaper + mailbox auto paralell w/ the curb?"). Nothing goes on a road, since the traffic would drive through it, or in the water or a wall. The
 outline goes amber where a building or a tree is in front of the spot.
 
 **Save** writes `PLACED_PROPS` (`city/blockswaps.js`): `add` is what was put down and `gone` what the generator stood and
@@ -186,6 +188,19 @@ Opening the tool stands up whatever the run had knocked over.
 
 The [native app](native.md) has what is saved once `npm run bake:native` has run ([Re-baking](native.md#re-baking)). `tools/worldstate.mjs` reads the first three street props
 off the kit as the generator's cart and two mailboxes, and stops if one of those was moved or taken away.
+
+### The collision view
+
+**Collision**, beside Destructibles (Tyler, 2026-12-31: "can we add a collision view to the editor?";
+`game/collisionview.js`, dev server only), paints what stops the taxi over the city, by colour: buildings, the breakable
+graveyard wall, trees, what is parked, water, and the edge of the map. It is the free-driving collider's own field, so paint
+over nothing is an invisible wall and a wall with no paint is one the taxi drives through. Paint lies on the ground: a
+building's is at its foot. The destructibles are outlined in yellow where they stand, and the L's columns are dashed, since the taxi
+is steered round those.
+
+The circle on the taxi is what walls stop, and the faint white line is as far as its middle gets. The dashed box is what
+smashes things. It stays on under the other tools and in Play, and follows the drawbridge's arms, the graveyard wall and the fog line.
+Other traffic is not in it. `?driveviz=walls` ([testing.md](testing.md)) is the same field as lines.
 
 ## Direction encoding
 
@@ -1054,8 +1069,8 @@ lengths in its reach under the lawn, cuts the one standing either side to a ragg
 the stone on as rubble (game/wallbreak.js) and takes down any graffiti that was on them. The hole
 stays for the run and Play again rebuilds the wall. The hit costs a fifth of what a car hit at the
 same speed into it does (`WALL_HIT_SHARE` in main.js, ~6 HP at the gas's top, ~8 on Loco) and stacks
-like any other, so a smoking taxi can wreck on it. Only the corner piers are solid
-(`lotSolids`); the gates, the headstones and the statue go over under the car like a post box — cut to a
+like any other, so a smoking taxi can wreck on it. The corners' piers break like the rest, and since each ends
+two runs a hit on one opens both (Tyler, 2026-12-31: "do it"; they were the last of the lot to stop a taxi dead). The gates, the headstones and the statue go over under the car like a post box — cut to a
 stump (`createStanding`; a gate's lanterns go with it), stone and dust thrown on, nothing off its
 speed or its HP. A wall hit throws no comic starburst: the rubble and the dust are the hit. Before this the whole lot was one solid box to a
 free-driven taxi by accident — the coping stands 1.21 against the 1.2 `FREE_SOLID_H`, and the
@@ -1545,8 +1560,9 @@ the front of it with three trees, three café tables, a sandwich board and two n
 yjunction.js). The first flatiron filled the wedge to the kerb at three storeys and was the largest,
 plainest thing on the island ("too big and domineering and one note", Tyler, 2026-12-22). In Joystick mode
 the furniture is there to be driven through: [it goes over](#the-post-box-and-the-hot-dog-cart) and the
-trees are passed under like any other. The building's own wall there is one box, and being smaller is also
-what keeps that box inside the kerb.
+trees are passed under like any other. The building stops the taxi at its own walls (`flatironWall`, handed to
+`buildingBoxes` as an outline), the one building that does: every other is a box, and this one's box was half pavement and café
+tables (Tyler, 2026-12-31: "should the tri building have collision that's not a box?").
 
 No flower beds here or on the two greens: each had one lone mound, on the point's bare pavement or half
 over a lawn's edge, and they read as dropped there ("Rogue flower pots", Tyler, 2026-12-26). The trees are

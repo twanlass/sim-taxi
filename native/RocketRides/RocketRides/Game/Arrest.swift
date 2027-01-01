@@ -699,7 +699,9 @@ final class Arrest {
         }
         if state.fanTime >= 0 { state.fanTime += dt }
         let parked = crewList.filter { $0.mode == "parked" }
-        let moving = crewList.filter { $0.mode == "arrive" || $0.mode == "in" }
+        // One stood at the edge of the box with no slot it can get to is not on its way in: waited for, it held the
+        // standoff until SCENE_MAX, and the robber walked off with a police car parked beside them.
+        let moving = crewList.filter { $0.mode == "arrive" || ($0.mode == "in" && $0.stuck < LATE_WAIT) }
         let coming = crewList.filter { $0.mode == "inbound" }
         if let figure = figureHeld, figure.settled(), state.phase == "converge" || state.phase == "standoff" {
             figure.standing?.surrender(state.time, centre.x - figure.x, centre.z - figure.z)

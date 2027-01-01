@@ -122,9 +122,13 @@ const floorOf = ({ park: b, pond }) => (x, z) => {
   if (pond && pondDist({ shape: 'rink', ...pond }, x, z) < 0) return -0.6;
   return x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 ? 0.35 + 0.01 : 0;
 };
-const streetProps = createStreetProps(scene, [...baked.streetProps.plan.filter((p) => p.lane).map((p) => ({
-  ...p, lane: cityNetwork().lanes.find((l) => l.id === p.lane), block: { type: p.type, bounds: p.bounds },
-})), ...planSquareProps(layout), ...baked.streetProps.plan.filter((p) => p.floor).map((p) => ({ ...p, paved: true, floor: floorOf(p.floor) }))], {
+// In the plan's own order, which is the kit's: the kerb's, the square's, the riverwalk's and the parks', and what a hand put down.
+const square = planSquareProps(layout);
+const streetProps = createStreetProps(scene, baked.streetProps.plan.map((p) => {
+  if (p.lane) return { ...p, lane: cityNetwork().lanes.find((l) => l.id === p.lane), block: { type: p.type, bounds: p.bounds } };
+  if (p.floor) return { ...p, paved: true, floor: floorOf(p.floor) };
+  return { ...p, paved: square[0].paved };
+}), {
   rng: makeRng(run + 212),
   dust: { burst: (x, z, yaw, count, power) => events.push({ kind: 'dust', x, z, yaw, count, power }) },
 });

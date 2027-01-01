@@ -52,6 +52,25 @@ export function planned(key, n) {
   return SHIFT_PLAN[Math.min(n, SHIFT_PLAN.length) - 1][key];
 }
 
+/**
+ * How a shift with robo-taxis rations the riders on the street: at most `kerb` waiting for the taxi, a new one
+ * every `gap` seconds. Null without robo-taxis, whose kerb is waves.js `TIMED_KERB`, and with
+ * `?robokerb=classic`, which tops the kerb up to three whatever they do.
+ *
+ * Tyler, 2027-01-01: "make the player taxi actually feel like they need to ram some of the robos and steal
+ * riders because there are less riders avail. When the supply is high there is no need to engage w/ the robos".
+ * So the robo-taxis get most of the riders: one with nobody to go for has one turn up at the corner it is driving
+ * to (fares.js `hailer`), and the street alone falls short of the quota about as often as not.
+ *
+ * Shift 4 on the real map, a headless Loco player, 20 runs, drop-offs for one who never rams / one who does:
+ * three on the kerb 9.1 / 8.6, this 5.0 / 6.7. With the robots' riders a block off it was 6.3 / 6.3 whatever the
+ * street held, as the taxi got to those first; a gap of 20 s with two waiting 6.0 / 6.5, 40 s 4.4 / 6.8.
+ */
+const kerbAsked = (typeof location !== 'undefined' ? new URLSearchParams(location.search).get('robokerb') : null)
+  ?? globalThis.process?.env?.ROBOKERB ?? null;
+const STREET = Object.freeze({ kerb: 1, gap: 30 });
+export const streetFor = (n) => (planned('robos', n) && kerbAsked !== 'classic' ? STREET : null);
+
 /** The first shift with any of `key`. */
 export function firstShift(key) {
   let n = 1;

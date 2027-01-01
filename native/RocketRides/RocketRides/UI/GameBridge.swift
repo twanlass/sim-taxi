@@ -254,14 +254,16 @@ extension GameUI {
             switch c {
             case .earning(let amount): self.model.popEarning(Int(amount.rounded()), size: self.size)
             case .label(let text): self.model.popLabel(text)
-            case .cargo(let kind, let at):
+            case .cargo(let kind, let at, let count):
                 let chip = self.model.cargoChip
                 let now = CACurrentMediaTime() * 1000
+                var from: CGSize?
                 if let at {
                     // The projection is main.js's half of the job: where the box had got to, this frame.
                     let p = game.screenPoint(at.x, at.y, at.z)
                     chip.flyIn(x: p.x, y: p.y, yaw: at.yaw, kind: at.cargo, now: now)
                     if let f = chip.flight {
+                        from = CGSize(width: f.ox, height: f.oy)
                         self.model.cargoFlight = HUDModel.CargoFlight(id: (self.model.cargoFlight?.id ?? 0) + 1, ox: f.ox, oy: f.oy)
                     }
                 } else {
@@ -269,6 +271,7 @@ extension GameUI {
                     self.model.put(\.cargoFlight, nil)
                 }
                 self.model.put(\.cargoKind, chip.carrying ? chip.kind : nil)
+                LoadDiscs.want(&self.model.loads, at?.cargo ?? kind, at == nil && kind == nil ? 0 : count, now: now / 1000, from: from)
             default: break
             }
         }
@@ -490,12 +493,14 @@ extension GameUI {
         model.put(\.dayName, h.dayGoalHidden ? nil : h.dayName)
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
-        let timer = model.shiftBar == nil || !ShiftPaper.on ? nil : game.offDuty?.timer()
-        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, timer: timer?.name, timerSecs: Int((timer?.left ?? 0).rounded(.up)), meter: ShiftMeter.on && flow.waves.timed) })
+        // Off duty only, as main.js passes it: one just over is kept for a while, and the next shift's time is the shift's.
+        let timer = !ShiftPaper.on || (flow.shiftBarArgs?.breakSecs ?? 0) <= 0 ? nil : game.offDuty?.timer()
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, eventClock: $0.eventClock, timer: timer?.name, timerSecs: Int((timer?.left ?? 0).rounded(.up)), timerDone: timer?.done ?? 0, timerGoal: timer?.goal ?? 0, timerMark: timer?.mark ?? "", timerSpent: timer?.spent ?? false, meter: ShiftMeter.on && flow.waves.timed) })
         model.put(\.letterRow, game.offDuty?.letterRow)
-        model.shiftMeterLive.feed(timer?.left ?? flow.waves.state.shiftLeft, timed: timer != nil || model.shiftBar?.clock != nil)
+        model.shiftMeterLive.feed(timer?.left ?? flow.waves.state.shiftLeft, timed: timer.map { !$0.spent } ?? (model.shiftBar?.clock != nil))
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen, scared: $0.scared) })
         model.put(\.item, game.parts?.item ?? PartsWire.Item())
+        model.tendLoads()
         let aboard = game.fares?.carrying()
         if RidePortrait.on {
             let taxi = game.traffic.taxi
@@ -507,6 +512,7 @@ extension GameUI {
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
         if model.shiftStripsLive.card != game.shiftStrips.card { model.shiftStripsLive.card = game.shiftStrips.card }
+        model.put(\.eventStrips, game.shiftStrips.isUp(.event))
         model.put(\.stripsUp, game.firstShiftComing || (game.shiftStrips.card.map { !$0.leaving } ?? false))
         model.put(\.shiftBarAway, game.nearMiss != nil || !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
         #if os(tvOS)
@@ -565,39 +571,50 @@ extension GameUI {
             let pxPerUnit = Double(size.height) / (2 * game.camera.halfHeight)
             // Two passes, as farepointers.js: every pie's clamp, the spread that keeps two riders in
             // the same direction from stacking (`spreadAlongBand`), then each one placed.
-            let kerb = fares.waitingAll().sorted(by: { $0.slot.index < $1.slot.index })
+            var marks = fares.waitingAll().sorted(by: { $0.slot.index < $1.slot.index }).map { f -> EdgeMark in
+                let m = f.slot.marker, k = kerbFor(f)
+                return EdgeMark(id: f.slot.index, at: k, anchor: m.anchorPoint(), shown: m.groupVisible, hasIcon: m.hasIcon(),
+                                color: UInt32(game.pointerColour(f).dropFirst(), radix: 16) ?? 0xFFFFFF,
+                                slicesLeft: m.slicesLeft(), knocks: m.knockCount(), shift: { m.setShift($0, scale: $1, fade: $2) })
+            }
+            // While the robo-taxis have most of the riders, each one carrying somebody is marked as they are
+            // (main.js `chased`), so with nobody on the street there is still somebody to go after.
+            if let flow = game.flow, flow.wavesOn(), flow.waves.street() != nil, !fares.concealed() {
+                for robo in game.robotaxis?.robos ?? [] where robo.glyph != nil {
+                    guard let car = robo.car else { continue }
+                    marks.append(EdgeMark(id: ROBO_POINTER + robo.k, at: XZ(x: car.x, z: car.z), anchor: robo.piePosition, shown: true, hasIcon: true,
+                                          color: UInt32(UrgencyPalette.roboGlow.dropFirst(), radix: 16) ?? 0xFFFFFF,
+                                          slicesLeft: FarePointers.PIE_SLICES, knocks: 0, shift: { robo.setShift($0, scale: $1, fade: $2) }))
+                }
+            }
             var pies: [CGPoint] = [], parked: [CGPoint] = [], offs: [Double] = []
             if let layout = model.layout {
-                for f in kerb {
-                    let a = f.slot.marker.anchorPoint()
-                    let pie = screen(a.x, a.y, a.z)
+                for m in marks {
+                    let pie = screen(m.anchor.x, m.anchor.y, m.anchor.z)
                     let c = FarePointers.edgeClamp(pie: pie, w: Double(size.width), h: Double(size.height), safe: layout.safe)
                     pies.append(pie); parked.append(c)
-                    offs.append(f.slot.marker.groupVisible ? hypot(Double(c.x - pie.x), Double(c.y - pie.y)) : 0)
+                    offs.append(m.shown ? hypot(Double(c.x - pie.x), Double(c.y - pie.y)) : 0)
                 }
                 FarePointers.spreadAlongBand(&parked, off: offs, w: Double(size.width), h: Double(size.height), safe: layout.safe)
                 let side = cutoutSide()
                 parked = parked.map { FarePointers.clearCutout($0, side, w: Double(size.width), h: Double(size.height), safe: layout.safe) }
             }
-            for (n, f) in kerb.enumerated() {
-                let k = kerbFor(f)
-                let disc = screen(k.x, 0.1, k.z)
-                var pointer = HUDModel.FarePointer(id: f.slot.index, screen: disc, dropoff: false,
-                                                   color: UInt32(game.pointerColour(f).dropFirst(), radix: 16) ?? 0xFFFFFF,
-                                                   slicesLeft: f.slot.marker.slicesLeft(), knocks: f.slot.marker.knockCount(), world: SIMD2(k.x, k.z))
-                let m = f.slot.marker
-                if let layout = model.layout, m.groupVisible {
-                    let away = abs(k.x - taxi.x) + abs(k.z - taxi.z)
+            for (n, m) in marks.enumerated() {
+                let disc = screen(m.at.x, 0.1, m.at.z)
+                var pointer = HUDModel.FarePointer(id: m.id, screen: disc, dropoff: false, color: m.color,
+                                                   slicesLeft: m.slicesLeft, knocks: m.knocks, world: SIMD2(m.at.x, m.at.z))
+                if let layout = model.layout, m.shown {
+                    let away = abs(m.at.x - taxi.x) + abs(m.at.z - taxi.z)
                     let e = FarePointers.edgePie(pie: pies[n], disc: disc, pxPerUnit: pxPerUnit,
                                                  w: Double(size.width), h: Double(size.height), safe: layout.safe, parked: parked[n],
-                                                 size: FarePointers.edgeSizeFor(away), fade: FarePointers.edgeFadeFor(away), hasIcon: m.hasIcon())
+                                                 size: FarePointers.edgeSizeFor(away), fade: FarePointers.edgeFadeFor(away), hasIcon: m.hasIcon)
                     // Screen points to world: right along the camera's x, down against its y, and the
                     // lift toward the eye, which moves nothing on screen under the ortho camera.
-                    m.setShift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, scale: e.scale, fade: e.fade)
+                    m.shift(cam.right * (e.dx / pxPerUnit) - cam.up * (e.dy / pxPerUnit) + cam.back * e.lift, e.scale, e.fade)
                     pointer.edgePie = true
                     pointer.edge = e.arrow
                     pointer.knocks = 0   // the pie that knocks is the one on the edge
-                    slid.insert(f.slot.index)
+                    slid.insert(m.id)
                 }
                 pointers.append(pointer)
             }
@@ -607,6 +624,7 @@ extension GameUI {
         for f in fares.state.fares where f.stage == "waiting" && !slid.contains(f.slot.index) {
             f.slot.marker.setShift(.zero, scale: 1)
         }
+        for robo in game.robotaxis?.robos ?? [] where !slid.contains(ROBO_POINTER + robo.k) { robo.setShift(.zero) }
         model.put(\.farePointers, pointers)
         StoryBridge.feed(game, model, size: size)   // the story's bubbles, cues and glows
         ShellBridge.feed(game, model, size: size)   // the tutorial, the depot's line, the order talk, the hit cue
@@ -616,6 +634,12 @@ extension GameUI {
 
 /// The off-duty events' pointer id, clear of the fares' slots.
 private let OFF_DUTY_POINTER = 90
+private let ROBO_POINTER = 100
+/// One mark that slides to the frame's edge: a waiting rider's, or a robo-taxi's with a rider aboard.
+private struct EdgeMark {
+    var id: Int, at: XZ, anchor: SIMD3<Double>, shown: Bool, hasIcon: Bool, color: UInt32, slicesLeft: Int, knocks: Int
+    var shift: (_ offset: SIMD3<Double>, _ scale: Double, _ fade: Double) -> Void
+}
 private var lastSize = CGSize(width: 874, height: 402)
 /// The sim clock (`game.timers`) the cash pile's sway was last run up to.
 private var cashFedAt = 0.0

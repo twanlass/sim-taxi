@@ -22,6 +22,21 @@ A line starting `NOTE ` from any tool is printed again at the end. A note is not
 
 The point is round trips: one command, and a change is made and verified in a single step.
 
+## The map the checks run on
+
+The game's own: seed 296 **with the edits made by hand** (`city/blockswaps.js`), laid out by `tools/nativelayout.mjs`.
+A tool must call `nativeLayout(seed)` and not `createLayout`, which is the generator alone and has none of the sweeps,
+the bent river, the police station or the fog line. Two tools test the generator itself and keep to it: `roadnet` and
+`yjunction`. The sweeps over other seeds in the probe are still generated cities.
+
+**The map is not square, so a check that stages cars has to choose where.** Its V, its Y and the swept street at its
+south end bend streets and stand junctions off the grid's crossings; "the first junction that fits" lands on one of
+them. `squareJunction(i, j)` in the probe and `plainCrossing()` and `openGround()` in `steer.mjs` find a spot with
+straight streets round it. Ask the network where something is (`path.at`), not the grid's arithmetic.
+
+Until 2027-01-01 most of this ran on seed 71624, a city nobody plays. Moving it found a hop at the short street on the
+south ring and a police car that froze the robber's arrest.
+
 ## What each step covers
 
 | Step | Tool | Asserts |
@@ -35,7 +50,7 @@ The point is round trips: one command, and a change is made and verified in a si
 | **scores** | `tools/scores.mjs` | The high-score table against a fake `localStorage`: ranking by score with nothing else reordering it, the five-row cap, name normalising, and every way storage misbehaves — corrupt JSON, hand-edited entries, a store that throws on read, one that throws on write |
 | **tunesave** | `tools/tunesave.mjs` | The Edit mode Save button's source rewriter (`tools/tune-save.mjs`), run against the real files in memory without writing to them: the client and server name the same targets, each `*_DEFAULTS` is still exported where the server looks, every numeric leaf rewrites and reads back without moving a line, comments stay beside their values, a constant is followed, a missing key is inserted in the object's own layout, and an expression is refused |
 | **eta** | `tools/eta.mjs 40 3` | Fits and grades the trip-time estimator every fare deadline is budgeted from. If it is red, the soak's numbers are a measurement of the drift |
-| **fares** | `tools/soak.mjs 25 4 9` | Auto-plays the fare loop over **9 cities × 9 situations** with a fixed "player reaction" delay, and gates on a **band** around the median |
+| **fares** | `tools/soak.mjs 25 4 9` | Auto-plays the fare loop over **9 situations** on the game's map with a fixed "player reaction" delay, and gates on a **band** around the median |
 | **signals** | `tools/signals.mjs` | Throughput, stationary fraction, green-wave hit rate. Informational — it reports rather than fails |
 | **nativedata** | `tools/nativedata.mjs` | The native app's `city.bin` and `kit.bin` against each other: one seed, the tree sway's runs count the meshes they move, and every mesh a holiday or snow city hides is in the bake |
 | **nativestale** | `tools/nativestale.mjs` | Whether the iPhone app's data is behind the source ([Re-baking](native.md#re-baking)). Prints a note naming what is, and never fails |
@@ -79,7 +94,7 @@ so the comparison is paired. Both drive `tools/autoplay.mjs`, which holds the pe
 — a copied harness is one that drifts, and the sweep only means anything if it is playing the same
 game the soak gates on.
 
-**It sweeps seeds, and that is the point.** A single run is trip-length luck more than it is
+**It sweeps situations, and that is the point.** A single run is trip-length luck more than it is
 difficulty: one corner-to-corner fare eats 40s against a 17s average, and on some seeds even a
 perfect player loses the very first fare. Tuning against one seed is tuning against noise — it is
 how a 30% harder game once measured as a 75% harder one, and how a one-seed gate stayed green on
@@ -95,8 +110,8 @@ node tools/roadnet.mjs 40                     # road-network equivalence over 40
 node tools/probe.mjs                          # individually, for detail on a failure
 node tools/taxi.mjs 60                        # more trials
 node tools/soak.mjs 40 3 20                   # 40 fares, 3s reaction, 20 runs
-node tools/soak.mjs 25 4 15 71624 103300      # ...and pin the city, to compare two builds on one map
-node tools/eta.mjs 100 6                      # refit the trip-time estimator over 6 cities
+node tools/soak.mjs 25 4 15 71624 103300      # ...on another city, to tell a fact about the map from one about the game
+node tools/eta.mjs 100 6                      # refit the trip-time estimator over 6 situations
 node tools/difficulty-sweep.mjs 9 slack       # sweep a difficulty preset: slack, board, gap, shape
 node tools/signals.mjs                        # signal metrics, incl. cycle-length sweeps
 node tools/lab.mjs                            # the passing lab's road and its overtake

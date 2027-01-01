@@ -17,7 +17,8 @@
  */
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
-import { createLayout } from '../src/city/layout.js';
+import { NATIVE_CITY } from './nativecity.mjs';
+import { nativeLayout } from './nativelayout.mjs';
 import { createBuildings } from '../src/city/buildings.js';
 import { createTraffic, setClosedLanes } from '../src/sim/traffic.js';
 import { setHazardLanes } from '../src/game/route.js';
@@ -29,7 +30,7 @@ import { createLocoFlame } from '../src/game/locoflame.js';
 import { createWreckage } from '../src/game/wreckage.js';
 import { setCityOccluders, clearCityOccluders } from '../src/game/sightline.js';
 
-const seed = Number(process.argv[2] ?? 71624);
+const seed = Number(process.argv[2] ?? NATIVE_CITY);
 let passed = 0;
 let total = 0;
 const check = (name, pass, detail = '') => {
@@ -38,7 +39,7 @@ const check = (name, pass, detail = '') => {
   console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
-const layout = createLayout(makeRng(seed));
+const layout = nativeLayout(seed);
 const buildings = createBuildings(makeRng(seed + 22), layout);
 setClosedLanes([]);
 setClosedLanes([], 'fire');

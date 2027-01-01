@@ -26,7 +26,7 @@ import {
 } from '../src/game/specialriders.js';
 import { createPaparazzi, PAP_CARS, LOSE_TIME, SHOOT_DIST } from '../src/game/paparazzi.js';
 import { createWaves, shiftClockFor } from '../src/game/waves.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { findRoute, planOrigin } from '../src/game/route.js';
 import { createTraffic, TRUCK_CHANCE, CLASSIC_CHANCE } from '../src/sim/traffic.js';
 import { makeRng } from '../src/util/rng.js';
@@ -343,7 +343,7 @@ function ride(kind, seed, { land = false } = {}) {
   // A parked taxi: photographed wherever it stops, and no tip for sitting still. Six of the 32 rides
   // behind SHOOT_DIST and FLEE_DIST: the first three were never photographed at 16 units, the rest
   // tipped without moving. Last in this file, because it installs its own city.
-  createLayout(makeRng(296));
+  nativeLayout(296);
   let flashed = 0;
   let tipped = 0;
   const rides = [8, 15, 24, 26, 28, 30];

@@ -21,10 +21,10 @@ private let MIN_FROM_JOINT = 2
 private let CLASSIC_MAX_FROM_JOINT = 5
 private let MIN_APART = 2
 /// The visit: the lot's pace and the one stop, at the window.
-let LUNCH_VISIT = DriveThru.Visit(rush: DriveThru.Rush(cap: 6.5, lane: 7, exit: 9, accel: 16, brake: 18, behind: 8, ahead: 7), dwell: 1.6)
-private let LOAD_EVERY = 0.26
-private let LOAD_FLY = 0.5
-private let LOAD_ARC = 2.4
+let LUNCH_VISIT = DriveThru.Visit(rush: DriveThru.Rush(cap: 6.5, lane: 7, exit: 9, accel: 16, brake: 18, behind: 8, ahead: 7), dwell: 1.9)
+private let LOAD_EVERY = 0.36
+private let LOAD_FLY = 0.34
+private let LOAD_ARC = 5.0
 private let LOAD_OUT = 2.6
 private let LOAD_SCALE = 1.3
 private let THROW_FLY = 0.45
@@ -108,6 +108,9 @@ final class LunchRush {
         /// Fed or let down, and not gone yet.
         var leaving: [Drop] = []
         var delivered = 0
+        /// How many orders went out, and when the time ran out: for `timer`.
+        var total = 0
+        var over = -Double.infinity
         /// Seconds since the taxi stopped at the window, or nil; and how many orders are in the car.
         var loading: Double? = nil
         var loaded = 0
@@ -171,6 +174,7 @@ final class LunchRush {
             }
             return Drop(s, pad, age: -0.12 * Double(k))
         }
+        state.total = spots.count
         state.limit = classic ? CLASSIC_SECONDS : lunchSeconds(pickup, spots)
         state.clock = state.limit
         state.delivered = 0
@@ -318,9 +322,11 @@ final class LunchRush {
             }
             if state.drops.isEmpty {
                 end()
+                state.over = state.elapsed
                 events.append(.finished(cleared: true, bonus: LUNCH_CLEAR_BONUS, delivered: state.delivered, cold: 0))
             } else if state.clock <= 0 {
                 let cold = state.drops.count
+                state.over = state.elapsed
                 for d in state.drops { dismiss(d, fed: false, taxi) }
                 end()
                 events.append(.finished(cleared: false, bonus: 0, delivered: state.delivered, cold: cold))
@@ -361,16 +367,25 @@ final class LunchRush {
         }
         return best
     }
-    /// The shift bar's words while it runs.
+    /// What the shift bar counts down and up, in a shift's own place, and the last of both once it is over (lunchrush.js).
+    func timer() -> EventTimer? {
+        let on = state.phase == "run" || (state.phase == "order" && !state.drops.isEmpty)
+        let since = state.elapsed - state.over
+        guard on || since < KEPT_SECS else { return nil }
+        return EventTimer(name: "Lunch rush", left: state.clock, done: state.delivered, goal: state.total, mark: "food",
+                          spent: !on && (state.delivered == state.total || since >= BUZZ_SECS))
+    }
+    /// The old bars' words while it runs.
     func label() -> String? {
         if state.phase == "order" && state.drops.isEmpty { return "Lunch rush · Order up!" }
-        if state.phase != "run" && state.phase != "order" { return nil }
-        let n = state.drops.count
-        return "Lunch rush · \(n) \(n == 1 ? "bag" : "bags") · \(Int(state.clock.rounded(.up)))"
+        return state.phase == "run" || state.phase == "order" ? "Lunch rush" : nil
     }
+    /// Its clock beside them, in whole seconds.
+    func seconds() -> Int? { state.phase == "run" || (state.phase == "order" && !state.drops.isEmpty) ? Int(state.clock.rounded(.up)) : nil }
     func reset() {
         _ = update(0, nil, over: true)
         state.elapsed = 0
+        state.over = -Double.infinity
     }
 
     // The courier's own two pins and a rider, copied once: the same meshes the web builds again for these.

@@ -110,6 +110,8 @@ changed. If a step fails, `Data/` is as it was. With nothing changed it writes n
   in the city unposed. `tools/kitmap.mjs` lists what the map places (the lamps, the lit windows, the hydrants, the police
   station, the snowy and holiday cities and so on) and the pivots the app turns things about, and copies over only those
   that differ. **Something new that the map places needs a name on its list**, once the app has the code for it.
+- **What was put down or taken away by hand comes along** (`PLACED_PROPS`, [city.md](city.md)): `tools/worldstate.mjs` takes
+  out of `world.json`'s prop plan what is gone and adds the rest in the kit's order, and stops if the kit says otherwise.
 - **The taxi, the shop's parts and the people are not covered.** They go in by graft (`tools/kitgraft.mjs`) with the Swift
   that draws them.
 - **`npm run check` says when the data is behind**, in a note at the end and never as a failure, since a web change is free
@@ -172,7 +174,8 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-depotcall 1` | The depot's repair line as if the taxi could be repaired (`canRepair`, which otherwise waits for a damaged taxi), said at the handover. Needs the tutorial out of the way: `-tutorial 0`. |
 | `-parcel 1` | The courier's gate opened at once (shot mode's `untilParcel`: the board's drop-offs read as at least 9), so a package goes up on a corner on the first frame of the fare loop; its corner prints as a `[parcels]` line. `shots/parcel.jpg` is the web's `?shot=parcel&parcels=1` beside `-play story -vignette 0 -parcel 1 -steps 30 -close "34,-17.583,41.5"` (the shot's corner; 34 rather than the shot's 11 because a `-still` frames through the phone's `landscapeFit`, which shot mode doesn't). |
 | `-taxiflash <level>` | Stills aid: the taxi's highlight held at that level (`TaxiFlash`; the flash peaks at 0.944), as `__taxi.traffic.setTaxiHighlight(0.944)` on the web. `shots/taxi-flash.jpg`. |
-| `-uipreview cargofly`, `-cargoflyat <p>` | The cargo chip arriving (a food order, from up-left), its fly-in held at progress `p` (0 to 1 on cargochip.js's curve) for a still. `shots/cargo-fly.jpg`. |
+| `-uipreview cargofly`, `-cargoflyat <p>` | The cargo chip arriving (a food order, from up-left), its fly-in held at progress `p` (0 to 1 on cargochip.js's curve) for a still. `shots/cargo-fly.jpg` is `-cargochip classic`. |
+| `-uipreview lunch` | The lunch rush's bar, its clock from 26 s down to 2 (plain, red, 3D), and its five orders, one handed over every 4 s, and the drop-off's arrow over the row. |
 | `-ordertalk 1` | The drive-through's four subtitles from the handover on, as if the taxi stood in the lot (they otherwise start when the burger lot takes the taxi). |
 | `-hitcue <chip\|edge\|both>` | As `?hitcue=`: the chip over the roof and/or the red edge on a hit. Off by default, as on the web. |
 | `-coplight 1` | A cop light's pair held at full strength 4 units either side of the taxi along x (red at +x, blue at -x), for a still of the point lights' wash. The web's twin: pin `coplight-red-0`/`coplight-blue-0`'s `intensity` at 62 and place them by hand. |
@@ -458,7 +461,8 @@ where main.js does (`beforeTraffic` after `opening.update`, `afterTraffic` after
   the loose bumper bar; the steered wheels'; the hat's), through `KitNode.lift`. Fired by a
   collected package, a tap on the taxi, and the camera's two rides home (`panToTaxi`'s landing and
   `rideHomeAfterPick`'s), wired with the drag pan (see "The map in the hand"). Off at the run reset (`taxiHighlightOff`).
-- **The cargo chip's fly-in** (`UI/GameBridge.swift`, `CargoDock` in `UI/HUDView.swift`): the
+- **The load's fly-in** (`UI/GameBridge.swift`, `LoadDiscsView`, and under `-cargochip classic` the `CargoDock` in
+  `UI/HUDView.swift` that the rest of this describes): the
   `loaded` cue's point is projected (`Game.screenPoint`) and handed to `CargoChip.flyIn` (the
   traced model), whose slide (26% of the way, capped at 120 pt) the dock plays as cargochip.js's
   Web Animation does: one progress on `cubic-bezier(0.22, 1.12, 0.36, 1)` over 460 ms, scale 0.45
@@ -2818,7 +2822,7 @@ clone could not resolve the older commits.
 | `Sim/Rng.swift` | `src/util/rng.js`, `src/util/determinism.js` | b5753cb5 |
 | `Sim/Grid.swift` | `src/city/grid.js` (defaults only) | 06361d3 |
 | `Game/Sandbar.swift` | `src/city/sandbar.js`, `src/city/grid.js` (`riverBanks`, `riverRoadKerbs`) | 06361d3 |
-| `Game/LetterHunt.swift`, `UI/LetterWordView.swift`, `Game/OffDuty.swift` (`letterEvent`) | `src/game/letterhunt.js`, `letterword.js`, `src/newspaper.css` (`#letter-word`), `src/main.js` (`updateLetterHunt`) | d8064a6 |
+| `Game/LetterHunt.swift`, `UI/LetterWordView.swift`, `Game/OffDuty.swift` (`letterEvent`), `UI/ShiftStripsView.swift` (`SmallPair`) | `src/game/letterhunt.js`, `letterword.js`, `shiftstrips.js` (`event`), `src/newspaper.css` (`#letter-word`), `src/main.js` (`updateLetterHunt`) | d8064a6 |
 | `Game/Hydrants.swift`, `StreetProps.swift` (the benches), `tools/worldtrace` | `src/city/hydrants.js`, `src/game/hydrants.js`, `src/game/streetprops.js`, `src/city/riverwalk.js`, `src/main.js` (`hydrants.onSmash`) | 06361d3 |
 | `Sim/Curves.swift` | `src/city/curves.js` | b5753cb5 |
 | `Sim/RoadNet.swift` | `src/city/roadnet.js` (queries; the network is baked), `src/city/river.js` (`deckHeightAt`) | b5753cb5 |
@@ -3504,6 +3508,9 @@ claims them, boards, drives them to their drop-off and pays nobody. Nobody is ta
 - **The belly band's trace** is a shader effect of its own (`EFFECT_ROBO_BAND`). The web reads it off an
   `aTrace` attribute the kit does not carry, so the app derives it from the vertex's x and z, within 0.013
   of a lap of the web's.
+- **Rationed street**: `ShiftPlan.street` is the web's `streetFor`, and `RoboTaxis.hailer` its `hailer`
+  ([gameplay.md](gameplay.md#the-shift-plan)). The heads over a robo-taxi with somebody aboard slide to the edge of the
+  frame with the riders' icons (`EdgeMark` in UI/GameBridge.swift). `-robokerb classic` is `?robokerb=classic`.
 - **Debug**: `-robotaxi soon` brings them on from the start, and `-crashguest robo` stages a wreck with one.
 - **Not ported**: the claim ring on the road (the rider race never draws it) and the first-lock
   follow-cam's half-a-block spawn (`?lockbeat=classic`, off by default).
@@ -3701,7 +3708,12 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
   one the player taps has a case in `tapItem` ([gameplay.md](gameplay.md#the-item-slot)). `-uipreview item` and `itemused` show it. It is drawn by `ItemPage`, the
   web's front page in the same hundredths, with `UI/Fonts/Anton.ttf`; `-itempage classic` is the round button.
 
-- **Who is aboard** is `RideChipView`, beside the cargo box: a live portrait of the riders
+- **What is in the back** is `LoadDiscsView` (`UI/LoadDiscs.swift`), beside the rider: a disc for each thing to drop off, as
+  the web's `game/loaddiscs.js`, whose numbers it repeats: change both. The load itself is the web's picture,
+  72 frames of its turn to a sheet per kind (`load-disc*`, `node tools/uiassets.mjs --only discs` with a dev server up; bake again after any change to
+  the meshes, `POSE` or the light), and the hop and the crop are SwiftUI's. `-uipreview cargo`,
+  `cargofly` and `lunch` show it; `-cargochip classic` is `CargoDock`, the bare turning load.
+- **Who is aboard** is `RideChipView`, beside the load: a live portrait of the riders
   ([gameplay.md](gameplay.md#what-the-taxi-is-carrying)). `UI/RidePortrait.swift` poses their own figures and draws them with
   `Render/RidePortrait.metal` into a small layer of its own, at 30 Hz (60 as they get in and out) and only with somebody aboard. The crop, the pose and the
   lights are the web's numbers (`src/game/ridechip.js`): change both. `-uipreview ride`, `ridetv`, `ridegroup` and `ridetrio`
@@ -3787,8 +3799,8 @@ holidays. `tools/kit.mjs` grafts it from its first holiday city, so a full bake 
 **The letter hunt.** Its five letters are the web's `letter-hunt` group, grafted (`tools/kitgraft.mjs --names letter-hunt`),
 and the streets and bridges they may stand in are baked for the app's one city as `letters` in opening.json
 (`tools/openingstate.mjs`): re-run that after moving anything that stands in the road, the parked ramp truck included.
-The word at the bottom center is `UI/LetterWordView.swift`, fed by `OffDuty.letterRow`, and its time is
-`OffDuty.timer`, on `UI/ShiftPaperView.swift` and its clock. `offdutytrace` runs the hunt on the
+The word at the bottom center is `UI/LetterWordView.swift`, fed by `OffDuty.letterRow`, and its time and count are
+`OffDuty.timer` (`EventTimer`), on `UI/ShiftPaperView.swift` and its clock. `offdutytrace` runs the hunt on the
 same three seeds: identical events, worst number 5e-13 apart (2026-12-30). Compiled for iPhone and Apple TV and played
 in the iPhone simulator that day (offer, four letters); the bridge jump, the bonus and the time-out are not seen there.
 

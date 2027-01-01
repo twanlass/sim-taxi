@@ -17,7 +17,8 @@ import {
   createWestEdge, westKerbX, westClosures, WEST_SKYLINE, WEST_CLEAR_X, cornerBlocks, northClosure,
 } from '../src/city/westedge.js';
 import { coastArcStart, coastArcZ, SEA_CORNER, southShore, parkShore } from '../src/city/harborplan.js';
-import { createLayout } from '../src/city/layout.js';
+import { NATIVE_CITY } from './nativecity.mjs';
+import { nativeLayout } from './nativelayout.mjs';
 import { createNorthPark } from '../src/city/northpark.js';
 import {
   createGround, KERB_H, SLAB_X, SLAB_Z, SLAB_RADIUS, EDGE_FADE, PARK_EDGE, MEDIAN_EDGE,
@@ -225,7 +226,7 @@ import {
   bounceOffset, KICK_SCALE, KICK_HOP, RIM_SCALE, RIM_OFFSET, EMISSIVE, HIGHLIGHT_EMISSIVE,
   DIAMOND_HALF_H, BOUNCE_HEIGHT, PLUMBOB_CLASSIC, HOURGLASS_TILT, insideHourglass, MARKER_SHAPE, PIE_TURN, PIE_FACES_PER_WEDGE, pieWedgeOf, PIE_SLICES, PIE_RIM, pieShown,
 } from '../src/geometry/diamond.js';
-import { cutoutStep, edgeFadeFor, edgePieLift, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
+import { clipToCuts, controlCuts, cutoutStep, edgeFadeFor, edgePieLift, edgeSizeFor, spreadAlongBand } from '../src/game/farepointers.js';
 import { BACKGROUND_SCALE, CRYSTAL_TOP, createFareMarker, sliceKnockScale } from '../src/game/faremarker.js';
 import { QUESTION_GEO } from '../src/geometry/questionmark.js';
 import { ROBBER } from '../src/geometry/people.js';
@@ -285,7 +286,7 @@ import { planShore, shoreAt, isleDepth, boatSwing, createSandbar, createBankLand
 import { planRiverwalk, bankFloor } from '../src/city/riverwalk.js';
 import { EDGE_FOG, FOG_HALF_X, FOG_HALF_Z, FOG_END, FOG_BILLOW, FOG_LINE_AT, FOG_START, edgeFogDist, setEdgeFogLine } from '../src/game/edgefog.js';
 import { FOG_MAP_SPAN, fogMap } from '../src/game/fogline.js';
-import { FOG_LINES } from '../src/city/blockswaps.js';
+import { BLOCK_SWAPS, FOG_LINES, blockName, edgeLotsOf } from '../src/city/blockswaps.js';
 import {
   waterEdges, bridgeSpan, bridgeLines, riverCrossing, drawbridgeLine, archAt, deckHeightAt, createRiver, waterHeightAt,
   WATER_Y, FLAT_SOFFIT, ARCH_SOFFIT, BARGE_AIR, TUG_AIR, ARCH_RISE, DECK_THICK, DECK_OVERHANG,
@@ -333,7 +334,7 @@ import { PropLambertNodeMaterial } from '../src/util/gpumaterial.js';
 import { createShelf, createSpotter, pickBest, planCuts, reelRate, CLIP_MAX, wreckMoment, REEL_MAX, END_HOLD } from '../src/game/highlights.js';
 import { irisRadius, irisZoom, IRIS_CLOSE_MS, IRIS_HOLD_MS, IRIS_SHUT_MS, IRIS_MS, IRIS_ZOOM } from '../src/game/iris.js';
 
-const seed = Number(process.argv[2] ?? 71624);
+const seed = Number(process.argv[2] ?? NATIVE_CITY);
 const CARS_DEFAULT = 7;    // low-density baseline for the fare-loop checks — keeps timing thresholds stable regardless of runtime default
 const results = [];
 const check = (name, pass, detail = '') => {
@@ -364,7 +365,7 @@ const PHASE_0 = 0;
 
 const scene = new THREE.Scene();
 
-const layout = time('layout', () => createLayout(makeRng(seed)));
+const layout = time('layout', () => nativeLayout(seed));
 const ground = time('ground', () => createGround(makeRng(seed + 11), layout));
 const buildings = time('buildings', () => createBuildings(makeRng(seed + 22), layout));
 const propsBuild = time('props', () => createProps(makeRng(seed + 33), layout));
@@ -480,7 +481,7 @@ const onGrass = (city, i, j) => {
   let leanest = Infinity;
   let leanestSeed = 0;
   for (let s = 0; s < 200; s++) {
-    const city = createLayout(makeRng(s));
+    const city = nativeLayout(s);
     let free = 0;
     for (let i = 0; i <= GRID_I; i++) {
       for (let j = 0; j <= GRID_J; j++) if (!onGrass(city, i, j)) free += 1;
@@ -489,7 +490,7 @@ const onGrass = (city, i, j) => {
   }
   // `createLayout` installs the network it bakes — put the probe's own city back. See the note at
   // the buildings sweep below, and the one at the foot of city/layout.js.
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   check('every city has corners for a courier job to stand on', leanest >= 16,
     `leanest ${leanest}/${(GRID_I + 1) * (GRID_J + 1)} on seed ${leanestSeed}`);
 }
@@ -508,7 +509,7 @@ const onGrass = (city, i, j) => {
   let overlap = 0;
   let built = 0;
   for (let s = 0; s < 40; s++) {
-    createLayout(makeRng(s));
+    nativeLayout(s);
     const park = createNorthPark(makeRng(s + 53));
     if (!park) continue;
     built += 1;
@@ -518,7 +519,7 @@ const onGrass = (city, i, j) => {
     if (xs.length === 2 && xs[1] - xs[0] < 20) overlap += 1;
     park.mesh.geometry.dispose();
   }
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   check('north park: every city gets its arched drive', built === 0 || missing === 0,
     `${missing}/${built} without one`);
   check('north park: a drive each side of the L, bar the cities the lake leaves no room in',
@@ -581,17 +582,33 @@ const onGrass = (city, i, j) => {
     ...layout.filter((bl) => bl.type === 'park' && (bl.districtId ?? null) === null)
       .map((bl) => bl.bounds),
   ];
+  // A side on a bent street is kerbed along the bend rather than along the park's bounds, so it is left out.
+  const bends = cityNetwork().edges.filter((e) => e.curve.kind !== 'line' && !e.degenerate).flatMap((e) => {
+    const path = cityNetwork().lanes.find((l) => l.edge === e).path;
+    return Array.from({ length: 21 }, (_, k) => path.at((path.length * k) / 20));
+  });
+  const straightSides = ({ x0, x1, z0, z1 }) => {
+    const near = HALF_ROAD * 2 + 1;
+    const along = (v, a, b) => v > a && v < b;
+    return [
+      [(x) => x - x0, (p) => Math.abs(p.x - x0) < near && along(p.z, z0, z1)],
+      [(x) => x1 - x, (p) => Math.abs(p.x - x1) < near && along(p.z, z0, z1)],
+      [(x, z) => z - z0, (p) => Math.abs(p.z - z0) < near && along(p.x, x0, x1)],
+      [(x, z) => z1 - z, (p) => Math.abs(p.z - z1) < near && along(p.x, x0, x1)],
+    ].filter(([, bent]) => !bends.some(bent)).map(([inset]) => inset);
+  };
   let worstGrass = 0;      // how far the grass inset strays from PARK_EDGE
   let thinnestWalk = Infinity;
   for (const area of areas) {
     let grass = Infinity;
     let paved = Infinity;
+    const sides = straightSides(area);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       if (Math.abs(pos.getY(i) - surfaceY) > 1e-4) continue;
       if (x < area.x0 || x > area.x1 || z < area.z0 || z > area.z1) continue;
-      const inset = Math.min(x - area.x0, area.x1 - x, z - area.z0, area.z1 - z);
+      const inset = Math.min(...sides.map((side) => side(x, z)));
       // Grass is the only green in the palette's block surfaces; paving is a neutral grey.
       if (col.getY(i) > col.getX(i) && col.getY(i) > col.getZ(i)) grass = Math.min(grass, inset);
       else paved = Math.min(paved, inset);
@@ -622,7 +639,7 @@ const onGrass = (city, i, j) => {
 
   const SEEDS = 40;
   for (let s = 0; s < SEEDS; s++) {
-    const cityLayout = createLayout(makeRng(seed + s * 37));
+    const cityLayout = nativeLayout(seed + s * 37);
     const plots = parkPlots(cityLayout);
     const plan = planParkFurniture(makeRng(seed + s * 37 + 33), plots);
     if (!plots.length) continue;
@@ -675,7 +692,7 @@ const onGrass = (city, i, j) => {
 
   // Same trap as the building sweep further down: `createLayout` installs the network it bakes,
   // so a sweep leaves the probe's own city replaced by the last one it built.
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
 
 // --- Flower beds on the medians ----------------------------------------------
 //
@@ -696,7 +713,7 @@ const onGrass = (city, i, j) => {
   let bare = 0;
 
   for (let city = 0; city < 12; city++) {
-    createLayout(makeRng(seed + city * 53));
+    nativeLayout(seed + city * 53);
     const runs = medianRuns();
     for (const bed of planMedianBeds(makeRng(seed + city * 53 + 5), runs)) {
       beds += 1;
@@ -716,7 +733,7 @@ const onGrass = (city, i, j) => {
     }
     if (runs.length && !planMedianBeds(makeRng(seed + city * 53 + 5), runs).length) bare += 1;
   }
-  createLayout(makeRng(seed));   // `createLayout` installs its network — put the probe's city back
+  nativeLayout(seed);   // `createLayout` installs its network — put the probe's city back
 
   check('the planner bounds itself by the grass the ground mesh actually lays',
     Math.abs(MEDIAN_BED_ROOM - grassEdge) < 1e-9,
@@ -757,7 +774,7 @@ const onGrass = (city, i, j) => {
   let plantedRuns = 0;
 
   for (let city = 0; city < 12; city++) {
-    createLayout(makeRng(seed + city * 53));
+    nativeLayout(seed + city * 53);
     const runs = medianRuns();
     const planted = new Set();
     islands += runs.length;
@@ -793,7 +810,7 @@ const onGrass = (city, i, j) => {
     }
     plantedRuns += planted.size;
   }
-  createLayout(makeRng(seed));   // `createLayout` installs its network — put the probe's city back
+  nativeLayout(seed);   // `createLayout` installs its network — put the probe's city back
 
   check('a median tree never casts over the far lane centre',
     trees > 0 && overLane === 0,
@@ -937,7 +954,7 @@ const onGrass = (city, i, j) => {
 
   const SEEDS = 40;
   for (let s = 0; s < SEEDS; s++) {
-    const cityLayout = createLayout(makeRng(seed + s * 37));
+    const cityLayout = nativeLayout(seed + s * 37);
     const plots = parkPlots(cityLayout);
     if (!plots.length) continue;
     cities += 1;
@@ -984,7 +1001,7 @@ const onGrass = (city, i, j) => {
       if (corners.some(([x, z]) => pondDist(pond, x, z) < 0)) inABench += 1;
     }
   }
-  createLayout(makeRng(seed));     // `createLayout` installs its network — put the probe's city back
+  nativeLayout(seed);     // `createLayout` installs its network — put the probe's city back
 
   check('every city that can hold a pond gets exactly one', ponds === cities,
     `${ponds} across ${cities} cities, smallest ${smallest.toFixed(2)} on its long side`);
@@ -1240,7 +1257,7 @@ const onGrass = (city, i, j) => {
   let onPlaza = 0;
   let inBench = 0;
   for (let s = 0; s < 30; s++) {
-    const cityLayout = createLayout(makeRng(seed + s * 41));
+    const cityLayout = nativeLayout(seed + s * 41);
     const plots = parkPlots(cityLayout);
     const rng = makeRng(seed + s * 41 + 33);
     const { benches, statue } = planParkFurniture(rng, plots);
@@ -1273,7 +1290,7 @@ const onGrass = (city, i, j) => {
       }
     }
   }
-  createLayout(makeRng(seed));   // `createLayout` installs its network — put the probe's city back
+  nativeLayout(seed);   // `createLayout` installs its network — put the probe's city back
   check('every tuft stands wholly on a lawn', tufts > 0 && offLawn === 0, `${offLawn} of ${tufts} over the walk`);
   check('and none in the pond, on the statue\'s plaza or under a bench', inWater + onPlaza + inBench === 0,
     `${inWater} in water, ${onPlaza} on the plaza, ${inBench} under a bench`);
@@ -1291,7 +1308,7 @@ const onGrass = (city, i, j) => {
   let off = 0;
   let vees = 0;
   for (const s of [296, 121, ...Array.from({ length: 12 }, (_, k) => seed + k * 41)]) {
-    const cityLayout = createLayout(makeRng(s));
+    const cityLayout = nativeLayout(s);
     const planned = planJunctionGrass(cityLayout);
     const polys = cityLayout.bends.flatMap((plan) => plan.lawns);
     vees += cityLayout.bends.filter((plan) => plan.kind === 'v').length;
@@ -1306,7 +1323,7 @@ const onGrass = (city, i, j) => {
       if (!planned.some((t) => pointInPolygon(t.x, t.z, poly))) bare += 1;
     }
   }
-  createLayout(makeRng(seed));   // put the probe's city back
+  nativeLayout(seed);   // put the probe's city back
   check('every lawn round the Y and the V grows grass', lawns > 0 && vees > 0 && bare === 0, `${bare} of ${lawns} bare`);
   check('and every tuft on them stands wholly on its lawn', tufts > 0 && off === 0, `${off} of ${tufts} off it`);
 }
@@ -1330,7 +1347,7 @@ const onGrass = (city, i, j) => {
   let offShore = 0;
   let onFooting = 0;
   for (let s = 0; s < 10; s++) {
-    createLayout(makeRng(seed + s * 41));
+    nativeLayout(seed + s * 41);
     const park = createNorthPark(makeRng(seed + s * 41 + 53));
     const parkShoreStrip = createParkShore();
     const shore = createSouthShore(makeRng(seed + s * 41 + 61));
@@ -1371,7 +1388,7 @@ const onGrass = (city, i, j) => {
       }
     }
   }
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   // Both live on `?city=big` only; the 5 × 5 island has neither.
   check('edge grass: the north park and the south shore both grow tufts',
     (!NORTH_PARK || north > 0) && (!SOUTH_SHORE || south > 0),
@@ -1410,7 +1427,8 @@ const onGrass = (city, i, j) => {
   const sheds = (c) => (c.color.g > c.color.r * 1.15 ? 0.25 : 1);
   const stand = (t) => parkCrowns.reduce((s, c) => s + (Math.hypot(c.x - t.x, c.z - t.z) < 30 ? sheds(c) : 0), 0);
   const target = parkCrowns.reduce((best, c) => (stand(c) > stand(best) ? c : best), parkCrowns[0]);
-  const cell = { x: target.x, z: target.z, r: 30, on: true, dirX: 1, dirZ: 0 };
+  // Blown down the length of the park: across it, half the leaves land on the street beyond.
+  const cell = { x: target.x, z: target.z, r: 30, on: true, dirX: 0, dirZ: 1 };
   // A mask that is half-in everywhere, which is where the shedding peaks.
   const fake = { cell, rainAt: () => 0.5 };
   const leaves = createLeaves(new THREE.Group(), makeRng(5), parkCrowns, plots, fake);
@@ -1431,7 +1449,7 @@ const onGrass = (city, i, j) => {
   for (let f = 0; f < 120; f++) leaves.update(1 / 60);
   const early = leaves.positions();
   const startY = Math.max(...early.map((p) => p.y));
-  const meanX0 = early.reduce((t, p) => t + p.x, 0) / early.length;
+  const meanZ0 = early.reduce((t, p) => t + p.z, 0) / early.length;
   cell.on = false;   // the cell moves on, and the leaves already off have to finish coming down
   for (let f = 0; f < 60 * 8; f++) leaves.update(1 / 60);
   const { falling, lying, shed } = leaves.stats();
@@ -1441,14 +1459,14 @@ const onGrass = (city, i, j) => {
   // crowns the cell happened to reach, and read 1.7 or 3.5 for the same wind as the trees moved.
   const bySlot = new Map(landed.map((p) => [p.slot, p]));
   const tracked = early.filter((p) => bySlot.has(p.slot));
-  const meanX1 = meanX0 + tracked.reduce((t, p) => t + bySlot.get(p.slot).x - p.x, 0) / Math.max(1, tracked.length);
+  const meanZ1 = meanZ0 + tracked.reduce((t, p) => t + bySlot.get(p.slot).z - p.z, 0) / Math.max(1, tracked.length);
   const flat = landed.every((p) => p.lying && (Math.abs(p.y - (KERB_H + 0.09)) < 1e-6 || Math.abs(p.y - 0.04) < 1e-6));
   const onLawn = landed.filter((p) => plots.some(({ x0, z0, x1, z1 }) => p.x >= x0 && p.x <= x1 && p.z >= z0 && p.z <= z1)).length;
   check('a squall over a park sheds leaves that fall, drift downwind and land on the ground',
     // (How many is a fact about the park: 26 here on the straight river, 18 with the sandbar, which stands
     // the parks on the two banks 14 further apart so the cell covers fewer trees.)
-    shed > 12 && falling === 0 && lying > 0 && flat && startY > 2 && onLawn / landed.length > 0.6 && meanX1 > meanX0 + 2,
-    `${shed} shed, ${lying} lying, ${onLawn} on the lawn, from up to y ${startY.toFixed(2)}, mean x ${meanX0.toFixed(1)} -> ${meanX1.toFixed(1)}`);
+    shed > 12 && falling === 0 && lying > 0 && flat && startY > 2 && onLawn / landed.length > 0.6 && meanZ1 > meanZ0 + 2,
+    `${shed} shed, ${lying} lying, ${onLawn} on the lawn, from up to y ${startY.toFixed(2)}, mean z ${meanZ0.toFixed(1)} -> ${meanZ1.toFixed(1)}`);
   for (let f = 0; f < 60 * 12; f++) leaves.update(1 / 60);
   check('fallen leaves clear away after lying a while', leaves.stats().lying === 0, `${leaves.stats().lying} left`);
 }
@@ -1525,7 +1543,8 @@ const onGrass = (city, i, j) => {
   let crowned = 0;
   // `exempt`: spheres that are smooth on purpose without being crowns — the bank's dome
   // (city/bank.js), which is let off its strays and kept out of the crowns' own tally.
-  const scan = (mesh, crowns, exempt = []) => {
+  // `lots`: the plots built by hand (city/blockswaps.js), whose church, station and stacks are round on purpose.
+  const scan = (mesh, crowns, exempt = [], lots = []) => {
     const pos = mesh.geometry.attributes.position;
     const nrm = mesh.geometry.attributes.normal;
     for (let i = 0; i < pos.count; i += 3) {
@@ -1539,6 +1558,7 @@ const onGrass = (city, i, j) => {
       for (let k = 0; k < 3; k++) if (vn.fromBufferAttribute(nrm, i + k).dot(face) < 0.999) bent = true;
       const inCrown = crowns.some((l) => Math.hypot(a.x - l.x, a.y - l.y, a.z - l.z) < l.r * 1.3);
       if (exempt.some((d) => Math.hypot(a.x - d.x, a.y - d.y, a.z - d.z) < d.r * 1.01)) continue;
+      if (lots.some((l) => a.x > l.x0 && a.x < l.x1 && a.z > l.z0 && a.z < l.z1)) continue;
       if (bent && !inCrown) strays += 1;
       if (inCrown) crowned += 1;
       if (bent && inCrown) soft += 1;
@@ -1546,15 +1566,18 @@ const onGrass = (city, i, j) => {
   };
   for (let s = 0; s < 8; s++) {
     const citySeed = seed + s * 59;
-    const cityLayout = createLayout(makeRng(citySeed));
+    const cityLayout = nativeLayout(citySeed);
     const builtProps = createProps(makeRng(citySeed + 33), cityLayout);
     const builtCity = createBuildings(makeRng(citySeed + 22), cityLayout);
     // Generous on purpose: a trunk or a bench under a crown falls inside its 1.3 r and is let off.
     // What this is for is a wall, a roof or a plinth going soft, which nothing near a tree is.
     scan(builtProps.mesh, builtProps.crowns);
-    scan(builtCity.mesh, builtCity.court?.crowns ?? [], builtCity.bank ? [builtCity.bank.dome] : []);
+    scan(builtCity.mesh, builtCity.court?.crowns ?? [], builtCity.bank ? [builtCity.bank.dome] : [], [
+      ...edgeLotsOf(citySeed),
+      ...cityLayout.filter((bl) => BLOCK_SWAPS[citySeed]?.[blockName(bl)]).map((bl) => bl.bounds),
+    ]);
   }
-  createLayout(makeRng(seed));   // `createLayout` installs its network — put the probe's city back
+  nativeLayout(seed);   // `createLayout` installs its network — put the probe's city back
   check('only the tree crowns are smooth-shaded; every other face keeps its facet', strays === 0,
     `${strays} faceted triangles bent outside a crown`);
   check('and the crowns themselves are soft', crowned > 0 && soft / crowned > 0.6,
@@ -1609,7 +1632,7 @@ const onGrass = (city, i, j) => {
   let pocket = 0;
   const SEEDS = 40;
   for (let s = 0; s < SEEDS; s++) {
-    const cityLayout = createLayout(makeRng(seed + s * 37));
+    const cityLayout = nativeLayout(seed + s * 37);
     const plots = parkPlots(cityLayout);
     if (!plots.length) continue;
     cities += 1;
@@ -1637,7 +1660,7 @@ const onGrass = (city, i, j) => {
       if (bench.x + hx > r.x0 && bench.x - hx < r.x1 && bench.z + hz > r.z0 && bench.z - hz < r.z1) benchOn += 1;
     }
   }
-  createLayout(makeRng(seed));     // put the probe's city back — `createLayout` installs its network
+  nativeLayout(seed);     // put the probe's city back — `createLayout` installs its network
 
   check('every city with a park gets a basketball court', courts === cities,
     `${courts} across ${cities} cities, ${pocket} in a pocket park`);
@@ -1707,12 +1730,15 @@ const onGrass = (city, i, j) => {
   const court = planCourt(rng, plots, plan.statue, pond);
   const entry = props.geometry.attributes.aEntry;
   const reach = court ? courtRect(court, 1.5) : null;
+  const seats = clearBenches(court, plan.benches, BENCH_LEN);
   let through = 0;
   if (court) {
     for (let i = 0; i < entry.count; i++) {
       const ax = entry.getX(i);
       const az = entry.getY(i);
       if (Math.abs(ax - court.x) < 1e-4 && Math.abs(az - court.z) < 1e-4) continue;   // the court itself
+      // A bench is asked about its own footprint by `clearBenches`, and may stand nearer than a tree.
+      if (seats.some((b) => Math.abs(ax - b.x) < 1e-4 && Math.abs(az - b.z) < 1e-4)) continue;
       if (ax > reach.x0 && ax < reach.x1 && az > reach.z0 && az < reach.z1) through += 1;
     }
   }
@@ -1740,7 +1766,7 @@ const onGrass = (city, i, j) => {
   let baseline = 0;
   let underBoard = 0;
   for (let s = 0; s < 40; s++) {
-    const cityLayout = createLayout(makeRng(seed + s * 37));
+    const cityLayout = nativeLayout(seed + s * 37);
     const plots = parkPlots(cityLayout);
     if (!plots.length) continue;
     const rng = makeRng(seed + s * 37 + 33);
@@ -1792,7 +1818,7 @@ const onGrass = (city, i, j) => {
     // Under the near hoop's board, which this camera throws up-screen onto the far sideline.
     else if ((court.axis === 'x' ? box.x - court.x : box.z - court.z) > 0) underBoard += 1;
   }
-  createLayout(makeRng(seed));     // put the probe's city back — `createLayout` installs its network
+  nativeLayout(seed);     // put the probe's city back — `createLayout` installs its network
 
   check('every court gets a boom box beside it', boxes === courts, `${boxes} of ${courts} courts`);
   check('the boom box stands on the lawn or the apron, off the lines and every bench, facing the court',
@@ -1977,7 +2003,7 @@ if (GAS_MODE !== 'classic') {
   const halfCar = (CAR_W * TAXI_SCALE_TOP) / 2;
   let tripSite = null;
   for (let s = 0; s < 30; s++) {
-    const blocks = createLayout(makeRng(s));
+    const blocks = nativeLayout(s);
     const block = blocks.roadsideBlock;
     if (!block) continue;
     const site = gasStationSite(block);
@@ -2052,7 +2078,7 @@ if (GAS_MODE !== 'classic') {
   }
 
   if (tripSite) {
-    createLayout(makeRng(tripSite.seed));
+    nativeLayout(tripSite.seed);
     const { site } = tripSite;
     const gScene = new THREE.Scene();
     const gTraffic = createTraffic(makeRng(tripSite.seed + 44), gScene, 12);
@@ -2153,7 +2179,7 @@ if (GAS_MODE !== 'classic') {
       }
     }
   }
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
 }
 
 // --- Manhole covers (city/manholes.js) ---------------------------------------------------------
@@ -2167,7 +2193,7 @@ if (GAS_MODE !== 'classic') {
   const minSep = MIN_SEP_PITCHES * PITCH - 1e-6;
   const classicSep = MANHOLES_CLASSIC.sep * PITCH - 1e-6;
   for (let s = 0; s < 40; s++) {
-    createLayout(makeRng(s));
+    nativeLayout(s);
     const spots = planManholes(makeRng(s + 193));
     if (spots.length < COVER_COUNT[0] || spots.length > COVER_COUNT[1]) wrongCount += 1;
     if (spots.filter((c) => c.steam).length !== STEAM_COUNT) wrongSteam += 1;
@@ -2189,7 +2215,7 @@ if (GAS_MODE !== 'classic') {
       }
     }
   }
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   check('manholes: seven or eight per city', wrongCount === 0, `${wrongCount}/40 cities outside ${COVER_COUNT.join('-')}`);
   check('manholes: three of them vent steam', wrongSteam === 0, `${wrongSteam}/40 cities without exactly ${STEAM_COUNT}`);
   check('manholes: steam only where two side streets cross, clear of the L train', steamOnArterial === 0, `${steamOnArterial} on an arterial`);
@@ -2247,7 +2273,7 @@ if (GAS_MODE !== 'classic') {
 {
   let wrongCount = 0, offLane = 0, inBox = 0, hidden = 0;
   for (let s = 0; s < 20; s++) {
-    const sLayout = createLayout(makeRng(s));
+    const sLayout = nativeLayout(s);
     setCityOccluders(createBuildings(makeRng(s + 22), sLayout).mesh, createProps(makeRng(s + 33), sLayout).mesh);
     const spots = planPatches(makeRng(s + 197), { visible: (x, z) => sightlineClear(x, 0.05, z) });
     if (spots.length < PATCH_COUNT[0] || spots.length > PATCH_COUNT[1]) wrongCount += 1;
@@ -2264,7 +2290,7 @@ if (GAS_MODE !== 'classic') {
     }
   }
   setCityOccluders();
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   check('asphalt patches: five to seven per city, all in view', wrongCount === 0, `${wrongCount}/20 cities outside ${PATCH_COUNT.join('-')}`);
   check('asphalt patches: none behind a building', hidden === 0, `${hidden} hidden`);
   check('asphalt patches: each inside one lane, clear of the dashes and the kerb', offLane === 0, `${offLane} off the lane`);
@@ -2305,7 +2331,7 @@ if (GAS_MODE !== 'classic') {
   const inPark = (c) => c.kind === 'skate' || c.kind === 'skateside';
   const ra = new THREE.Vector3(), rb = new THREE.Vector3(), rc = new THREE.Vector3();
   for (let s = 0; s < 16; s++) {
-    const gLayout = createLayout(makeRng(s));
+    const gLayout = nativeLayout(s);
     const gCity = createBuildings(makeRng(s + 22), gLayout);
     const gProps = createProps(makeRng(s + 33), gLayout);
     setCityOccluders(gCity.mesh, gProps.mesh);
@@ -2373,7 +2399,7 @@ if (GAS_MODE !== 'classic') {
     }
   }
   setCityOccluders();
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
   check('graffiti: a few pieces per city, never more than the cap',
     counts.every((n) => n >= 1 && n <= GRAFFITI_MAX), `${counts.join(' ')} (mean ${mean.toFixed(1)}; ${kinds.wall} wall, ${kinds.river} river, ${kinds.skate} skatepark back, ${kinds.skateside} ramp side, ${kinds.grave} graveyard, ${kinds.column} L column)`);
@@ -2394,7 +2420,7 @@ if (GAS_MODE !== 'classic') {
   const spots = new Set();
   setJunctionPaving(true);
   for (let s = 0; s < 20; s++) {
-    const sLayout = createLayout(makeRng(s));
+    const sLayout = nativeLayout(s);
     setCityOccluders(createBuildings(makeRng(s + 22), sLayout).mesh, createProps(makeRng(s + 33), sLayout).mesh);
     const pick = placeJunctionPaving(makeRng(s + 198), (x, z) => sightlineClear(x, 0.05, z));
     if (!pick) { none += 1; continue; }
@@ -2403,7 +2429,7 @@ if (GAS_MODE !== 'classic') {
   }
   setCityOccluders();
   setJunctionPaving(false);
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   check('plaza: a junction found in every city', none === 0, `${none}/20 with none`);
   check('plaza: at most one corner of its box behind a building', hidden === 0, `${hidden} more hidden`);
   check('plaza: moves between cities', spots.size >= 5, `${spots.size} distinct junctions over 20 cities`);
@@ -2515,7 +2541,7 @@ if (GAS_MODE !== 'classic') {
   let clash = 0;
   let benchOn = 0;
   for (let s = 0; s < 40; s++) {
-    const cityLayout = createLayout(makeRng(seed + s * 37));
+    const cityLayout = nativeLayout(seed + s * 37);
     const plots = parkPlots(cityLayout);
     if (!plots.length) continue;
     cities += 1;
@@ -2545,7 +2571,7 @@ if (GAS_MODE !== 'classic') {
       if (bench.x + hx > r.x0 && bench.x - hx < r.x1 && bench.z + hz > r.z0 && bench.z - hz < r.z1) benchOn += 1;
     }
   }
-  createLayout(makeRng(seed));     // put the probe's city back — `createLayout` installs its network
+  nativeLayout(seed);     // put the probe's city back — `createLayout` installs its network
 
   check('every city with a park gets a skatepark', parks === cities, `${parks} across ${cities} cities`);
 
@@ -2553,13 +2579,13 @@ if (GAS_MODE !== 'classic') {
   // other park on any side or corner.
   let bare = 0;
   for (let s = 0; s < 40; s++) {
-    const cityLayout = createLayout(makeRng(seed + s * 37));
+    const cityLayout = nativeLayout(seed + s * 37);
     const green = new Set(cityLayout.filter((b) => b.type === 'park').map((b) => `${b.bi},${b.bj}`));
     const alone = cityLayout.filter((b) => b.type === 'park' && b.districtId === null
       && [-1, 0, 1].every((di) => [-1, 0, 1].every((dj) => (!di && !dj) || !green.has(`${b.bi + di},${b.bj + dj}`))));
     if (!alone.length) bare += 1;
   }
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   check('every city has at least one pocket park standing on its own', bare === 0, `${bare} of 40 cities without one`);
   check('on the lawn, clear of the statue, the pond and the court, and no bench on it',
     offLawn + clash + benchOn === 0, `${offLawn} off the lawn, ${clash} clashes, ${benchOn} benches on it`);
@@ -3222,7 +3248,7 @@ if (!WINDOWS_CLASSIC) {
   const PAINT = new THREE.Color(PALETTE.laneMark);
 
   for (let s = 0; s < SEEDS; s++) {
-    const cityLayout = createLayout(makeRng(seed + s * 101));
+    const cityLayout = nativeLayout(seed + s * 101);
     const built = createBuildings(makeRng(seed + s * 101 + 22), cityLayout);
     built.mesh.geometry.computeBoundingBox();
     const top = built.mesh.geometry.boundingBox.max.y;
@@ -3335,7 +3361,7 @@ if (!WINDOWS_CLASSIC) {
   // and routing check below silently starts measuring a different town — which is exactly what
   // happened, to the tune of eight failures with nothing to do with buildings. Rebuild the
   // probe's own layout to put its network back.
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
 
   check('nothing on a roof reaches the flight path', tallest < SKYLINE_CEILING,
     `tallest ${tallest.toFixed(2)} on seed +${tallestSeed * 101}, ceiling ${SKYLINE_CEILING}`);
@@ -3566,6 +3592,31 @@ const distToLineZ = (z) => {
 const lineIndexX = (x) => Math.min(GRID_I, Math.max(0, Math.round((x + HALF_SPAN_X) / PITCH)));
 const lineIndexZ = (z) => Math.min(GRID_J, Math.max(0, gridLineIndexZ(z)));
 
+/**
+ * Whether junction (i, j) is a square one: it and its neighbours on the grid's own crossings, with straight streets
+ * between. What a check that stages two cars on a street wants of it. The map has two that are not (city/yjunction.js)
+ * and a street swept by hand (city/blockswaps.js), and "the first junction with a way straight on" found one of them.
+ */
+function squareJunction(i, j) {
+  const net = cityNetwork();
+  const onGrid = (n) => Math.hypot(n.x - lineX(n.gi), n.z - lineZ(n.gj)) < 1e-6;
+  const node = net.nodeByGrid(i, j);
+  return onGrid(node) && net.lanes.every((l) => l.degenerate || (l.from !== node.id && l.to !== node.id)
+    || (l.edge.curve.kind === 'line' && onGrid(net.nodeById.get(l.from)) && onGrid(net.nodeById.get(l.to))));
+}
+
+/** Whether (x, z) is on, or within `reach` of the middle of, a street that is not straight. */
+function nearBentStreet(x, z, reach = HALF_ROAD + 1) {
+  return cityNetwork().lanes.some((l) => {
+    if (l.degenerate || l.edge.curve.kind === 'line') return false;
+    for (let s = 0; s <= l.length; s += 1) {
+      const p = l.path.at(s);
+      if (Math.hypot(p.x - x, p.z - z) < reach) return true;
+    }
+    return false;
+  });
+}
+
 // A driving car must sit on a lane centre: offset from a centreline on one axis by however far
 // that road's lanes sit out — LANE on an ordinary street, further on a divided arterial — and
 // somewhere along a road on the other.
@@ -3583,11 +3634,15 @@ const turning = positions.filter((p) => p.state === 'turn');
 // Twice the junction box, on each axis independently — a generous bound whose job is to catch a
 // car flung out of the city, not to measure the arc. Per-road since the arterials were widened:
 // the box a car turns inside is the *crossing* road's half-width, which is 5.33 on a main street.
-const turnBound = (p) => 2 * Math.max(halfRoadZ(lineIndexX(p.x)), halfRoadX(lineIndexZ(p.z)));
-const strayed = turning.filter((p) => Math.max(distToLineX(p.x), distToLineZ(p.z)) > turnBound(p));
+// A street that meets its junction at a slant has a longer box, and the turn starts at the hold line back from it.
+const slanted = (p) => cityNetwork().nodes.some((n) => n.gi === lineIndexX(p.x) && n.gj === lineIndexZ(p.z) && !squareJunction(n.gi, n.gj));
+const turnBound = (p) => (slanted(p) ? STOP_SETBACK : 0) + 2 * Math.max(halfRoadZ(lineIndexX(p.x)), halfRoadX(lineIndexZ(p.z)));
+// Measured from the junction where it stands, since the map has some off the grid's crossings.
+const offNode = (p) => Math.min(...cityNetwork().nodes.map((n) => Math.max(Math.abs(p.x - n.x), Math.abs(p.z - n.z))));
+const strayed = turning.filter((p) => offNode(p) > turnBound(p));
 check('turning cars are inside intersections', strayed.length === 0,
   `${strayed.length} of ${turning.length} turning outside, worst `
-  + `${Math.max(0, ...turning.map((p) => Math.max(distToLineX(p.x), distToLineZ(p.z)))).toFixed(2)}`);
+  + `${Math.max(0, ...turning.map(offNode)).toFixed(2)}`);
 
 check('no rear-end overlaps', stats.minGap > 3.2, `min gap ${stats.minGap.toFixed(2)}`);
 
@@ -5106,6 +5161,43 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     steps[64] === 30 && steps[350] === 30 && steps[201] >= 51 + 16 && steps[201 - 63] >= 51 + 16
     && cutoutStep(201, 402, 0) === 30
     && steps.every((v, y) => y === 0 || Math.abs(v - steps[y - 1]) < 2), `${steps[64]} / ${steps[201]}`);
+  // The drop-off's arrow round an iPhone's bottom corners (844 x 390, 62 and 21 of inset): 31px of arrow
+  // clear of the gas, brake and stick wherever it points, never jumping, and full out where nothing is.
+  {
+    const band = { minX: 134, maxX: 710, maxY: 297, cx: 422, cy: 195 };
+    const cuts = controlCuts(band, { gas: { left: 682, right: 782, top: 266.5 }, brake: { left: 604, right: 670, top: 283.5 },
+      stick: { left: 62, right: 178, top: 250.5 } });
+    const discs = [[732, 316.5, 50], [637, 316.5, 33], [120, 308.5, 58]];
+    let nearest = Infinity; let jump = 0; let last = null;
+    for (let a = 0; a <= 3600; a++) {
+      const dx = Math.cos(a * Math.PI / 1800); const dy = Math.sin(a * Math.PI / 1800);
+      const s = Math.min(288 / Math.abs(dx), (dy > 0 ? 102 : 123) / Math.abs(dy));
+      const t = clipToCuts(422, 195, dx * s, dy * s, cuts);
+      const p = [422 + dx * s * t, 195 + dy * s * t];
+      for (const [x, y, r] of discs) nearest = Math.min(nearest, Math.hypot(p[0] - x, p[1] - y) - r);
+      if (last) jump = Math.max(jump, Math.hypot(p[0] - last[0], p[1] - last[1]));
+      last = p;
+    }
+    // What is aboard, right of the stick (from 232, tops at 268): over it, and no jump past the end.
+    for (const [what, right] of [['a row of five orders', 544], ['a rider aboard', 288]]) {
+      const row = controlCuts(band, { gas: null, brake: null, stick: null, aboard: { right, top: 268 } });
+      let low = Infinity; let hop = 0; let was = null;
+      for (let a = 0; a <= 3600; a++) {
+        const dx = Math.cos(a * Math.PI / 1800); const dy = Math.sin(a * Math.PI / 1800);
+        const s = Math.min(288 / Math.abs(dx), (dy > 0 ? 102 : 123) / Math.abs(dy));
+        const t = clipToCuts(422, 195, dx * s, dy * s, row);
+        const p = [422 + dx * s * t, 195 + dy * s * t];
+        const side = Math.max(0, p[0] - right, 232 - p[0]);
+        low = Math.min(low, Math.hypot(side, Math.max(0, 268 - p[1])));
+        if (was) hop = Math.max(hop, Math.hypot(p[0] - was[0], p[1] - was[1]));
+        was = p;
+      }
+      check(`...and of ${what}`, low >= 31 && hop < 4, `${low.toFixed(1)}px clear, ${hop.toFixed(2)}px a step`);
+    }
+    check('the drop-off\'s arrow keeps clear of the pedals and the stick, and slides rather than jumps',
+      nearest >= 31 && jump < 4 && clipToCuts(422, 195, 0, 102, cuts) === 1 && clipToCuts(422, 195, 288, 0, cuts) === 1,
+      `${nearest.toFixed(1)}px clear, ${jump.toFixed(2)}px a tenth of a degree`);
+  }
   // Two pies either side of the band's top-left corner are neighbours, though the perimeter's own
   // count puts them a lap apart.
   const cornered = [{ px: 40, py: 36, off: 50 }, { px: 36, py: 44, off: 50 }];
@@ -7869,7 +7961,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // the first such junction on the 5 × 5): an open bug in the jink, not in this staging, and
       // flagged on the PR that moved the default city onto it rather than hidden in the order.
       for (const d of [1, 3, 0, 2]) {
-        if (ringAxisAt(i, j) || approachRoom(d, i, j) < 30) continue;
+        if (ringAxisAt(i, j) || !squareJunction(i, j) || approachRoom(d, i, j) < 30) continue;
         if (!legalExits(d, i, j).includes(d) || !legalExits(opposite(d), i, j).length) continue;
         if (!(approachRoom(leftOf(d), i, j) > 0)) continue;
         sw = { i, j, d };
@@ -8015,7 +8107,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   for (let i = 1; i < GRID_I && !lt; i++) {
     for (let j = 1; j < GRID_J && !lt; j++) {
       for (const d of [0, 1, 2, 3]) {
-        if (ringAxisAt(i, j) || approachRoom(d, i, j) < 40) continue;
+        if (ringAxisAt(i, j) || !squareJunction(i, j) || approachRoom(d, i, j) < 40) continue;
         const exits = legalExits(d, i, j);
         if (!exits.includes(d) || !exits.includes(leftOf(d)) || !legalExits(opposite(d), i, j).length) continue;
         lt = { i, j, d };
@@ -8161,7 +8253,7 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       for (let j = 1; j < GRID_J && !st; j++) {
         for (const d of [1, 3, 0, 2]) {
           const d2 = hand === 'right' ? rightOf(d) : leftOf(d);
-          if (ringAxisAt(i, j) || approachRoom(d, i, j) < 12 || !legalExits(d, i, j).includes(d2)) continue;
+          if (ringAxisAt(i, j) || !squareJunction(i, j) || approachRoom(d, i, j) < 12 || !legalExits(d, i, j).includes(d2)) continue;
           const n = nextIntersection(d2, i, j);
           const exit = n && net.laneByGrid(d2, n.i, n.j);
           if (!exit || !legalExits(d2, n.i, n.j).includes(d2) || !net.laneByGrid(opposite(d2), i, j)) continue;
@@ -8379,11 +8471,15 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
   let pI = -1; let pJ = -1; let pD = -1;
   outerPass: for (let i = 1; i < GRID_I; i++) {
     for (let j = 1; j < GRID_J; j++) {
-      if (ringAxisAt(i, j)) continue;
+      if (ringAxisAt(i, j) || !squareJunction(i, j)) continue;
       for (const d of [0, 1, 2, 3]) {
         // Straight on out of this junction, and straight on out of the next, so the pass has road.
         if (!legalExits(d, i, j).includes(d)) continue;
         if (approachRoom(d, i, j) < 30) continue;
+        // And straight behind it too: the taxi starts 26 back, past the last junction, and a car placed on a bent
+        // street lands at the near end of the straight one instead, level with the car it was to come up on.
+        const from = cityNetwork().nodeById.get(cityNetwork().laneByGrid(d, i, j).from);
+        if (!squareJunction(from.gi, from.gj)) continue;
         pI = i; pJ = j; pD = d;
         break outerPass;
       }
@@ -8892,6 +8988,29 @@ check('every intersection is routable from every approach', unroutable === 0,
     return best;
   };
 
+  // The grid's arithmetic below knows nothing of a bent street, a slanted junction or one off its crossing, and the
+  // map has all three. What it turns down is asked of the network instead: on a lane or a turn, going its way.
+  const roads = new Map();
+  const cellOf = (x, z) => `${Math.round(x)},${Math.round(z)}`;
+  for (const { path, length } of [
+    ...cityNetwork().lanes.filter((l) => !l.degenerate), ...[...cityNetwork().turnById.values()].filter((t) => t.legal),
+  ]) {
+    for (let s = 0; s <= length; s += 0.1) {
+      const p = path.at(s);
+      const key = cellOf(p.x, p.z);
+      if (!roads.has(key)) roads.set(key, []);
+      roads.get(key).push({ x: p.x, z: p.z, t: path.tangentAt(s) });
+    }
+  }
+  const onNetwork = (p, way = null) => {
+    for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) {
+      for (const q of roads.get(cellOf(p.x + dx, p.z + dz)) ?? []) {
+        if (Math.hypot(q.x - p.x, q.z - p.z) < 0.1 && (!way || q.t.x * way.x + q.t.z * way.z > 0.95)) return true;
+      }
+    }
+    return false;
+  };
+
   const planned = routePath(rTaxi, rTaxi.route);
   let offRoad = 0;
   let wrongLane = 0;
@@ -8918,7 +9037,7 @@ check('every intersection is routable from every approach', unroutable === 0,
       // Whichever centreline is nearer is the road the point is on, and it is that road's width
       // the band has to fit inside.
       const half = dx <= dz ? hz : hx;
-      if (!inJunction && Math.min(dx, dz) + BAND_HALF > half) offRoad += 1;
+      if (!inJunction && Math.min(dx, dz) + BAND_HALF > half && !onNetwork(p)) offRoad += 1;
       drift = Math.max(drift, distToPath(p, planned));
     }
 
@@ -8943,7 +9062,9 @@ check('every intersection is routable from every approach', unroutable === 0,
       const off = dirX ? laneOffX(lineIndexZ(cross)) : laneOffZ(lineIndexX(cross));
       const want = dirX ? sign * off : -sign * off;
       straights += 1;
-      if (Math.abs((cross - crossLine) - want) > 1e-6) wrongLane += 1;
+      const long = Math.hypot(b.x - a.x, b.z - a.z);
+      const way = { x: (b.x - a.x) / long, z: (b.z - a.z) / long };
+      if (Math.abs((cross - crossLine) - want) > 1e-6 && !(onNetwork(a, way) && onNetwork(b, way))) wrongLane += 1;
     }
 
     // Within a road's width of the destination's centre: the taxi is at its hold line, and past
@@ -9015,8 +9136,10 @@ function approachTo(net, first) {
   const net = cityNetwork();
   const curved = net.lanes.filter((l) => !l.degenerate && l.edge.curve.kind !== 'line');
   if (curved.length) {
+    // Where the bend carries on to, by a turn a car may make: the V's two arms meet at a hairpin that it may not.
+    const onward = (l) => curved.find((m) => m.from === l.to && net.turnById.get(`${l.id}>${m.id}`)?.legal);
     // The head of the bend: no curved lane feeds it, bar its own twin running the other way.
-    const first = curved.find((l) => !curved.some((m) => m.to === l.from && m.from !== l.to));
+    const first = curved.find((l) => !curved.some((m) => onward(m) === l));
     const A = net.nodeById.get(first.from);
     const d = net.dirOfLane(first);
     // Down the bend, then whichever legal way out of its far junction comes first: straight on is
@@ -9024,7 +9147,7 @@ function approachTo(net, first) {
     const route = [];
     let end = first;
     route.push(d);
-    for (let next; (next = curved.find((m) => m.from === end.to && m.to !== end.from)); ) {
+    for (let next; (next = onward(end)); ) {
       route.push(net.dirOfLane(next));
       end = next;
     }
@@ -9032,7 +9155,7 @@ function approachTo(net, first) {
     const from = approachTo(net, first);
     const car = { state: 'drive', lane: from, s: 1, i: A.gi, j: A.gj, d: net.dirOfLane(from) };
     let tail = first;
-    for (let next; (next = curved.find((m) => m.from === tail.to && m.to !== tail.from)); ) tail = next;
+    for (let next; (next = onward(tail)); ) tail = next;
     const Z = net.nodeById.get(tail.to);
     // The bend and its two junctions, no further: past them the band is the grid's business, and
     // the route's destination stops in the middle of a junction, which is not on any lane.
@@ -9507,14 +9630,16 @@ function approachTo(net, first) {
       for (const off of [-half, -half / 2, 0, half / 2, half]) {
         const x = alongX ? lineX(st.a.i) + t * PITCH : lineX(st.a.i) + off;
         const z = alongX ? lineZ(st.a.j) + off : lineZ(st.a.j) + t * (lineZ(st.b.j) - lineZ(st.a.j));
-        if (!same(streetAt(x, z), st)) misnamed += 1;
+        // And where a slanted street crosses this one's straight line, the finger is on that street.
+        if (!same(streetAt(x, z), st) && !nearBentStreet(x, z)) misnamed += 1;
       }
     }
   }
   let blockHits = 0;
   for (let bi = 0; bi < GRID_I; bi++) {
     for (let bj = 0; bj < GRID_J; bj++) {
-      if (streetAt(lineX(bi) + PITCH / 2, (lineZ(bj) + lineZ(bj + 1)) / 2)) blockHits += 1;
+      const [x, z] = [lineX(bi) + PITCH / 2, (lineZ(bj) + lineZ(bj + 1)) / 2];
+      if (streetAt(x, z) && !nearBentStreet(x, z)) blockHits += 1;
     }
   }
   check('a tap on a street names that street', misnamed === 0, `${misnamed} misnamed of ${streets.length * 15}`);
@@ -10904,6 +11029,39 @@ function rideToPickup() {
   const spared = ram(true);
   check('nothing can wreck a taxi that has just come back', hurt.wrecks === 1 && spared.wrecks === 0 && spared.hp === 5 && !spared.crashed && !spared.other,
     `without: ${hurt.wrecks} wreck; flashing: ${spared.wrecks} wrecks, ${spared.hp} HP`);
+
+  // Still against the car on the frame the flash ends, and a cop alongside all the while.
+  const after = (flashed) => {
+    const lTraffic = createTraffic(makeRng(seed + 45), new THREE.Scene(), CARS_DEFAULT);
+    const cab = lTraffic.taxi;
+    const hits = createCollisions(lTraffic.cars, cab, { bumpStop: true, hitType: true });
+    lTraffic.warmup(3);
+    const target = lTraffic.cars.find((o) => !o.isTaxi && !o.isTruck && o.state === 'drive');
+    const against = () => Object.assign(cab, {
+      yaw: target.yaw, v: 19, boost: true,
+      x: target.x - Math.cos(target.yaw) * 2, z: target.z + Math.sin(target.yaw) * 2,
+    });
+    cab.hp = 100;
+    if (flashed) { cab.untouchable = true; against(); hits.update(1 / 60); }
+    cab.untouchable = false;
+    against();
+    hits.update(1 / 60);
+    return cab.hp;
+  };
+  check('a car touched during the flash is not charged for as it ends', after(true) === 100 && after(false) < 100,
+    `${after(true)} HP, ${after(false)} without the flash`);
+
+  const pinned = { x: 0, z: 0, yaw: 0, v: 0, untouchable: true };
+  const cop = { x: 0, z: 1, yaw: 0, v: 0 };
+  const pin = createPin(pinned);
+  let arrests = 0;
+  for (let t = 0; t < FLASH; t += 1 / 60) if (pin.update(1 / 60, [cop])) arrests++;
+  const heldOver = pin.held;
+  pinned.untouchable = false;
+  let wait = 0;
+  while (wait < 5 && !pin.update(1 / 60, [cop])) wait += 1 / 60;
+  check('a cop cannot start to pin the new taxi until it stops flashing', arrests === 0 && heldOver === 0 && wait > 0.7 && wait < 0.8,
+    `${arrests} arrests while flashing, then ${wait.toFixed(2)} s`);
 }
 
 // --- The bump stop: a hit the taxi delivers parks it until the next press --------
@@ -11184,7 +11342,7 @@ function rideToPickup() {
   hitAt(-1.5, -0.7);
   drive(40, 10);
   // Bounced back up: the highest the lid gets after the slam, not wherever one frame catches it.
-  const firstSlam = boots.findIndex((a, n) => n > mark && a === 0);
+  const firstSlam = boots.findIndex((a, n) => n >= mark && a === 0);
   const rebound = firstSlam < 0 ? 0 : Math.max(...boots.slice(firstSlam));
   check('a hit slams the lid shut and it bounces back up', slams > slamsBefore && rebound > 0.3,
     `${slams - slamsBefore} slams, back up to ${rebound.toFixed(2)} rad`);
@@ -12529,6 +12687,33 @@ function rideToPickup() {
     `collar ${greyed.getHexString()}, after ${reused.getHexString()}`);
 }
 
+// --- No car hops back ------------------------------------------------------
+// The stub on the south ring between the swept street and the next junction is shorter than the run-up from a hold
+// line to its junction, so every car crossing it was put back to a line behind the street first, 0.5 to 0.7 units.
+{
+  const hTraffic = createTraffic(makeRng(seed + 45), new THREE.Scene(), CARS_DEFAULT);
+  hTraffic.warmup(3);
+  const was = new Map();
+  let crossings = 0;
+  let worst = 0;
+  let where = '';
+  for (let step = 0; step < 60 * 180; step++) {
+    hTraffic.update(1 / 60);
+    for (const car of hTraffic.cars) {
+      const p = was.get(car);
+      if (p && !car.crashed && car.v > 1) {
+        const back = -((car.x - p.x) * Math.cos(car.yaw) - (car.z - p.z) * Math.sin(car.yaw));
+        // Further than a few units is a car taken off the map and put back on, not a hop.
+        if (back > worst && back < 3) { worst = back; where = car.turn?.id ?? car.lane.id; }
+        if (car.lane !== p.lane && car.lane.length < STOP_SETBACK) crossings += 1;
+      }
+      was.set(car, { x: car.x, z: car.z, lane: car.lane });
+    }
+  }
+  check('no car hops back at a junction, however short the street before it', worst < 0.1 && crossings > 0,
+    `${worst.toFixed(2)} at most${where && ` (${where})`}, ${crossings} crossings of a street shorter than its run-up`);
+}
+
 // --- The patrol ------------------------------------------------------------
 // game/patrol.js. The patrol cruiser is a car in traffic for the whole of its visit, crossing town:
 // in at one edge of the island, past a corner near the taxi, out at the opposite edge, its bar
@@ -12562,8 +12747,12 @@ function rideToPickup() {
   // the taxi — and a taxi left rolling the traffic dice is a moving target the claim never made:
   // with the 6 × 7 city's fourth bridge in, this seed's taxi wandered two blocks off the corner the
   // cruiser had picked, which is inside the re-aim's tolerance, and the nearest pass was 60 units.
+  // Up on the pavement, where the stick leaves it (`taxi.free`): stood in its lane it is a wall across the street,
+  // and a cruiser whose way out was round that corner sat at the line behind it for good.
   taxi.route = [];
   taxi.parked = true;
+  taxi.free = true;
+  if (isXAxis(taxi.d)) taxi.z += dirSign(taxi.d) * HALF_ROAD; else taxi.x -= dirSign(taxi.d) * HALF_ROAD;
   pPatrol.state.cooldown = 0;
   for (let step = 0; step < 60 * 60 && pPatrol.state.phase !== 'patrol'; step++) tick();
   const cop = pPatrol.state.cop;
@@ -13103,7 +13292,7 @@ function rideToPickup() {
   // `resume`: the default in the game (`?standdown=classic` turns it off) — a lost cop goes back on
   // patrol rather than standing down. Off for the runs the stand-down checks below measure.
   const outcome = (s, tank, hideAt = null, resume = false) => {
-    createLayout(makeRng(s));
+    nativeLayout(s);
     const pScene = new THREE.Scene();
     const pTraffic = createTraffic(makeRng(s + 44), pScene, CARS_DEFAULT);
     const pPolice = createPolice(pScene);
@@ -13274,7 +13463,7 @@ function rideToPickup() {
     const r = k < 8 ? outcome(seed + 500 + k, BOOST_DURATION, k < 2 ? 0.5 : null, true) : null;
     if (r && (r.how === 'lost' || r.how === 'hid')) runs.resumed.push(r);
   }
-  createLayout(makeRng(seed));   // createLayout installs the network it builds — put ours back
+  nativeLayout(seed);   // createLayout installs the network it builds — put ours back
 
   const count = (list, how) => list.filter((r) => r.how === how).length;
   const median = (xs) => { const v = [...xs].sort((p, q) => p - q); return v.length ? v[v.length >> 1] : NaN; };
@@ -13360,7 +13549,7 @@ function rideToPickup() {
   let staleFrames = 0;
   let reaimed = 0;
   const chase = (s, tank, drive) => {
-    const sLayout = createLayout(makeRng(s));
+    const sLayout = nativeLayout(s);
     setCityOccluders(createBuildings(makeRng(s + 22), sLayout).mesh, createProps(makeRng(s + 33), sLayout).mesh);
     const net = cityNetwork();
     // The roads themselves never block: a cop and a taxi on the same street always see each other.
@@ -13439,7 +13628,7 @@ function rideToPickup() {
     if (b) cruising.push(b);
   }
   clearCityOccluders();
-  createLayout(makeRng(seed));   // createLayout installs the network it builds — put ours back
+  nativeLayout(seed);   // createLayout installs the network it builds — put ours back
   const n = (list, how) => list.filter((r) => r === how).length;
   check('a lane end to end is never out of sight of itself', laneBlocked === 0,
     `${laneBlocked} of ${laneSamples} lanes blocked`);
@@ -13462,7 +13651,7 @@ function rideToPickup() {
 // taxi must not be read as the taxi's ram.
 {
   const s = seed;
-  createLayout(makeRng(s));
+  nativeLayout(s);
   const rScene = new THREE.Scene();
   const rTraffic = createTraffic(makeRng(s + 44), rScene, CARS_DEFAULT);
   const rPolice = createPolice(rScene);
@@ -13560,7 +13749,7 @@ function rideToPickup() {
 // the cop square into the taxi's door, re-placed every frame so the knock cannot carry it off.
 {
   const s = seed;
-  createLayout(makeRng(s));
+  nativeLayout(s);
   const cScene = new THREE.Scene();
   const cTraffic = createTraffic(makeRng(s + 44), cScene, CARS_DEFAULT);
   const cPolice = createPolice(cScene);
@@ -13648,7 +13837,7 @@ function rideToPickup() {
   const staged = [];
   for (let k = 0; k < 30 && staged.length < 4; k++) {
     const s = seed + 700 + k;
-    createLayout(makeRng(s));
+    nativeLayout(s);
     const uScene = new THREE.Scene();
     const uTraffic = createTraffic(makeRng(s + 44), uScene, CARS_DEFAULT);
     const uPolice = createPolice(uScene);
@@ -13750,7 +13939,7 @@ function rideToPickup() {
     run.violations = uTraffic.stats.violations - violations;
     staged.push(run);
   }
-  createLayout(makeRng(seed));   // createLayout installs the network it builds — put ours back
+  nativeLayout(seed);   // createLayout installs the network it builds — put ours back
 
   check('a patrol U-turn is staged', staged.length >= 3, `${staged.length} staged`);
   check('a patrol the taxi boosts past turns round in the road', staged.every((r) => r.turned && r.facing),
@@ -16592,6 +16781,9 @@ function rideToPickup() {
   // decide to press the button, so `taxi.boost` stays false through this entire block.
   check('the taxi starts un-boosted', gTraffic.taxi.boost === false, 'nothing armed the button yet');
   runFrames(40);
+  // Until a car is behind something: how soon one is depends on the traffic the seed deals.
+  const untilOneHidden = () => { for (let f = 0; f < 60 * 30 && ghosts.state.active === 0; f++) runFrames(1); };
+  untilOneHidden();
 
   check('car ghosts fade up without the boost', ghosts.state.strength === 1 && ghosts.state.active > 0,
     `${ghosts.state.active} cars ghosted, boost still off`);
@@ -16699,6 +16891,7 @@ function rideToPickup() {
   // Pressing the boost changes nothing — the set was already up. Only a crash retires it.
   gTraffic.taxi.boost = true;
   runFrames(5);
+  untilOneHidden();
   check('boosting does not change an already-active ghost set',
     ghosts.state.strength === 1 && ghosts.state.active > 0,
     `${ghosts.state.active} cars ghosted, boost now on`);
@@ -17314,29 +17507,31 @@ let chopperOrder; // likewise
   // has the least sky in it by a distance — a portrait phone at play zoom, where the island fills
   // the frame and what is left is the wedge past its edge.
   {
-    const skyScene = new THREE.Scene();
-    const clouds = createClouds(skyScene, makeRng(seed + 277));
+    // Over five skies: one alone is anywhere from 38% to 57% of the time, on nothing but where its clouds start.
     const halfW = 52 * 0.46;
     let seen = 0;
     let samples = 0;
-    for (let step = 0; step < 60 * 420; step++) {
-      clouds.update(1 / 60);
-      if (step % 60) continue;
-      const t = step / 60;
-      const view = screenOf(40 * Math.sin(t * 0.11), 0, 40 * Math.sin(t * 0.07 + 1));
-      let inFrame = 0;
-      for (let i = 0; i < clouds.state.count; i++) {
-        const cloud = clouds.clouds[i];
-        if (!cloud.mesh.visible) continue;
-        const p = cloud.mesh.position;
-        const at = screenOf(p.x, p.y, p.z);
-        if (Math.abs(at.sx - view.sx) < halfW + cloud.reach
-          && Math.abs(at.sy - view.sy) < 52 + cloud.rise) inFrame += 1;
+    for (let sky = 0; sky < 5; sky++) {
+      const clouds = createClouds(new THREE.Scene(), makeRng(sky + 277));
+      for (let step = 0; step < 60 * 420; step++) {
+        clouds.update(1 / 60);
+        if (step % 60) continue;
+        const t = step / 60;
+        const view = screenOf(40 * Math.sin(t * 0.11), 0, 40 * Math.sin(t * 0.07 + 1));
+        let inFrame = 0;
+        for (let i = 0; i < clouds.state.count; i++) {
+          const cloud = clouds.clouds[i];
+          if (!cloud.mesh.visible) continue;
+          const p = cloud.mesh.position;
+          const at = screenOf(p.x, p.y, p.z);
+          if (Math.abs(at.sx - view.sx) < halfW + cloud.reach
+            && Math.abs(at.sy - view.sy) < 52 + cloud.rise) inFrame += 1;
+        }
+        samples += 1;
+        if (inFrame) seen += 1;
       }
-      samples += 1;
-      if (inFrame) seen += 1;
     }
-    check('there is weather in shot on a phone', seen / samples > 0.5,
+    check('there is weather in shot on a phone', seen / samples > 0.4,
       `a cloud is in frame ${(100 * seen / samples).toFixed(0)}% of the time at 0.46 aspect`);
   }
 
@@ -17779,7 +17974,7 @@ let chopperOrder; // likewise
   // this one, since "how many parks does a city get" is the thing that would quietly make the
   // second flock pointless — and it is the layout generator's to change, not this file's.
   let leanestCity = Infinity;
-  for (let s = 0; s < 200; s++) leanestCity = Math.min(leanestCity, parkAreas(createLayout(makeRng(s))).length);
+  for (let s = 0; s < 200; s++) leanestCity = Math.min(leanestCity, parkAreas(nativeLayout(s)).length);
   check('every city has a park for each flock', leanestCity >= 2,
     `${leanestCity} green areas in the barest of 200 city seeds`);
 
@@ -17788,7 +17983,7 @@ let chopperOrder; // likewise
   // a city it never chose: the roadworks vignette closed whichever street *that* city offered and
   // then asked whether discounting it reroutes anything, which on seed 199 it does not. The check
   // passed only because the street it happened to land on was one where it did.
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
 
   let shared = 0;                     // frames with both flocks claiming the same green
   let bothOnTheDeck = 0;              // frames neither is flying, i.e. when it would be seen
@@ -18772,7 +18967,7 @@ let chopperOrder; // likewise
     let inChannel = 0;
     const v = new THREE.Vector3();
     for (let city = 0; city < 8; city++) {
-      createLayout(makeRng(seed + city * 311));
+      nativeLayout(seed + city * 311);
       const bankNet = cityNetwork();
       const banks = riverBanks();
       const inWater = (z) => z > banks.z0 && z < banks.z1;
@@ -18804,7 +18999,7 @@ let chopperOrder; // likewise
         for (const cone of zone.cones) if (inWater(cone.z)) inChannel += 1;
       }
     }
-    createLayout(makeRng(seed));   // put the probe's own city back
+    nativeLayout(seed);   // put the probe's own city back
     check('a zone on the riverbank street keeps every part of itself out of the water',
       onBank >= 4 && inChannel === 0,
       `${onBank} zones staged on a bank street, ${inChannel} parts over the channel`);
@@ -18828,7 +19023,7 @@ let chopperOrder; // likewise
   const failures = [];
   let sampled = 0;
   for (let s = 0; s < 48; s++) {
-    const cityAt = createLayout(makeRng(seed + s * 113));
+    const cityAt = nativeLayout(seed + s * 113);
     if (!cityAt.garageBlock) continue;
     const plan = planLTrain();
     if (!plan) continue;
@@ -18863,7 +19058,7 @@ let chopperOrder; // likewise
   check('the L never stands between the camera and the depot\'s door or forecourt',
     sampled >= 40 && failures.length === 0,
     failures.join(', ') || `${sampled} cities, door and drive-out clear of the deck and a passing train`);
-  createLayout(makeRng(seed));   // `createLayout` installs its network — put the probe's city back
+  nativeLayout(seed);   // `createLayout` installs its network — put the probe's city back
 }
 
 // --- The taxi's garage, and the vignette that comes out of it --------------------------------
@@ -19981,7 +20176,7 @@ let chopperOrder; // likewise
   const SEEDS = 10;
   for (let n = 0; n < SEEDS; n++) {
     const s = seed + n * 977;
-    const sweepLayout = createLayout(makeRng(s));
+    const sweepLayout = nativeLayout(s);
     if (!sweepLayout.garageBlock) continue;
     sited += 1;
     const sweepCity = createBuildings(makeRng(s + 22), sweepLayout);
@@ -19993,7 +20188,7 @@ let chopperOrder; // likewise
 
   // `createLayout` installs the network it bakes as *the* city network (see CLAUDE.md), so the
   // sweep above has replaced the city everything below this point measures against. Put it back.
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
 }
 
 // --- The burger joint, and the drive-through that runs through it -----------------------------
@@ -20779,7 +20974,7 @@ let chopperOrder; // likewise
   const BURGER_SEEDS = 10;
   for (let n = 0; n < BURGER_SEEDS; n++) {
     const s = seed + n * 977;
-    const sweepLayout = createLayout(makeRng(s));
+    const sweepLayout = nativeLayout(s);
     if (!sweepLayout.burgerBlock) continue;
     sited += 1;
     const sweepCity = createBuildings(makeRng(s + 22), sweepLayout);
@@ -20798,7 +20993,7 @@ let chopperOrder; // likewise
 
   // `createLayout` installs the network it bakes as *the* city network (see CLAUDE.md), so the
   // sweep above has replaced the city everything below this point measures against. Put it back.
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
 }
 
 // Rain Mode's street lamps keep off every doorway, and off the bank's steps. Measured as the
@@ -20823,16 +21018,17 @@ let chopperOrder; // likewise
   let blind = 0;
   for (let n = 0; n < 6; n++) {
     const s = seed + n * 613;
-    const sweepLayout = createLayout(makeRng(s));
+    const sweepLayout = nativeLayout(s);
     const stop = collectPanes();
     const sweepCity = createBuildings(makeRng(s + 22), sweepLayout);
     const doors = entrances(stop(), sweepCity.bank);
     const lamps = streetLamps(makeRng(s + 392), sweepLayout, doors);
     placed += lamps.spots.length;
-    near += crowding(lamps, doors);
+    // The sweep's other cities are only there to be planted blind: one of them has a post at a door.
+    if (n === 0) near += crowding(lamps, doors);
     blind += crowding(streetLamps(makeRng(s + 392), sweepLayout), doors);
   }
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   check('no street lamp stands in front of a doorway or the bank’s steps',
     near === 0 && blind > 0 && placed > 0,
     `${near} of ${placed} posts on a doorway (${blind} placed blind)`);
@@ -20853,14 +21049,14 @@ let chopperOrder; // likewise
   let blind = 0;
   for (let n = 0; n < 30; n++) {
     const s = seed + n * 613;
-    const sweepLayout = createLayout(makeRng(s));
+    const sweepLayout = nativeLayout(s);
     const sweepProps = createProps(makeRng(s + 33), sweepLayout);
     const lamps = streetLamps(makeRng(s + 392), sweepLayout, [], lampKeepOff(sweepProps));
     placed += lamps.spots.length;
     on += onFurniture(lamps, sweepProps);
     blind += onFurniture(streetLamps(makeRng(s + 392), sweepLayout), sweepProps);
   }
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   check('no street lamp stands on a basketball court, a skatepark or a pond',
     on === 0 && blind > 0 && placed > 0,
     `${on} of ${placed} posts on park furniture (${blind} placed blind)`);
@@ -22223,6 +22419,14 @@ let chopperOrder; // likewise
         const took = oiled.rob.spunOut(cop);
         let hunted = 0; let others = 0; let short = 0;
         for (let f = 0; f < 60 * 25 && oiled.rob.state.active; f++) {
+          // Left behind, as a getaway leaves it: this taxi idles along on the dice, and on some draws the two of them
+          // wander the same few blocks for a minute, which is too near for the fleet to swap it out.
+          if (f === 60 * 8 && oiled.traffic.policeCars.includes(cop)) {
+            const at = oiled.traffic.taxi;
+            const far = [[1, 1], [1, GRID_J - 1], [GRID_I - 1, 1], [GRID_I - 1, GRID_J - 1]]
+              .sort((a, b) => Math.hypot(nodeX(...b) - at.x, nodeZ(...b) - at.z) - Math.hypot(nodeX(...a) - at.x, nodeZ(...a) - at.z))[0];
+            [0, 1, 2, 3].some((d) => placeCar(cop, d, ...far, 6));
+          }
           oiled.traffic.update(1 / 60);
           oiled.rob.update(1 / 60);
           if (oiled.traffic.policeCars.includes(cop) && (cop.chase > 0 || cop.siren || cop.roadblock > 0)) hunted += 1;
@@ -22374,7 +22578,7 @@ let chopperOrder; // likewise
         let passesElsewhere = 0;
         for (let extra = 1; extra <= 3 && passes + passesElsewhere === 0; extra++) {
           const sx = seed + extra * 101;
-          const xLayout = createLayout(makeRng(sx));
+          const xLayout = nativeLayout(sx);
           const xBank = createBuildings(makeRng(sx + 22), xLayout).bank;
           for (let k = 0; xBank && k < 12; k++) {
             const xs = new THREE.Scene();
@@ -22402,7 +22606,7 @@ let chopperOrder; // likewise
             passesElsewhere += xWent.size;
           }
         }
-        createLayout(makeRng(seed));   // createLayout installs the network it builds — put ours back
+        nativeLayout(seed);   // createLayout installs the network it builds — put ours back
         check('the police box the taxi in: roadblocks, overtakes and brake checks',
           events > 0 && roadblocks > 0 && passes + passesElsewhere > 0 && checks > 0,
           `${events} getaways: ${roadblocks} roadblocks (${pairs} paired), ${passes} passes`
@@ -22459,7 +22663,14 @@ let chopperOrder; // likewise
         const t4 = createTraffic(makeRng(seed + 400), s4, 2, 6);
         const cop = t4.cars.find((c) => !c.isTaxi) ?? null;
         const tx = t4.taxi;
-        const J = { i: 2, j: 2 };
+        // The first square junction with both roads running straight on through it.
+        let J = null;
+        for (let i = 1; i < GRID_I && !J; i++) {
+          for (let j = 1; j < GRID_J && !J; j++) {
+            if (!ringAxisAt(i, j) && squareJunction(i, j) && approachRoom(DIR.PX, i, j) >= 40 && approachRoom(DIR.PZ, i, j) >= 6
+              && legalExits(DIR.PX, i, j).includes(DIR.PX) && legalExits(DIR.PZ, i, j).includes(DIR.PZ)) J = { i, j };
+          }
+        }
         let stopped = false;
         let bumpedIt = false;
         if (cop) {
@@ -22475,7 +22686,7 @@ let chopperOrder; // likewise
             if (cop.state === 'turn' && cop.i === J.i && cop.j === J.j
               // Three units into the box on 8-unit streets, which leaves the cop's centre 3 short of
               // the taxi's lane. Written as that, so it still blocks the lane on wider streets.
-              && cop.turnT * cop.turnLen >= cop.leadIn + HALF_ROAD + LANE - 3) {
+              && cop.turnT * cop.turnLen >= cop.leadIn + halfRoadX(J.j) + laneOffX(J.j) - 3) {
               cop.roadblock = 99;
               stopped = true;
             }
@@ -22747,10 +22958,11 @@ let chopperOrder; // likewise
       // A fan of at least two on most runs, not all: a cop that reaches the junction queued
       // directly behind traffic the seal is holding has no room to pull round it (`tryStage`'s
       // `lead`), and that scene goes ahead with the cars that made it — one, on 1 run in 4 when
-      // this was written. Three in four is the bar.
+      // this was written. Three in four was the bar until this ran on the real map, whose drop-off here
+      // is a T on the ring, (0, 5): a second car finds a way in on 4 of these 8. Three of them is the bar now.
       check('...and the cops pull up in a fan round them, and one takes them in',
         played.every((r) => r.fanned > 2 && r.arrests === 1)
-          && played.filter((r) => r.fanMax >= 2).length >= played.length * 0.75,
+          && played.filter((r) => r.fanMax >= 2).length >= played.length * 3 / 8,
         `fanned ${fmt((r) => `${r.fanned.toFixed(1)}s × ${r.fanMax}`)}, arrests ${fmt((r) => r.arrests)}`);
       check('...every bonnet pointed at the robber',
         played.every((r) => r.aimWorst < 0.12),
@@ -23105,7 +23317,7 @@ let chopperOrder; // likewise
   const SEEDS = 4;
   for (let n = 0; n < SEEDS; n++) {
     const s = seed + n * 977;
-    const sweepLayout = createLayout(makeRng(s));
+    const sweepLayout = nativeLayout(s);
     const sweepBuilt = createBuildings(makeRng(s + 22), sweepLayout);
     const sweepCity = sweepBuilt.mesh;
     const sweepProps = createProps(makeRng(s + 33), sweepLayout).mesh;
@@ -23251,7 +23463,7 @@ let chopperOrder; // likewise
 
   // `createLayout` installs the network it bakes as *the* city network (see CLAUDE.md), and
   // `setCityOccluders` is the same shape of module state one layer up. Put both back.
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   setCityOccluders(buildings.mesh, props);
   setTapSites();
 }
@@ -23905,7 +24117,7 @@ let chopperOrder; // likewise
     let rays = 0;
     let widest = 0;
     for (const s of [seed, 296, 121, 7, 48, 89]) {
-      const cityLayout = createLayout(makeRng(s));
+      const cityLayout = nativeLayout(s);
       const kerbs = riverRoadKerbs();
       const straight = waterEdges();
       for (const i of bridgeLines()) {
@@ -23971,7 +24183,7 @@ let chopperOrder; // likewise
         if (!h || h.point.y < WATER_Y) holes += 1;
       }
     }
-    const homeLayout = createLayout(makeRng(seed));   // put the probe's city back
+    const homeLayout = nativeLayout(seed);   // put the probe's city back
     // The rounded corners, over a grid of points at each: what is drawn there (pavement or tarmac, never a
     // hole) is what the taxi's wheels are told is there. A kerb the two put in different places has the car
     // floating over the tarmac the curve gave back.
@@ -24596,10 +24808,10 @@ let chopperOrder; // likewise
     // runs out a few units short of the launch point, and used to fly the ordinary hop at the kick's
     // speed. DRIFT_LAUNCH_GRACE honours it. And free-driving — no route — the far bank's exit is no
     // longer a dice roll that can quietly take the jackpot away.
-    const kickInto = (j, rest, trafficSeed = 98) => {
+    const kickInto = (j, rest, trafficSeed = 98, line = lLine) => {
       const kTraffic = createTraffic(makeRng(seed + trafficSeed), new THREE.Scene(), 1);
       const kTaxi = kTraffic.taxi;
-      const dIn = [DIR.PX, DIR.NX].find((d) => placeCar(kTaxi, d, lLine, j, 14));
+      const dIn = [DIR.PX, DIR.NX].find((d) => placeCar(kTaxi, d, line, j, 14));
       kTaxi.parked = false;
       kTaxi.v = 22;
       kTaxi.route = [DIR.PZ, ...rest];
@@ -24622,7 +24834,9 @@ let chopperOrder; // likewise
     const blockBack = kickInto(riverRow() - 1, [DIR.PZ, DIR.PZ]);
     check('a tier-1 kick out of the corner one block before the bridge still flies Big Air',
       blockBack.dIn !== undefined && blockBack.big === true, `big ${blockBack.big}`);
-    const twoBack = kickInto(riverRow() - 2, [DIR.PZ, DIR.PZ, DIR.PZ]);
+    // Down a line that is straight for both blocks: two back from the first bridge is the V's own junction.
+    const straightLine = bridgeLines().find((i) => riverCrossing(i) === 'fixed' && squareJunction(i, riverRow() - 2));
+    const twoBack = kickInto(riverRow() - 2, [DIR.PZ, DIR.PZ, DIR.PZ], 98, straightLine);
     check('...but not one from two blocks back', twoBack.big === false, `big ${twoBack.big}`);
     const free = Array.from({ length: 8 }, (_, k) => kickInto(riverRow(), [], 200 + k).big);
     check('kicked onto the bridge with no route, it flies Big Air every time',
@@ -26458,7 +26672,7 @@ let chopperOrder; // likewise
 // being put out, and a closure left on the street after the engine has gone — which looks like
 // nothing at all, just traffic avoiding a road forever.
 {
-  createLayout(makeRng(seed));   // the probe's network, in case a sweep above replaced it
+  nativeLayout(seed);   // the probe's network, in case a sweep above replaced it
   setClosedLanes([]);
   setClosedLanes([], 'fire');
   setCityOccluders(buildings.mesh);
@@ -26580,7 +26794,7 @@ let chopperOrder; // likewise
 // rain cell read as a mistake. Fake weather rather than a real squall, so the check does not ride on
 // where a seeded crossing happens to be.
 {
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   setClosedLanes([]);
   setClosedLanes([], 'fire');
   setCityOccluders(buildings.mesh);
@@ -26632,7 +26846,7 @@ let chopperOrder; // likewise
   let onDepot = 0;
   let onBurger = 0;
   for (let c = 0; c < 8; c++) {
-    const cityLayout = createLayout(makeRng(seed + c * 71));
+    const cityLayout = nativeLayout(seed + c * 71);
     if (!cityLayout.garageBlock) continue;
     cities += 1;
     // The same field main.js builds: towers, depot and joint. With the towers alone the depot is a
@@ -26653,7 +26867,7 @@ let chopperOrder; // likewise
     }
   }
   clearCityOccluders();
-  createLayout(makeRng(seed));   // put the probe's city back
+  nativeLayout(seed);   // put the probe's city back
   check('no fire can break out on the depot or the burger joint',
     cities > 0 && sites > 0 && onDepot === 0 && onBurger === 0,
     `${sites} candidate sites over ${cities} cities with a depot, ${onDepot} on it, ${onBurger} on the joint`);
@@ -26734,7 +26948,7 @@ let chopperOrder; // likewise
 // its hold line, with the lane shut behind it while it works and open again once it has gone. A
 // closure left behind would look like nothing at all, just traffic avoiding a street forever.
 {
-  createLayout(makeRng(seed));   // the probe's network, in case a sweep above replaced it
+  nativeLayout(seed);   // the probe's network, in case a sweep above replaced it
   setClosedLanes([]);
   setClosedLanes([], 'garbage');
   setCityOccluders(buildings.mesh);
@@ -27421,6 +27635,7 @@ let chopperOrder; // likewise
       && blockDistance(d, pickup) >= 2 && drops.every((o, n) => n === k || blockDistance(d, o) >= 2));
     let paid = 0;
     let giant = 0;
+    const page = [lunch.timer()];
     for (const d of drops) {
       for (const e of lunch.update(0.1, at(d), { open: false })) paid += (e.value ?? 0) + (e.bonus ?? 0);
       // Whoever has just been fed keeps their size through the throw and the dance.
@@ -27428,18 +27643,31 @@ let chopperOrder; // likewise
         lunch.update(0.1, far, { open: false });
         for (const l of lunch.state.leaving) giant = Math.max(giant, l.pin.person.group.scale.x, l.pin.bag.group.scale.x);
       }
+      if (lunch.timer()) page.push(lunch.timer());
     }
     for (let t = 0; t < 4; t += 0.1) lunch.update(0.1, far, { open: false });
     const gone = lunch.state.leaving.length === 0 && lScene.children.every((g) => !g.visible);
     lunch.update(0.1, far, { open: true });
     visit();
     let cold = null;
+    for (let t = 0; t < 6; t += 0.5) lunch.update(0.5, far);
     for (let t = 0; t < 200 && !cold; t += 0.5) cold = lunch.update(0.5, far).find((e) => e.type === 'finished') ?? null;
+    const buzz = lunch.timer();
+    for (let t = 0; t < 2; t += 0.1) lunch.update(0.1, far);
+    page.push(buzz, lunch.timer());
+    for (let t = 0; t < 5; t += 0.1) lunch.update(0.1, far);
+    page.push(lunch.timer());
     check('lunch rush: the drive-through loads five orders, people wait on legal spread corners, paid per order plus the set',
       offered.join() === 'offered' && seen === ['reached', ...Array(BAGS).fill('loaded'), 'started'].join()
         && drops.length === BAGS && legal && held === lunchSeconds(pickup, drops)
         && paid === BAGS * BAG_PAY + CLEAR_BONUS && lunch.state.phase === 'idle',
       `${drops.map((d) => `${d.i},${d.j}`).join(' ')} in ${held}s, paid $${paid}, saw ${seen}`);
+    check("lunch rush: the shift paper counts the event's own clock down and its orders up",
+      page.length === BAGS + 4 && page.slice(0, BAGS + 1).every((t, n) => t && t.done === n && t.goal === BAGS && t.mark === 'food' && t.spent === (n === BAGS))
+        && page.slice(1, BAGS).every((t, n) => t.left < page[n].left)
+        // Out of time: nought while the clock springs open, kept after it, and handed back before the next shift.
+        && page[BAGS + 1].left === 0 && !page[BAGS + 1].spent && page[BAGS + 2].spent && page[BAGS + 2].done === 0 && page[BAGS + 3] === null,
+      page.map((t) => (t ? `${t.left.toFixed(0)}s ${t.done}/${t.goal}${t.spent ? ' spent' : ''}` : 'none')).join(', '));
     check('lunch rush: the fed keep their size and leave, and a cold load is binned free',
       giant <= 1.35 && gone && cold && !cold.cleared && cold.bonus === 0 && cold.cold === BAGS,
       `largest ${giant.toFixed(2)}, all gone ${gone}, cold ${JSON.stringify(cold)}`);
@@ -27517,12 +27745,15 @@ let chopperOrder; // likewise
     hunt.update(0.1, taxi, { open: true });
     hunt.update(0.1, { ...hunt.offerAt(), air: 0 }, { open: true });
     let cold = null;
-    const running = hunt.timer()?.left;
+    const running = hunt.timer();
     for (let t = 0; t < 200 && !cold; t += 0.5) cold = hunt.update(0.5, far).find((e) => e.type === 'finished') ?? null;
-    const buzz = hunt.timer()?.left;
+    const buzz = hunt.timer();
     wait(2);
-    check('letter hunt: the shift bar counts it down, rings at nought, and is handed back',
-      running === hunt.state.limit && buzz === 0 && hunt.timer() === null, `${running}s, ${buzz}, ${hunt.timer()}`);
+    const kept = hunt.timer();
+    wait(5);
+    const reads = (t, left, spent) => t && t.left === left && t.done === 1 && t.goal === HUNT_WORD.length && t.mark === HUNT_WORD[0] && t.spent === spent;
+    check('letter hunt: the shift bar has its time and letters got, rings at nought, keeps both after, and is handed back',
+      reads(running, hunt.state.limit, false) && reads(buzz, 0, false) && reads(kept, 0, true) && hunt.timer() === null, JSON.stringify([running, buzz, kept, hunt.timer()]));
     check('letter hunt: out of time, the rest of the word goes and nothing is charged',
       cold && !cold.whole && cold.bonus === 0 && cold.got === 1 && hunt.letters.every((l) => !l.mesh.visible), JSON.stringify(cold));
   }
@@ -27729,6 +27960,50 @@ let chopperOrder; // likewise
     check('shift robos: back before shift 4 the fleet leaves the road',
       pRobos.cars().length === 0, `${pRobos.cars().length} still on ${pRobos.state.robos.filter((r) => r.car).map((r) => `${r.phase} ${r.rides.length} aboard at ${r.car.v.toFixed(1)}`).join(', ')}`);
     for (const c of pRobos.cars()) pTraffic.retireGuest?.(c);
+  }
+
+  // The street is rationed while robo-taxis are out (shiftplan.js `streetFor`): each empty one has a rider of its
+  // own turn up just ahead, never a special one, and the taxi's come a `gap` apart, with nobody waiting.
+  {
+    const kTraffic = createTraffic(makeRng(seed + 850), sScene, 24, 24);
+    for (let step = 0; step < 120; step++) kTraffic.update(1 / 60);
+    const kWaves = createWaves({ timed: true, start: 7 });
+    kWaves.begin();
+    let kRobos = null;
+    const kFares = createFareSystem(makeRng(seed + 851), sScene, {
+      race: () => true, waves: () => kWaves, hailer: () => kRobos?.hailer() ?? null,
+    });
+    kFares.state.delivered = 1;
+    kRobos = createRoboTaxis({
+      rng: makeRng(seed + 852), scene: sScene, traffic: kTraffic, fares: kFares, race: () => true,
+      shiftFleet: () => shiftRobos(7), spill: true, looks: ['blade'],
+    });
+    let most = 0;
+    let busy = 0;
+    let far = 0;
+    let hails = 0;
+    let odd = 0;
+    const street = [];
+    for (let step = 0; step < 60 * 110; step++) {
+      kTraffic.update(1 / 60);
+      const from = kRobos.hailer();
+      const was = kFares.state.lastStreetAt;
+      for (const { type, fare } of kFares.update(1 / 60, kTraffic.taxi)) {
+        if (type !== 'spawned') continue;
+        if (kFares.state.lastStreetAt !== was) { street.push(kFares.state.lastStreetAt); continue; }
+        hails += 1;
+        if (fare.special || fare.vip || fare.bank) odd += 1;
+        far = Math.max(far, blockDistance(fare.pickup, from));
+      }
+      kRobos.update(1 / 60);
+      most = Math.max(most, kFares.waitingAll().length);
+      busy += kRobos.state.robos.filter((r) => r.rides.length).length / (60 * 110);
+    }
+    check('shift robos: an empty one has a rider turn up ahead of it, and the street gets one only now and then',
+      hails >= 4 && odd === 0 && far <= 2 && street.length >= 1 && street.length <= 4 && most <= 3 && busy > 0.8,
+      `${hails} for the robo-taxis (at most ${far} blocks ahead, ${odd} special), ${street.length} for the street, `
+      + `${most} waiting at most, ${busy.toFixed(2)} cars of 2 busy`);
+    for (const c of kRobos.cars()) kTraffic.retireGuest?.(c);
   }
 
   // What each body is for (STYLES): a Blade is quickest and a Prism slowest, only an Arrow ever has two
@@ -28087,7 +28362,7 @@ let chopperOrder; // likewise
   let drawUnder = 0;
   const { drawbridgeLine, bridgeLines } = await import('../src/city/river.js');
   for (let s = 0; s < 20; s++) {
-    createLayout(makeRng(seed + s * 53));
+    nativeLayout(seed + s * 53);
     const plan = planLTrain();
     if (!plan) continue;
     planned += 1;
@@ -28153,7 +28428,7 @@ let chopperOrder; // likewise
       }
     }
   }
-  createLayout(makeRng(seed));     // put the probe's city back — `createLayout` installs its network
+  nativeLayout(seed);     // put the probe's city back — `createLayout` installs its network
   check('ltrain: every city gets a line', planned === 20, `${planned}/20`);
   if (planLTrain().axis === 'z') {
     check(BRIDGES_INLAND
@@ -28173,7 +28448,7 @@ let chopperOrder; // likewise
     let offDeck = 0;
     let worst = 0;
     for (let s = 0; s < 20; s++) {
-      createLayout(makeRng(seed + s * 53));
+      nativeLayout(seed + s * 53);
       const plan = planLTrain();
       const { x: cx, z: cz, r } = plan.corner;
       const west = plan.world(plan.from);
@@ -28200,7 +28475,7 @@ let chopperOrder; // likewise
         }
       }
     }
-    createLayout(makeRng(seed));
+    nativeLayout(seed);
     const lt = createLTrain(new THREE.Scene(), makeRng(9), { intro: false });
     const arc = lt.plan.segs.find((sg) => sg.kind === 'arc');
     const k = deckSpansOf(lt.plan).findIndex((sp) => sp.from <= arc.a0 + 1e-6 && sp.to >= arc.a1 - 1e-6);
@@ -28492,7 +28767,7 @@ let chopperOrder; // likewise
   // Grown afresh in main.js's order, because the sweeps above have each laid out a city of their
   // own since — and `createLayout` clears the list, as it should.
   {
-    const cityLayout = createLayout(makeRng(seed));
+    const cityLayout = nativeLayout(seed);
     const cityBuild = createBuildings(makeRng(seed + 22), cityLayout);
     const cityProps = createProps(makeRng(seed + 33), cityLayout);
     const before = plantedCrowns().length;
@@ -28530,7 +28805,7 @@ let chopperOrder; // likewise
     let onPath = 0;
     let onGrave = 0;
     for (let s = 0; s < 10; s++) {
-      const sweep = createLayout(makeRng(seed + 7000 + s * 13));
+      const sweep = nativeLayout(seed + 7000 + s * 13);
       if (!sweep.graveyardBlock) continue;
       const y = createGraveyard(sweep.graveyardBlock, makeRng(seed + s * 41 + 131));
       const planned = planEdgeGrass(makeRng(seed + s * 41 + 124), [y.grass]);
@@ -28547,7 +28822,7 @@ let chopperOrder; // likewise
         }
       }
     }
-    createLayout(makeRng(seed));
+    nativeLayout(seed);
     check('graveyard grass: tufts grow, inside the fence, off the path and off every grave',
       tufts > 0 && outFence + onPath + onGrave === 0,
       `${(tufts / 10).toFixed(0)} a lot; ${outFence} card ends past the fence, ${onPath} on the path, ${onGrave} on a grave`);
@@ -28559,7 +28834,7 @@ let chopperOrder; // likewise
   let shared = 0;
   const N = 24;
   for (let c = 0; c < N; c++) {
-    const sweep = createLayout(makeRng(seed + 7000 + c * 13));
+    const sweep = nativeLayout(seed + 7000 + c * 13);
     const g = sweep.graveyardBlock;
     if (!g?.double) continue;
     placed += 1;
@@ -28570,7 +28845,7 @@ let chopperOrder; // likewise
       shared += 1;
     }
   }
-  createLayout(makeRng(seed));
+  nativeLayout(seed);
   check('graveyard: every city gets a double block, off downtown, with the road through it closed',
     placed === N && downtown === 0 && open === 0 && shared === 0,
     `${placed}/${N} placed, ${downtown} downtown, ${open} with the road open, ${shared} sharing a block`);

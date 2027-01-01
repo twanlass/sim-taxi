@@ -141,6 +141,15 @@ body:is(.strips-up, .shift-due) :is(#pause, #item-slot, #rider-finder-stack, #ta
 .press-stage.is-tall .strip-row .strip-fresh .press-name { width: auto; font-size: 25px; line-height: 30px; }
 .press-stage.is-tall .strip-cut { right: -4px; top: -22px; }
 
+/* An event's pair, small and in the middle, with the shift timer left up over it. */
+#shift-strips.is-small .press-tap { --tap-at: 1.3s; }
+body.strips-up.event-strips #hud { opacity: 1 !important; }
+.press-stage .strip .scrap-line { position: absolute; inset: 0; text-align: center; font-size: 19px; line-height: 36px; white-space: nowrap; }
+#shift-strips.is-small .strip-mast { left: 18px; right: 18px; top: 6px; border-bottom-width: 1.5px; padding-bottom: 1px; }
+#shift-strips.is-small .strip-mast .press-name { font-size: 12px; line-height: 15px; }
+#shift-strips.is-small .strip-mast span:last-child { font-size: 10px; line-height: 14px; }
+#shift-strips.is-small .strip .press-headline { left: 18px; top: 20px; font-size: 42px; line-height: 50px; }
+
 /* --- The front page --------------------------------------------------------------------------- */
 
 /* The card's box (index.html `#run-end`), wearing a frozen, dimmed city instead of its blackout. */
@@ -372,16 +381,20 @@ body:is(.strips-up, .shift-due) :is(#pause, #item-slot, #rider-finder-stack, #ta
 #shift-bar.is-paper .paper-time { position: relative; display: grid; place-items: center; width: 56px; height: 27px; }
 #shift-bar.is-paper .paper-time[hidden], #shift-bar.is-paper:not(.is-words) .paper-words { display: none; }
 #shift-bar.is-paper.is-words :is(.paper-line, .paper-rider, .paper-count) { display: none; }
-/* An off-duty event on a clock: its name in the count's place, in the width of a count, so the time stands where a shift's does. */
-#shift-bar.is-paper .paper-name { display: none; width: 66px; text-align: center; font-size: 22px; letter-spacing: 0; }
-#shift-bar.is-paper.is-event .paper-name { display: block; }
-#shift-bar.is-paper.is-event :is(.paper-rider, .paper-count) { display: none; }
 #shift-bar.is-paper .paper-number { display: block; }
 #shift-bar.is-paper .paper-line { width: 1.5px; height: 25px; margin: 0 8px 0 7px; background: currentColor; }
 #shift-bar.is-paper .paper-rider {
   display: block; overflow: visible; margin-right: 1px; fill: var(--press-green); stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round;
 }
 #shift-bar.is-paper .paper-count { display: block; padding: 0 3px; }
+/* An off-duty event on a clock: what it counts stands for the rider, in the same box, so the time does not move. */
+#shift-bar.is-paper .paper-mark {
+  display: none; overflow: visible; margin-right: 1px; fill: var(--hunt-letter); stroke: currentColor; stroke-width: 2.6; stroke-linejoin: round; paint-order: stroke;
+}
+#shift-bar.is-paper .paper-mark-ink { fill: currentColor; stroke-width: 4; }
+#shift-bar.is-paper .paper-mark-part { stroke: none; }
+#shift-bar.is-paper.is-event:not(.is-words) .paper-mark { display: block; }
+#shift-bar.is-paper.is-event .paper-rider { display: none; }
 #shift-bar.is-paper.is-warn .paper-time { background: var(--press-red); color: var(--press-torn); }
 #shift-bar.is-paper.is-made .paper-count { background: var(--press-green); }
 #shift-bar.is-paper.is-alarm .paper-count { color: var(--press-red); }

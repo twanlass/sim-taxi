@@ -27,9 +27,8 @@
  *   running game (`__taxi.graveWall`): each length's collision box and its two vertex ranges in the
  *   baked `graveyard-wall` mesh, each headstone's, the statue's and the two gates' range in
  *   `graveyard-stones` (and a gate's lanterns' in `graveyard-glow`), the graffiti on the wall with
- *   its range in `graffiti`, the wall's measurements and colours. The collider's boxes already hold
- *   the lot's corner piers (`lotSolids`; the gates go over like the stones); the lengths are
- *   `breakables`, so the node rebuild below takes them too.
+ *   its range in `graffiti`, the wall's measurements and colours. The lengths, the corners'
+ *   piers among them, are `breakables`, so the node rebuild below takes them too.
  */
 import { NATIVE_CITY } from './nativecity.mjs';
 import { writeFileSync } from 'node:fs';
@@ -119,7 +118,7 @@ const web = await page.evaluate((points) => {
   return {
     ramps: window.__taxi.rampTrucks.plan.map((p) => ({ lane: p.lane.id, x: p.x, z: p.z, dx: p.dx, dz: p.dz, laneOff: p.laneOff,
       window: p.window, capsule: { ...p.capsule, open: undefined } })),
-    boxes: c.boxes.map((b) => ({ cx: b.cx, cz: b.cz, hx: b.hx, hz: b.hz })),
+    boxes: c.boxes.map((b) => ({ cx: b.cx, cz: b.cz, hx: b.hx, hz: b.hz, ...(b.poly ? { poly: b.poly } : {}) })),
     edgeReach: c.edgeReach,
     tune: { ...window.__taxi.freeDrive.tune },
     probes: points.map(([x, z]) => [x, z, c.distance(x, z)]),
@@ -133,7 +132,7 @@ const web = await page.evaluate((points) => {
       const sites = graffiti?.userData.sites ?? [];
       return {
         chunks: g.chunks.map((c) => ({ cx: c.cx, cz: c.cz, hx: c.hx, hz: c.hz, alongX: c.alongX, nx: c.nx, nz: c.nz,
-          pier: Boolean(c.pier), wallRange: c.wallRange, copeRange: c.copeRange })),
+          pier: Boolean(c.pier), corner: Boolean(c.corner), wallRange: c.wallRange, copeRange: c.copeRange })),
         markers: g.markers.map((s) => ({ x: s.x, z: s.z, r: s.r, floor: s.floor, height: s.height, kind: s.kind, range: s.range,
           glowRange: s.glowRange ?? null })),
         graffiti: sites.map((s, k) => ({ s, k })).filter(({ s }) => s.kind === 'grave').map(({ s, k }) => ({

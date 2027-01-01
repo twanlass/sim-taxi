@@ -266,6 +266,7 @@ final class RunFlow {
         var irisTick: () -> Void = {}
         /// main.js `offDutyLabel()`: what an off-duty event under way puts on the shift bar.
         var offDutyLabel: () -> String? = { nil }
+        var offDutyClock: () -> Int? = { nil }
         var reducedMotion: () -> Bool = { false }
         /// `perfBot?.immortal()`: never in the app.
         var immortal: () -> Bool = { false }
@@ -294,7 +295,7 @@ final class RunFlow {
     let shiftBar = ShiftBar()
     /// What `shiftBar.set` was last handed, for a view that draws from the numbers; nil while the
     /// bar is hidden.
-    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?, event: String?)? = nil
+    private(set) var shiftBarArgs: (shift: Int, done: Int, quota: Int, breakSecs: Int, clock: Int?, event: String?, eventClock: Int?)? = nil
     let waves: Waves
     let rideShare = RideShare()
 
@@ -486,9 +487,9 @@ final class RunFlow {
         let clock = waves.timed ? waves.state.shiftLeft.map { Int($0.rounded(.up)) } : nil
         let unstarted = waves.timed && waves.state.shiftLeft == nil
         if unstarted { waveOnBreak = true }
-        shiftBarArgs = breakLeft > 0 ? (wave, waves.quotaOf(prev), waves.quotaOf(prev), Int(breakLeft.rounded(.up)), nil, h.offDutyLabel())
-            : (wave, cleared, waves.quota(), 0, clock, nil)
-        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs, clock: a.clock, event: a.event) }
+        shiftBarArgs = breakLeft > 0 ? (wave, waves.quotaOf(prev), waves.quotaOf(prev), Int(breakLeft.rounded(.up)), nil, h.offDutyLabel(), h.offDutyClock())
+            : (wave, cleared, waves.quota(), 0, clock, nil, nil)
+        if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs, clock: a.clock, event: a.event, eventClock: a.eventClock) }
         if breakLeft > 0 {
             waveOnBreak = true
             let secs = Int(breakLeft.rounded(.up))

@@ -258,6 +258,53 @@ const EDGE_FAR_SCALE = 0.6;    // 32px down to 19: any smaller and the pie's sli
 const EDGE_FAR_FADE = 0.45;
 const EDGE_SIZE = typeof window === 'undefined'
   || new URLSearchParams(window.location.search).get('edgesize') !== 'classic';
+// **The drop-off's arrow stays out from under the thumbs** (2026-12-29: on an iPhone it parked under the
+// gas and the brake). The 72px band clears the glass and not the controls, which stand 100px deep in
+// the two bottom corners, so each corner of the band is cut off by a straight line: from beside the
+// boost arc over the gas to left of the brake, and from over the stick to right of it. The arrow slides
+// along that line on the same ray from the middle, so it never jumps and still points true.
+const CONTROL_CLEAR = 35;      // half the drop-off's 62px arrow, and air
+const ARC_OVER_GAS = 23;       // px the boost arc stands over the gas (`itemSlot` in the native HUDLayout)
+const CUT_RUN = 116;           // px out past the brake or the stick along the bottom, which keeps the slope off both
+const ROW_RUN = 90;           // px the line past the end of what is aboard takes to come down
+/** The cut corners of a band: `gas`, `brake` and `stick` are resting rects ({ left, right, top }), or null. */
+export function controlCuts({ minX, maxX, maxY, cx, cy }, { gas, brake, stick, aboard = null }) {
+  const cuts = [];
+  // Never as high as the middle, where the ray starts: a phone 320 high has no room for the whole gap.
+  const over = (top) => Math.max(cy + 8, top - CONTROL_CLEAR);
+  if (gas && brake) cuts.push({ ax: maxX, ay: over(gas.top - ARC_OVER_GAS), bx: brake.left - CUT_RUN, by: maxY });
+  if (stick) cuts.push({ ax: minX, ay: over(stick.top), bx: stick.right + CUT_RUN, by: maxY });
+  const kept = cuts.filter((c) => c.ay < c.by);
+  // Whoever and whatever is aboard, right of the stick: over the row, then down past the end of it. A row that ends right
+  // of the middle is level all the way across: a line going down from there lies along the rays, and the arrow jumped 136px.
+  if (aboard) {
+    const y = over(aboard.top);
+    const x = aboard.right + CONTROL_CLEAR;
+    if (y < maxY) kept.push({ ax: minX, ay: y, bx: maxX, by: y, and: x < cx ? { ax: x, ay: y, bx: x + ROW_RUN, by: maxY } : null });
+  }
+  return kept;
+}
+/** How much of the ray from (cx, cy) by (rx, ry) is left before it meets a cut, 0 to 1. */
+export function clipToCuts(cx, cy, rx, ry, cuts) {
+  // The stretch of the ray that is below a line: [where it goes under, where it comes out].
+  const below = ({ ax, ay, bx, by }) => {
+    const down = Math.sign(bx - ax);
+    const past = (x, y) => ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) * down;
+    const from = past(cx, cy);
+    const to = past(cx + rx, cy + ry);
+    const meets = from / (from - to);
+    if (from >= 0) return to >= 0 ? [0, 1] : [0, meets];
+    return to > 0 ? [meets, 1] : [1, 1];
+  };
+  let t = 1;
+  for (const cut of cuts) {
+    const [into, out] = below(cut);
+    // A cut of two lines (`and`) is what is below both.
+    const [into2, out2] = cut.and ? below(cut.and) : [0, 1];
+    if (Math.max(into, into2) < Math.min(out, out2)) t = Math.min(t, Math.max(into, into2));
+  }
+  return t;
+}
 /** How see-through an edge mark is for a rider `d` street-units away, 0 up to EDGE_FAR_FADE. */
 export const edgeFadeFor = (d) => (EDGE_FAR_FADE * (1 - edgeSizeFor(d))) / (1 - EDGE_FAR_SCALE);
 /** Size of an edge mark for a rider `d` street-units from the taxi, 1 down to EDGE_FAR_SCALE. */
@@ -407,6 +454,9 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
   // Markers this module slid on the last frame, so one it stops being handed (picked up, expired,
   // the seat filled) goes back over its rider instead of staying parked on the edge.
   let shifted = new Set();
+  // Where the pedals and the stick stand, read twice a second: they come and go with the controls' settings.
+  let controls = { gas: null, brake: null, stick: null, aboard: null };
+  let controlsAge = 0;
   let shiftedNow = new Set();
 
   // Whether a press on an arrow does anything, and the single source for it: the same boolean sets
@@ -483,6 +533,24 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
     el.addEventListener('pointercancel', () => { press = null; hold(false); });
     arrows[index] = arrow;
     return arrow;
+  }
+
+  /** The steering stick's layout at rest. `offset*` rather than a client rect: a press scales the pedals and the HUD's entrance slides them. */
+  function readControls() {
+    const on = document.body.classList.contains('steer-stick');
+    const box = (id) => {
+      const el = on ? document.getElementById(id) : null;
+      return el?.offsetWidth ? { left: el.offsetLeft, right: el.offsetLeft + el.offsetWidth, top: el.offsetTop } : null;
+    };
+    // The riders' disc and the loads' (game/ridechip.js, game/loaddiscs.js), heads and all.
+    const row = () => {
+      const up = document.querySelectorAll('#ride-chip.is-on, #cargo-chip.is-on');
+      const dock = document.getElementById('cargo-dock');
+      if (!up.length || !dock?.offsetWidth) return null;
+      const ends = [...up].map((el) => [dock.offsetLeft + el.offsetLeft + el.offsetWidth, dock.offsetTop + el.offsetTop - 12]);
+      return { right: Math.max(...ends.map((e) => e[0])), top: Math.min(...ends.map((e) => e[1])) };
+    };
+    controls = { gas: box('boost'), brake: box('brake'), stick: box('stick'), aboard: on ? row() : null };
   }
 
   /**
@@ -568,8 +636,9 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
       Math.abs(dx) > 0.001 ? reachX / Math.abs(dx) : Infinity,
       Math.abs(dy) > 0.001 ? reachY / Math.abs(dy) : Infinity,
     );
-    const px = cx + dx * scale;
-    const py = cy + dy * scale;
+    const clip = isDropoff ? clipToCuts(cx, cy, dx * scale, dy * scale, controlCuts({ minX, maxX, maxY, cx, cy }, controls)) : 1;
+    const px = cx + dx * scale * clip;
+    const py = cy + dy * scale * clip;
     const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
 
     arrow.el.style.left = `${px}px`;
@@ -769,6 +838,7 @@ export function createFarePointers({ camera, pinLocation, viewport = null, onTap
    */
   function update(aboard, waiting = [], colorOf = null, from = null) {
     let slot = 0;
+    if (controlsAge-- <= 0) { controlsAge = 30; readControls(); }
     shiftedNow.clear();
     // The edge pie unprojects a screen point into the world on this frame's camera, and three only
     // refreshes the view matrix inside `render`: a pie placed off last frame's matrix lags a pan by

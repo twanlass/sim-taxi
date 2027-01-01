@@ -5287,8 +5287,9 @@ late, with the box still visible and clearly on its way out (measured: 81% along
 > opaque with `depthWrite` back on once landed — a box left transparent z-sorts wrong for the rest of
 > the run, and the slot gets reused.
 
-**The third copy is in the HUD, and it is where a collected box goes.** While a package is aboard,
-`game/cargochip.js` draws the same box into a 42px square under the cash total — a parcel on the taxi's
+**The third copy is in the HUD, and it is where a collected box goes.** It stands in a disc drawn as the rider's is
+(`game/loaddiscs.js`, [the courier doc](gameplay.md#the-load-is-carried-into-the-hud)). Under `?cargochip=classic`,
+`game/cargochip.js` draws the same box into a 42px square, bare — a parcel on the taxi's
 rear deck was about four pixels at play zoom, which is why that one is gone and the
 [courier doc](gameplay.md#the-load-is-carried-into-the-hud) covers the argument. It is the box alone,
 with no disc behind it and no rim around it; `#hud`'s own drop shadow is what lifts it off a pale road,
@@ -5474,6 +5475,14 @@ job. It lives on the svg, under the press dip and the JS-written clamp and rotat
 div is rotated the svg's own +x is the pointing direction. Pooled slots are staggered by
 `1.3 × 0.618` s so several arrows never throb in step. Off under `prefers-reduced-motion` and
 `?arrowpulse=classic`.
+
+**The drop-off's arrow keeps clear of the thumbs** (`controlCuts`, web and native). Joystick mode's 72px
+band clears the glass, not the gas, brake and stick, which stand 100px deep in the bottom corners, so an
+iPhone parked the arrow under the pedals. Each bottom corner of the band is cut off by a straight line
+and the arrow stops where its ray from the middle meets it: it slides along the line, never jumps, and
+still points true. Whoever and whatever is aboard, right of the stick, is kept clear of the same way: a cut of two
+lines, level over the row and then down past its end, or level all the way for a row that ends past the middle of the screen,
+as five lunch orders do. Along the sides and the middle of the bottom it stands where it always did.
 
 **An arrow beside a pie knocks with it** (`?edgearrow=classic`). When the rider's pie loses a slice, its arrow swells by the same
 `sliceKnockScale` on the same 0.36s beat (`followKnocks`). It is a Web Animation on the svg with its

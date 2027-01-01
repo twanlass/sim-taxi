@@ -70,15 +70,15 @@ function createGlyphChip(el) {
 
 /** The frame inside the disc's black line, by how many are in it: CSS px. The crop runs `RISE` over the disc, so a
  *  head and a hat break its top edge, and `SPARE` over that is room for raised arms, toast and a hop. */
-const DISC = 52;
+export const DISC = 52;
 const WIDTHS = [52, 76, 94];
-const RISE = 12;
+export const RISE = 12;
 const SPARE = 38;
 /** Room either side over the disc's middle, for a big head leaning out of a corner. Under it, the disc's own edge crops. */
-const SIDE = 9;
-const TALL = DISC + RISE + SPARE;
+export const SIDE = 9;
+export const TALL = DISC + RISE + SPARE;
 /** The black line round a figure, CSS px. */
-const LINE_PX = 1.6;
+export const LINE_PX = 1.6;
 /** Where each of a group stands, back to front so the one in front is drawn last: across, up, in the crop's own half-heights. */
 const SPOTS = [
   [[0, 0]],
@@ -86,10 +86,10 @@ const SPOTS = [
   [[0.7, 0.04], [-0.7, 0.04], [0, -0.12]],
 ];
 /** Seconds to pop up into the frame. */
-const ENTER = 0.45;
+export const ENTER = 0.45;
 /** Getting out (Tyler, 2026-12-30: "avatar pops up then down and out and circle frame radius shrinks to 0 center center"):
  *  up by HOP of the frame, gone below it, and the disc closing on its own middle from before they are out. Seconds. */
-const EXIT = 0.66;
+export const EXIT = 0.66;
 const EXIT_UP = 0.17;
 const EXIT_DOWN = 0.33;
 const EXIT_CLOSE = 0.3;
@@ -161,6 +161,20 @@ export function exitDisc(t) {
   return 1 - k * k * (2.7 * k - 1.7);
 }
 
+/** The crop, as a clip-path: open above the disc's middle, its own edge below. `lift` px higher while they hop, or their
+ *  elbows clear the edge with them. `w` is the disc's width. */
+export function discCrop(w, lift) {
+  const r = DISC / 2;
+  const at = TALL - r;
+  return `path('M0 0H${w + SIDE * 2}V${at - lift}H${SIDE + w}V${at}A${r} ${r} 0 0 1 ${SIDE + w - r} ${TALL}H${SIDE + r}A${r} ${r} 0 0 1 ${SIDE} ${at}V${at - lift}H0Z')`;
+}
+/** The light everybody beside the stick is drawn in, whatever the hour (game/loaddiscs.js has it too). */
+export function addPortraitLights(scene) {
+  const key = new THREE.DirectionalLight(0xfff4e2, 2.6);
+  key.position.set(-3, 4, 5);
+  scene.add(key, new THREE.HemisphereLight(0xffffff, 0x8d86a8, 1.7));
+}
+
 function createPortrait(el) {
   const disc = document.createElement('div');
   disc.className = 'ride-disc';
@@ -175,9 +189,7 @@ function createPortrait(el) {
   renderer.setClearColor(0x000000, 0);
   renderer.autoClear = false;
   const scene = new THREE.Scene();
-  const key = new THREE.DirectionalLight(0xfff4e2, 2.6);
-  key.position.set(-3, 4, 5);
-  scene.add(key, new THREE.HemisphereLight(0xffffff, 0x8d86a8, 1.7));
+  addPortraitLights(scene);
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 60);
   const ink = forWebGL(() => unlitMaterial({ color: 0x000000, depthWrite: false, depthTest: false }));
 
@@ -217,14 +229,7 @@ function createPortrait(el) {
     disc.style.width = `${w}px`;
   }
 
-  /** Open above the disc's middle, its own edge below. `lift` px higher while they hop, or their elbows clear the edge with them. */
-  function crop(lift) {
-    const [full] = size;
-    const w = full - SIDE * 2;
-    const r = DISC / 2;
-    const at = TALL - r;
-    canvas.style.clipPath = `path('M0 0H${full}V${at - lift}H${SIDE + w}V${at}A${r} ${r} 0 0 1 ${SIDE + w - r} ${TALL}H${SIDE + r}A${r} ${r} 0 0 1 ${SIDE} ${at}V${at - lift}H0Z')`;
-  }
+  const crop = (lift) => { canvas.style.clipPath = discCrop(size[0] - SIDE * 2, lift); };
 
   /** Dress the seats, and fit the crop to the tallest hat aboard. */
   function dress(looks) {

@@ -40,7 +40,7 @@ import { STREET_KINDS, createPlacedProps } from '../src/city/placedprops.js';
 import { createFences } from '../src/game/fencesmash.js';
 import { planHydrants } from '../src/city/hydrants.js';
 import { planRiverwalk } from '../src/city/riverwalk.js';
-import { createStreetProps } from '../src/game/streetprops.js';
+import { createStreetProps, planParkBenches } from '../src/game/streetprops.js';
 import { createHydrants } from '../src/game/hydrants.js';
 import { createGraveyard } from '../src/city/graveyard.js';
 import { createCarWash } from '../src/city/carwash.js';
@@ -115,6 +115,8 @@ export function buildCity(seed) {
   const riverwalk = planRiverwalk();
   add('hydrants', createHydrants(hydrantScene, placed.settle(['hydrant'], [...planHydrants(makeRng(seed + 827), layout), ...riverwalk.hydrants]), { rng: makeRng(1) }).group);
   const walkProps = placed.settle(STREET_KINDS, riverwalk.props);
+  // A park's bench taken away by hand is folded out of the parks' mesh, as main.js folds it.
+  for (const p of planParkBenches(props)) if (placed.took('bench', p.x, p.z)) p.standIn(false);
   if (walkProps.length) {
     const walkScene = new THREE.Scene();
     createStreetProps(walkScene, walkProps, { rng: makeRng(1) });

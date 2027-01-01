@@ -1114,9 +1114,13 @@ func plannedTurn(_ car: Car) -> PlannedTurn? {
     let entry = car.lane.path.at(car.lane.length)
     let exit = net.laneById[turn.outLane]!.path.at(0)
     let control = turn.control
-    let turnLen = STOP_SETBACK + arcLength(entry, control, exit, turn)
-    return PlannedTurn(entry: entry, control: control, exit: exit, leadIn: STOP_SETBACK, turnLen: turnLen, turn: turn)
+    let leadIn = runUp(car.lane)
+    return PlannedTurn(entry: entry, control: control, exit: exit, leadIn: leadIn,
+                       turnLen: leadIn + arcLength(entry, control, exit, turn), turn: turn)
 }
+/// The straight run-up from the hold line to the junction: STOP_SETBACK, or the whole street where that is shorter
+/// (the 2.78 stub on the south ring; every car that crossed it hopped back first).
+func runUp(_ lane: Lane) -> Double { min(STOP_SETBACK, lane.length) }
 func turnPointAt(_ car: Car, _ t: Double) -> (x: Double, z: Double, travelled: Double) {
     let p = turnPosition(car, t)
     return (p.x, p.z, car.leadIn + t * (car.turnLen - car.leadIn))

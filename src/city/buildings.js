@@ -2082,10 +2082,12 @@ export function createBuildings(rng, blocks) {
   // The wedge at the point of the V intersection, on ground no lot covers (city/flatiron.js).
   const fork = blocks.bends?.find((b) => b.kind === 'v');
   let eaves = null;
+  let flatironWall = null;
   if (fork) {
     const wedge = flatironParts(fork, paneSink);
     const { parts: built, x, z, r } = wedge;
     eaves = wedge.eaves;
+    flatironWall = wedge.wall;
     const rand = hash01(x, z);
     for (const part of built) stampEntry(part, x, z, rand);
     parts.push(...built);
@@ -2181,6 +2183,8 @@ export function createBuildings(rng, blocks) {
     decks: stats.decks.filter((d) => d !== site && !d.ghost),
     // The flatiron's roofline, or null: `decks` are rectangles and it is not one.
     eaves,
+    // ...and its foot, for the same reason: what the taxi runs into, or null.
+    flatironWall,
     // Every ordinary tower, as `buildTower` records it: what the graffiti (city/graffiti.js) looks
     // for blind walls on.
     towers,

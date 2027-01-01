@@ -526,6 +526,10 @@ const SPAWN_RADIUS = 3;
 // How many riders the board keeps waiting, once the tutorial fare is delivered. MAX_FARES (4) is
 // three on the kerb and one in the car, so this needs no bigger board.
 export const RACE_WAITING = 3;
+// How near the junction ahead of an empty robo-taxi its own rider turns up, in blocks: at that corner, or the
+// nearest free one. A block off, the taxi got there first often enough that ramming was worth nothing
+// (shiftplan.js `streetFor`).
+const HAIL_BLOCKS = 0;
 // Seconds between spawns while it tops up, so a board that just lost two riders refills one at a
 // time rather than in a burst — and it does refill: the scarcity is in the race for each rider, not
 // in an empty map.
@@ -1072,6 +1076,9 @@ export function createFareSystem(rng, scene, {
   errand = () => false,
   // The taxi's health as a 0..1 fraction, for the waves' tuner (a battered taxi eases the clocks).
   taxiHealth = () => 1,
+  // `() => { i, j }`, the junction ahead of a robo-taxi with nobody to go for, or null (robotaxi.js `hailer`).
+  // Left out where no robo-taxis come, and the street is not rationed for them.
+  hailer = null,
   // A waiting rider whose clock is held — a robo-taxi has locked on to them (main.js). Read every
   // frame; true stops their countdown where it stands, false lets it run on from there.
   clockHeld = () => false,
@@ -1117,6 +1124,8 @@ export function createFareSystem(rng, scene, {
     // bursting.
     // -Infinity so the very first spawn is unrestricted.
     lastSpawnAt: -Infinity,
+    // The last one who was not a robo-taxi's own (`hailer`).
+    lastStreetAt: -Infinity,
     // No refill before this time: a `late` hand-off beat's hold after a drop-off (BEAT_LATE_HOLD).
     refillHold: -Infinity,
     gameOver: false,
@@ -1212,13 +1221,18 @@ export function createFareSystem(rng, scene, {
 
     if (near) {
       const options = [];
+      let closest = Infinity;
       const radius = SPAWN_RADIUS;
       const lo = (v) => Math.max(0, v - radius);
       const hi = (v, top) => Math.min(top, v + radius);
       for (let i = lo(near.i); i <= hi(near.i, GRID_I); i++) {
         for (let j = lo(near.j); j <= hi(near.j, GRID_J); j++) {
           if (!free(i, j)) continue;
-          if (maxBlocks !== null && blockDistance({ i, j }, near) > maxBlocks) continue;
+          // None free within `maxBlocks` (the live city has such corners): the nearest there is, not any in town.
+          const away = maxBlocks === null ? 0 : Math.max(maxBlocks, blockDistance({ i, j }, near));
+          if (away > closest) continue;
+          if (away < closest) options.length = 0;
+          closest = away;
           options.push({ i, j });
         }
       }
@@ -1667,7 +1681,7 @@ export function createFareSystem(rng, scene, {
     return { work, limit };
   }
 
-  function spawnFare(taxiCar, near = null, vip = false, bank = false, santa = false) {
+  function spawnFare(taxiCar, near = null, vip = false, bank = false, santa = false, plain = false) {
     const slot = slots.find((s) => !state.fares.some((f) => f.slot === s)
       && !exits.some((e) => e.slot === s));
     if (!slot) return null;
@@ -1681,11 +1695,11 @@ export function createFareSystem(rng, scene, {
     const spot = bank
       ? { i: bankStop.junction.i, j: bankStop.junction.j, ...(bankStop.tight ? { onto: bankApproach() } : {}) }
       : (isFirstEver && FIRST_PICKUP_AHEAD && pickAhead(taxiCar))
-        || pickIntersection(taxiCar, near, isFirstEver ? FIRST_FARE_MAX_BLOCKS : null);
+        || pickIntersection(taxiCar, near, isFirstEver ? FIRST_FARE_MAX_BLOCKS : near?.within ?? null);
     const robberRoll = bank && rng.chance(robberOdds());
     // A special rider (game/specialriders.js): timed Arcade shifts only, and never over an event of
     // its own. Drawn off its own stream, so a special turning up does not move where anyone spawns.
-    const special = !vip && !bank && !santa && race()
+    const special = !vip && !bank && !santa && !plain && race()
       ? specials.draw({ wave: waves(), first: isFirstEver, board: state.fares })
       : null;
     const fare = {
@@ -2641,6 +2655,9 @@ export function createFareSystem(rng, scene, {
     return Math.hypot(taxiCar.x - c.x, taxiCar.z - c.z);
   };
 
+  /** Bookings a robo-taxi has: climbing in, aboard, or just knocked out of one and not on the kerb yet. */
+  const withRobots = () => exits.reduce((n, e) => n + (e.ride || e.spill ? 1 : 0), 0);
+
   /**
    * Should the board be topped up this frame?
    *
@@ -2667,6 +2684,16 @@ export function createFareSystem(rng, scene, {
       const wave = waves();
       if (wave) {
         if (wave.holding(state.elapsed)) return false;
+        // A shift with robo-taxis rations the street (shiftplan.js `streetFor`): a robo-taxi with nobody to go
+        // for gets a rider of its own, and one for the taxi turns up only now and then.
+        const street = hailer ? wave.street() : null;
+        if (street) {
+          const waiting = waitingAll().length;
+          if (waiting >= wave.kerb()) return false;
+          if (state.delivered >= 1 && hailer()) return 'hail';
+          if (state.fares.length + withRobots() === 0) return true;
+          return waiting < street.kerb && state.elapsed - state.lastStreetAt >= street.gap;
+        }
         // An empty board — nobody waiting, nobody aboard — refills at once, as the ordinary loop does.
         if (state.fares.length === 0) return true;
         if (waitingAll().length >= wave.kerb()) return false;
@@ -2774,16 +2801,20 @@ export function createFareSystem(rng, scene, {
     // board refills at once; further slots open one at a time, staggered by difficulty.spawnGap(), so the
     // extra clocks arrive out of phase and the board turns into a prioritisation puzzle instead
     // of a single hard moment followed by a lull.
-    if (shouldRefill(taxiCar)) {
+    const refill = shouldRefill(taxiCar);
+    if (refill) {
       // Read before the spawn, which changes the count it is measured against.
       const early = leavingSoon(taxiCar);
-      const near = spawnBias(taxiCar);
-      const bank = wantsBank(taxiCar, near);
-      const vip = !bank && wantsVip();
-      const santa = !bank && !vip && wantsSanta();
-      const spawned = spawnFare(taxiCar, near, vip, bank, santa);
+      // A robo-taxi's own rider is an ordinary one: the special ones are the street's, which it may not take.
+      const robot = refill === 'hail' ? hailer() : null;
+      const near = robot ? { ...robot, within: HAIL_BLOCKS } : spawnBias(taxiCar);
+      const bank = !robot && wantsBank(taxiCar, near);
+      const vip = !robot && !bank && wantsVip();
+      const santa = !robot && !bank && !vip && wantsSanta();
+      const spawned = spawnFare(taxiCar, near, vip, bank, santa, Boolean(robot));
       if (spawned) {
         state.lastSpawnAt = state.elapsed;
+        if (!robot) state.lastStreetAt = state.elapsed;
         // The rider aboard is discounted once, for this spawn and no other.
         if (early) carrying().beatSpent = true;
         if (spawned.vip) lastVipAt = state.elapsed;

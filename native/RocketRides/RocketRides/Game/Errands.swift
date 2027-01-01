@@ -27,7 +27,7 @@ final class Errands {
         /// `popLabel(text)`: a word off the taxi's roof.
         case label(String)
         /// `cargoChip.flyIn` (with where the lifted load had got to) / `setCarrying(false)`.
-        case cargo(kind: String?, from: ParcelSystem.Landed?)
+        case cargo(kind: String?, from: ParcelSystem.Landed?, count: Int = 1)
         /// `flashTaxi()`: a package collected (`TaxiFlash`).
         case flash
         /// `depotCall.hide(); repairUsed.set()`: the repair tip has been taken.

@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { makeRng } from '../src/util/rng.js';
 import { createTraffic } from '../src/sim/traffic.js';
-import { createLayout } from '../src/city/layout.js';
+import { nativeLayout } from './nativelayout.mjs';
 import { createBuildings } from '../src/city/buildings.js';
 import { createPolice } from '../src/sim/police.js';
 import { createPatrol } from '../src/game/patrol.js';
@@ -61,7 +61,7 @@ const STEP = 1 / 60;
  */
 export function cityFor(seed) {
   for (let attempt = 0; attempt < 40; attempt++) {
-    acceptedLayout = createLayout(makeRng(seed + attempt));
+    acceptedLayout = nativeLayout(seed + attempt);
     acceptedSeed = seed + attempt;
     if (isCityConnected()) return acceptedSeed;
   }

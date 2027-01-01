@@ -12,6 +12,7 @@ import { allIntersections } from './route.js';
 import { markOccluder } from './ssao.js';
 import { ARRIVE_RADIUS, blockDistance, cornerFor, intersectionCentre } from './fares.js';
 import { offDutyCorner } from './lunchrush.js';
+import { BUZZ_SECS, KEPT_SECS } from './letterhunt.js';
 
 // Santa's sleigh: an off-duty event for the holidays (game/breakevents.js). Tyler, 2026-12-24:
 // "help return presents to santa!", and "visually we have santa fly over the city and presents
@@ -158,6 +159,9 @@ export function createSantaRun({ scene, rng }) {
     home: null,
     thrown: 0,
     elapsed: 0,
+    /** When the time ran out, for `timer`. */
+    /** `elapsed` when the last one finished. */
+    over: -Infinity,
     // The pass: where it is aimed (the taxi when the present was taken), its heading, how far along.
     cx: 0, cz: 0, dx: 1, dz: 0, s: 0,
     targets: [],
@@ -317,6 +321,7 @@ export function createSantaRun({ scene, rng }) {
     }
     events.push({ type, returned: state.returned, lost: state.thrown - state.returned, thrown: state.thrown });
     state.held = 0;
+    if (type === 'finished') state.over = state.elapsed;
     santaPin.ring?.vanish();
     state.phase = 'idle';
   }
@@ -464,10 +469,20 @@ export function createSantaRun({ scene, rng }) {
       }
       return best && { x: best.x, z: best.z };
     },
+    /** As the lunch rush's: the presents picked up, of all that fall, and once it is over the ones Santa got back. */
+    timer() {
+      const on = state.phase === 'run';
+      const since = state.elapsed - state.over;
+      if (!on && since >= KEPT_SECS) return null;
+      const goal = state.targets.length;
+      const spent = !on && (state.returned === goal || since >= BUZZ_SECS);
+      return { name: 'Presents', left: state.clock, done: on ? state.collected : state.returned, goal, mark: 'present', spent };
+    },
     label() {
       if (state.phase !== 'run') return null;
-      return `Presents · ${state.held} aboard · ${Math.ceil(state.clock)}`;
+      return `Presents · ${state.held} aboard`;
     },
+    seconds: () => (state.phase === 'run' ? Math.ceil(state.clock) : null),
     settleMarkers() { offer.ring?.settle?.(); },
     reset() {
       update(0, null, { over: true });
@@ -477,6 +492,7 @@ export function createSantaRun({ scene, rng }) {
       santaPin.group.visible = false;
       write();
       state.elapsed = 0;
+      state.over = -Infinity;
     },
   };
 }

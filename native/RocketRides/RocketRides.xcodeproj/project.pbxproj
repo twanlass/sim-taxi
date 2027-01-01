@@ -277,6 +277,7 @@
 		5DC98146A187E683952B77CC /* Days.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7965E5F840E17A69FB9AAA18 /* Days.swift */; };
 		5F78B76FA288AD4BD6D49A83 /* CargoSpin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 087ADB07B880BA40A5858091 /* CargoSpin.swift */; };
 		A71D0E52C4B94F0E8D1B6A02 /* RidePortrait.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71D0E52C4B94F0E8D1B6A01 /* RidePortrait.swift */; };
+		A71D0E52C4B94F0E8D1B6B02 /* LoadDiscs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71D0E52C4B94F0E8D1B6B01 /* LoadDiscs.swift */; };
 		60C416F6047C2E6CD62F0F76 /* RoadworkCrew.swift in Sources */ = {isa = PBXBuildFile; fileRef = B29FC8C628B1387974636CD6 /* RoadworkCrew.swift */; };
 		61FB0A80D8F6706A783F532A /* game.json in Resources */ = {isa = PBXBuildFile; fileRef = BD16D98E8E0E96A0CEE95AD6 /* game.json */; };
 		62908B4886C77EDA675F3703 /* SnowDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BABEC2BA85550F75611F0F3 /* SnowDay.swift */; };
@@ -612,6 +613,7 @@
 		D39516325B05EF56173A2CAF /* RunFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F192CC9A7C9764E6ADA9148D /* RunFlow.swift */; };
 		D53D548ED11D402F9B55B1D1 /* CargoSpin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 087ADB07B880BA40A5858091 /* CargoSpin.swift */; };
 		A71D0E52C4B94F0E8D1B6A03 /* RidePortrait.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71D0E52C4B94F0E8D1B6A01 /* RidePortrait.swift */; };
+		A71D0E52C4B94F0E8D1B6B03 /* LoadDiscs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71D0E52C4B94F0E8D1B6B01 /* LoadDiscs.swift */; };
 		D6A1A7019A4EB4F7825C6FF8 /* PeopleState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DEA66342A9AF855FE6F256C /* PeopleState.swift */; };
 		D6ED800F0A5FF34B5E0EE332 /* RoadNet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2756E63D9CCD72FA3488B27E /* RoadNet.swift */; };
 		D745860C27566FDADB3CE19A /* BankJob.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1791E742A86005ED70DC7583 /* BankJob.swift */; };
@@ -772,6 +774,7 @@
 		06435EE681D98A0EB679627D /* Flatbed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Flatbed.swift; sourceTree = "<group>"; };
 		087ADB07B880BA40A5858091 /* CargoSpin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CargoSpin.swift; sourceTree = "<group>"; };
 		A71D0E52C4B94F0E8D1B6A01 /* RidePortrait.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidePortrait.swift; sourceTree = "<group>"; };
+		A71D0E52C4B94F0E8D1B6B01 /* LoadDiscs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadDiscs.swift; sourceTree = "<group>"; };
 		0920AD79B350083011D430D9 /* Kit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Kit.swift; sourceTree = "<group>"; };
 		0AF221420AC87392D9E3EAE6 /* TrafficFleet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrafficFleet.swift; sourceTree = "<group>"; };
 		0C1AAB5CDEBB8620F0E1DEF6 /* Scatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scatter.swift; sourceTree = "<group>"; };
@@ -1612,6 +1615,7 @@
 				22A771A497548AE5BA14F06B /* Assets.xcassets */,
 				087ADB07B880BA40A5858091 /* CargoSpin.swift */,
 				A71D0E52C4B94F0E8D1B6A01 /* RidePortrait.swift */,
+				A71D0E52C4B94F0E8D1B6B01 /* LoadDiscs.swift */,
 				67E8A7417D8FE168FA9C6938 /* ComboMeterDisplay.swift */,
 				E707B4F35D8DA84F54D9E726 /* ControlsView.swift */,
 				667F1634D6581A03465E4D78 /* CreditEgg.swift */,
@@ -1910,6 +1914,7 @@
 				B19DBAEAE6BBA78FBC9272D7 /* CargoChip.swift in Sources */,
 				5F78B76FA288AD4BD6D49A83 /* CargoSpin.swift in Sources */,
 				A71D0E52C4B94F0E8D1B6A02 /* RidePortrait.swift in Sources */,
+				A71D0E52C4B94F0E8D1B6B02 /* LoadDiscs.swift in Sources */,
 				83C4238BCC4DBD312E8A92FD /* Carry.swift in Sources */,
 				3BBFF723BB7F9E494DC98D9C /* CashTrail.swift in Sources */,
 				3B34631D1FC5B85E8AEEF615 /* Chopper.swift in Sources */,
@@ -2268,6 +2273,7 @@
 				3F86155E2CFD5AA1DF327A9D /* CargoChip.swift in Sources */,
 				D53D548ED11D402F9B55B1D1 /* CargoSpin.swift in Sources */,
 				A71D0E52C4B94F0E8D1B6A03 /* RidePortrait.swift in Sources */,
+				A71D0E52C4B94F0E8D1B6B03 /* LoadDiscs.swift in Sources */,
 				39A35B09DA5F976A723695EE /* Carry.swift in Sources */,
 				FDFDB450D7EF38C9D1EB7D22 /* CashTrail.swift in Sources */,
 				2D8D67CB7A234BD80E092396 /* Chopper.swift in Sources */,

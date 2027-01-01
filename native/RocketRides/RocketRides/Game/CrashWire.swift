@@ -564,7 +564,6 @@ final class CrashWire {
         // The landing's take at 0.6, until there is a recording of a taxi appearing.
         game.onCrashCue?(.ejectionLand(hard: 0.78))
         game.onSound?(.haptic("perfect"))
-        game.onFlow?(.popLabel("New taxi!"))
     }
 
     /// `traffic.wreckShell(car)` for a struck car: its instances collapse and a shell stands in.

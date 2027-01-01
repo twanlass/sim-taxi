@@ -59,7 +59,7 @@ private let STUMP_SLOPE = 0.25
 final class GraveWall {
     final class Chunk {
         let box: FreeChunk
-        let alongX: Bool, nx: Double, nz: Double, pier: Bool
+        let alongX: Bool, nx: Double, nz: Double, pier: Bool, corner: Bool
         let wallRange: (Int, Int), copeRange: (Int, Int)
         var stump = false
         var cx: Double { box.cx }
@@ -69,7 +69,7 @@ final class GraveWall {
         var alive: Bool { get { box.alive } set { box.alive = newValue } }
         init(_ c: GraveWallData.Chunk) {
             box = FreeChunk(cx: c.cx, cz: c.cz, hx: c.hx, hz: c.hz)
-            alongX = c.alongX; nx = c.nx; nz = c.nz; pier = c.pier
+            alongX = c.alongX; nx = c.nx; nz = c.nz; pier = c.pier; corner = c.corner
             wallRange = c.wallRange; copeRange = c.copeRange
         }
     }
@@ -110,37 +110,47 @@ final class GraveWall {
 
     /// Knock a hole in the wall at the length `hit`, for a body of radius `r` at (x, z) going
     /// (dx, dz). Every length on that run within the body's reach along the wall goes, and the one
-    /// standing either side of the hole is cut to a stump. Answers the lengths knocked out.
+    /// standing either side of the hole is cut to a stump. A corner's pier ends two runs, and a hit on
+    /// one opens both. Answers the lengths knocked out.
     func smash(_ hitBox: FreeChunk, x: Double, z: Double, dx: Double, dz: Double, r: Double) -> [WallPiece] {
         guard let hit = chunk(hitBox) else { return [] }
-        let along = hit.alongX ? abs(dx) : abs(dz)
-        let square = max(0.35, (max(0, 1 - along * along)).squareRoot())
-        let reach = min(HOLE_MAX, (r + HOLE_MARGIN) / square)
-        let u0 = hit.alongX ? x : z
-        let line = hit.alongX ? hit.cz : hit.cx
-        let at = { (c: Chunk) -> Double in c.alongX ? c.cx : c.cz }
-        let half = { (c: Chunk) -> Double in c.alongX ? c.hx : c.hz }
-        let run = chunks.filter { $0.alongX == hit.alongX && abs(($0.alongX ? $0.cz : $0.cx) - line) < 1e-3 }
-            .sorted { at($0) < at($1) }
         var out: [WallPiece] = []
-        // The hit length goes whatever the arithmetic says: it is the one the bumper is on.
-        for c in run {
-            if !c.alive { continue }
-            if c !== hit && abs(at(c) - u0) > reach + half(c) * 0.4 { continue }
-            c.alive = false
-            fold(c.wallRange, c)
-            fold(c.copeRange, c)
-            out.append(WallPiece(cx: c.cx, cz: c.cz, alongX: c.alongX, len: half(c) * 2))
-        }
-        // The stumps: the nearest length still standing either side of what went, on the same run.
-        if !out.isEmpty {
+        for alongX in hit.corner ? [true, false] : [hit.alongX] {
+            let along = alongX ? abs(dx) : abs(dz)
+            let square = max(0.35, (max(0, 1 - along * along)).squareRoot())
+            let reach = min(HOLE_MAX, (r + HOLE_MARGIN) / square)
+            let line = alongX ? hit.cz : hit.cx
+            let at = { (c: Chunk) -> Double in alongX ? c.cx : c.cz }
+            let half = { (c: Chunk) -> Double in alongX ? c.hx : c.hz }
+            var u0 = alongX ? x : z
+            // Off a corner the hole is round where the car will cross the wall, not where it is.
+            if hit.corner {
+                let to = alongX ? dx : dz, over = alongX ? dz : dx
+                u0 = abs(over) < 0.35 ? at(hit) : u0 + (to * (line - (alongX ? z : x))) / over
+            }
+            let run = chunks.filter { ($0.corner || $0.alongX == alongX) && abs((alongX ? $0.cz : $0.cx) - line) < 1e-3 }
+                .sorted { at($0) < at($1) }
+            // The hit length goes whatever the arithmetic says: it is the one the bumper is on.
+            var went = hit.corner
+            for c in run {
+                if !c.alive { continue }
+                if c !== hit && abs(at(c) - u0) > reach + half(c) * 0.4 { continue }
+                c.alive = false
+                went = true
+                fold(c.wallRange, c)
+                fold(c.copeRange, c)
+                out.append(WallPiece(cx: c.cx, cz: c.cz, alongX: alongX, len: half(c) * 2))
+            }
+            // The stumps: the nearest length still standing either side of what went, on the same run, and
+            // never a corner's pier.
+            if !went { continue }
             let gone = run.filter { !$0.alive }
             let lo = gone.map(at).min()!
             let hi = gone.map(at).max()!
-            if let below = run.filter({ $0.alive && at($0) < lo }).last, !below.stump {
+            if let below = run.filter({ $0.alive && at($0) < lo }).last, !below.stump, !below.corner {
                 stump(below, 1, hash01(below.cx * 3.1, below.cz * 1.7))
             }
-            if let above = run.first(where: { $0.alive && at($0) > hi }), !above.stump {
+            if let above = run.first(where: { $0.alive && at($0) > hi }), !above.stump, !above.corner {
                 stump(above, -1, hash01(above.cx * 1.3, above.cz * 2.9))
             }
         }
