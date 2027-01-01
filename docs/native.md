@@ -2858,6 +2858,7 @@ clone could not resolve the older commits.
 | `Game/TaxiFx.swift` | `src/main.js`: `layRubber`, `stampRearRubber`, `stampAllRubber`, `freeWallSparks`, `wetTyres`, `pondSplash`, `kickDust`, `traffic.onTaxiLand` (effects); `src/city/pond.js` (`pondDist`) | f18cf74e |
 | `Game/Clouds.swift`, `Flyover.swift`, `Chopper.swift`, `TubeMan.swift`, `ManholeSteam.swift`, `Leaves.swift`, `TreeSway.swift` | `src/game/` files of the same names | 8f2ea6a5 |
 | `Game/Crane.swift` | `src/city/crane.js` (`update`) | 8f2ea6a5 |
+| `Game/PigeonKeeper.swift`, `tools/ambienttrace/PigeonsTrace.swift` | `src/game/pigeonkeeper.js`, `src/city/pigeonloft.js` (`loftPerches`, by way of `tools/ambientstate/pigeons.mjs`) | 508b1ca5 |
 | `Game/Signs.swift` | the `update`s of `src/city/burgerjoint.js`, `vetclinic.js`, `garage.js`, `graveyard.js`, `roadside.js` | 8f2ea6a5 |
 | `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | f18cf74e |
 | `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | f18cf74e |
@@ -4008,3 +4009,18 @@ station) went in as grafts. `kit.mjs --nostill` skips the picture at the end of 
 **Proof**: `freetrace` 4158 probes of the collider within 5e-13; `trace` 90 s of traffic exact, and one car one frame apart after five
 minutes (it lands on its hold line to the last bit); `worldtrace` the boats round the bend within 4e-6. Drawn on a Mac, never on a phone.
 `Shaders.metal` changed, so the 2017 Apple TV's packed pipelines want `tools/a10x.sh` run again.
+
+## The pigeon keeper (port of #1205)
+
+The roof with the shed, the keeper and the eleven birds ([city.md](city.md#the-pigeon-keeper)). `-pigeons classic` leaves the
+shed empty, since it is in `city.bin` with the building under it.
+
+- **The roof** is `ambient.json`'s `pigeons`. Who stands where and when they fly is the run's own, `Rng(runSeed + 971)`.
+- **The birds** are three pools, and the pole and the rag two meshes, grafted into the kit as `pigeon-keeper`. Everything
+  is placed in the world, so nothing about it needs carrying over when the map moves.
+- **The keeper** is a mesh the app rewrites, as the neighbors are, and is posed only while the roof is in view. With
+  `-people classic` there is no keeper and no flight: the old figure has no hands to hold a pole.
+- **Graft it with `--still`.** The pools are written every frame, and a dump with the game running lost all three.
+
+**Proof**: `tools/ambienttrace.mjs pigeons`, six minutes of every bird, the pole, the rag and the keeper's hands, within 2e-13.
+Never drawn on a Mac or a phone.
