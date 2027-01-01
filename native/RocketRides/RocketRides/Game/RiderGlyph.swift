@@ -95,7 +95,27 @@ private func neckFill(_ a: Double, _ b: Double, _ z: Double) -> GlyphPart {
     let x0 = min(a, b), x1 = max(a, b), y = -1.1 * HEAD_R
     return GlyphPart(points: [P2(x0, y - 0.1), P2(x1, y - 0.1), P2(x1, y + 0.1), P2(x0, y + 0.1)], z: z, round: true, line: true)
 }
+/// The pay tag, "3x" or "5x" (riderglyph.js `payParts`): block digits with the corners cut, one unit high, and a cross.
+private func payParts(_ digit: [(Double, Double)]) -> [GlyphPart] {
+    let arm = 0.36, c = 0.28, r = 0.5.squareRoot()
+    let times: [(Double, Double)] = [(1, c), (c, c), (c, 1), (-c, 1), (-c, c), (-1, c), (-1, -c), (-c, -c), (-c, -1), (c, -1), (c, -c), (1, -c)]
+    return [GlyphPart(points: digit.map { P2($0.0, $0.1) }),
+            GlyphPart(points: times.map { P2(PAY_W + 0.14 + arm * (0.905 + ($0.0 - $0.1) * r), arm * (0.905 + ($0.0 + $0.1) * r)) })]
+}
+private let PAY_T = 0.2, PAY_W = 0.64, PAY_C = 0.12
+private let PAY_3: [(Double, Double)] = {
+    let t = PAY_T, w = PAY_W, c = PAY_C
+    return [(0, 0), (w - c, 0), (w, c), (w, 0.5 - c / 2), (w - c / 2, 0.5), (w, 0.5 + c / 2), (w, 1 - c), (w - c, 1), (0, 1),
+            (0, 1 - t), (w - t, 1 - t), (w - t, 0.5 + t / 2), (0.14, 0.5 + t / 2), (0.14, 0.5 - t / 2), (w - t, 0.5 - t / 2), (w - t, t), (0, t)]
+}()
+private let PAY_5: [(Double, Double)] = {
+    let t = PAY_T, w = PAY_W, c = PAY_C
+    return [(0, 0), (w - c, 0), (w, c), (w, 0.5 + t / 2 - c), (w - c, 0.5 + t / 2), (t, 0.5 + t / 2), (t, 1 - t), (w, 1 - t), (w, 1), (0, 1),
+            (0, 0.5 - t / 2), (w - t, 0.5 - t / 2), (w - t, t), (0, t)]
+}()
 private let GLYPH_PARTS: [String: [GlyphPart]] = [
+    "pay3": payParts(PAY_3),
+    "pay5": payParts(PAY_5),
     "thrill": [GlyphPart(points: [(-0.15, 1.2), (0.75, 1.2), (0.22, 0.25), (0.78, 0.25), (-0.45, -1.3), (-0.02, -0.12), (-0.6, -0.12)]
         .map { P2($0.0 * 1.35, $0.1) })],
     "celeb": [GlyphPart(points: (0..<10).map { i in
@@ -132,7 +152,9 @@ enum RiderGlyph {
         let own = quatTimes(SIMD4(0, 0, sin(roll), cos(roll)), SIMD4(0, sin(yaw), 0, cos(yaw)))
         return (quatTimes(FareMarkerConsts.BILLBOARD, own), FareMarkerConsts.RIGHT * (trail * TURN_SWAY))
     }
-    static let KINDS = ["thrill", "celeb", "group1", "group2", "group3"]
+    /// The tag's size against the heads and its height over their middle (riderglyph.js).
+    static let PAY_SCALE = 0.8, PAY_LIFT = Diamond.DIAMOND_HALF_H * 1.8 + 0.3
+    static let KINDS = ["pay3", "pay5", "thrill", "celeb", "group1", "group2", "group3"]
     /// The names a glyph's fill and outline go under in `Game.geometries()`.
     static func key(_ kind: String, rim: Bool) -> String { rim ? "glyph-\(kind)-rim" : "glyph-\(kind)" }
 
@@ -156,7 +178,7 @@ enum RiderGlyph {
     static func geometry(_ kind: String, rim: Bool) -> DynamicGeometry {
         let k = key(kind, rim: rim)
         if let hit = cache[k] { return hit }
-        let g = build(GLYPH_PARTS[kind]!, grow: rim ? RIM_WORLD : 0)
+        let g = build(GLYPH_PARTS[kind]!, grow: rim ? RIM_WORLD * (kind.hasPrefix("pay") ? 1.2 : 1) : 0)
         cache[k] = g
         return g
     }

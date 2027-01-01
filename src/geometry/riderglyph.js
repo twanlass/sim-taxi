@@ -220,7 +220,33 @@ function mergeNonIndexed(geos) {
   return geo;
 }
 
+// --- The pay tag ------------------------------------------------------------------------------------
+// "3x" or "5x" over a group's heads: what the stop pays against a rider alone (specialriders.js
+// `partyPay`). Three heads say how many, and nobody read a price off them (Tyler, 2027-01-01). Block
+// digits with the corners cut, drawn in a box one unit high.
+const T = 0.2;    // stroke
+const W = 0.64;   // digit width
+const C = 0.12;   // corner cut
+const DIGITS = {
+  3: [[0, 0], [W - C, 0], [W, C], [W, 0.5 - C / 2], [W - C / 2, 0.5], [W, 0.5 + C / 2], [W, 1 - C], [W - C, 1], [0, 1],
+    [0, 1 - T], [W - T, 1 - T], [W - T, 0.5 + T / 2], [0.14, 0.5 + T / 2], [0.14, 0.5 - T / 2], [W - T, 0.5 - T / 2], [W - T, T], [0, T]],
+  5: [[0, 0], [W - C, 0], [W, C], [W, 0.5 + T / 2 - C], [W - C, 0.5 + T / 2], [T, 0.5 + T / 2], [T, 1 - T], [W, 1 - T], [W, 1], [0, 1],
+    [0, 0.5 - T / 2], [W - T, 0.5 - T / 2], [W - T, T], [0, T]],
+};
+// A cross turned 45 degrees, on the digit's baseline.
+const X_ARM = 0.36;
+const TIMES = [[1, 0.28], [0.28, 0.28], [0.28, 1], [-0.28, 1], [-0.28, 0.28], [-1, 0.28], [-1, -0.28], [-0.28, -0.28], [-0.28, -1], [0.28, -1], [0.28, -0.28], [1, -0.28]]
+  .map(([x, y]) => [W + 0.14 + X_ARM * (0.905 + (x - y) * Math.SQRT1_2), X_ARM * (0.905 + (x + y) * Math.SQRT1_2)]);
+const payParts = (n) => [DIGITS[n], TIMES].map((pts) => ({ points: pts.map(([x, y]) => new THREE.Vector2(x, y)) }));
+/** The tag's size against the heads, and how far above their middle it stands, in world units. */
+export const PAY_SCALE = 0.8;
+export const PAY_LIFT = DIAMOND_HALF_H * (1 + PAY_SCALE) + 0.3;
+/** Drawn at PAY_SCALE, so its outline is grown to come out near the heads' own weight. */
+const RIM_OF = (kind) => (kind.startsWith('pay') ? RIM_WORLD * 1.2 : RIM_WORLD);
+
 const PARTS = {
+  pay3: payParts(3),
+  pay5: payParts(5),
   thrill: [{ points: BOLT }],
   celeb: [{ points: STAR }],
   group1: busts(HEADS[1]),
@@ -247,7 +273,7 @@ const cache = new Map();
 export function glyphGeometries(kind) {
   if (!PARTS[kind]) throw new Error(`no rider glyph '${kind}'`);
   if (!cache.has(kind)) {
-    cache.set(kind, { geo: glyphGeometry(PARTS[kind], 0), rim: glyphGeometry(PARTS[kind], RIM_WORLD) });
+    cache.set(kind, { geo: glyphGeometry(PARTS[kind], 0), rim: glyphGeometry(PARTS[kind], RIM_OF(kind)) });
   }
   return cache.get(kind);
 }
@@ -258,7 +284,7 @@ export const glyphOutlines = (kind) => PARTS[kind].filter((p) => !p.line).sort((
 export const GLYPH_KINDS = Object.freeze(Object.keys(PARTS));
 
 /** Each part of a glyph as its own solid, unmerged — for tools/specials.mjs's winding check. */
-export const glyphPartGeometries = (kind, rim = false) => partGeometries(PARTS[kind], rim ? RIM_WORLD : 0);
+export const glyphPartGeometries = (kind, rim = false) => partGeometries(PARTS[kind], rim ? RIM_OF(kind) : 0);
 
 /** One glyph and its black outline, coloured `colorHex`. */
 export function createRiderGlyph(kind, colorHex) {

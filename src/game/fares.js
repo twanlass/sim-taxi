@@ -1812,7 +1812,7 @@ export function createFareSystem(rng, scene, {
     // the drop-off, because it is about how the trip gets driven (see "The combo meter").
     fare.vipMultiplier = vip ? VIP_PAYOUT : santa ? SANTA_PAYOUT : 1;
     fare.value = Math.round(priceFor(spot, fare.dropoff) * fare.vipMultiplier);
-    // A group pays per seat (specialriders.js `partyPay`).
+    // A group pays per seat and a bonus (specialriders.js `partyPay`).
     if (fare.party > 1) fare.value = partyPay(fare.value, fare.party);
 
     // The clock, last: it is budgeted from the trip that was just decided, plus whatever the taxi

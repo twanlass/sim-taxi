@@ -1553,7 +1553,7 @@ final class Game {
                 errands?.fareBoarded()                       // L9975: a trip to a lot, laid again from here
                 // Special riders say what they want on the way in (Game/SpecialRiders.swift).
                 if let fare = e.fare, fare.special != nil {
-                    if fare.party > 1 { onFlow?(.popLabel("Party of \(fare.party)!")) }
+                    if fare.party > 1 { onFlow?(.popLabel(GROUP_PAY_CLASSIC ? "Party of \(fare.party)!" : "Party of \(fare.party)! \(partyMult(fare.party))x pay")) }
                     if let move = fare.thrill { onFlow?(.popLabel(move.ask)) }
                     if fare.special == .celeb { onFlow?(.popLabel("Lose the paparazzi!")) }
                     // `dispatchToDropoff`: directed, so the band wears their hue. Not while a thrill
@@ -2039,7 +2039,9 @@ final class Game {
         // The special riders' glyphs, while one is up (Game/RiderGlyph.swift).
         for slot in fares?.slots ?? [] {
             guard slot.marker.groupVisible, let kind = slot.marker.glyph else { continue }
-            for rim in [false, true] { out[RiderGlyph.key(kind, rim: rim)] = RiderGlyph.geometry(kind, rim: rim) }
+            for k in [kind, slot.marker.tag].compactMap({ $0 }) {
+                for rim in [false, true] { out[RiderGlyph.key(k, rim: rim)] = RiderGlyph.geometry(k, rim: rim) }
+            }
         }
         for kind in robotaxis?.robos.compactMap(\.glyph) ?? [] {
             for rim in [false, true] { out[RiderGlyph.key(kind, rim: rim)] = RiderGlyph.geometry(kind, rim: rim) }

@@ -3,7 +3,7 @@ import Foundation
 // game/specialriders.js: the special riders, who ask for a different way of driving and wear a glyph
 // (Game/RiderGlyph.swift) where an ordinary rider wears the pie.
 //
-//   group   2 or 3 friends on one kerb. One stop, each pays, each counts toward the shift's quota.
+//   group   2 or 3 friends on one kerb. One stop pays 3x or 5x (`partyMult`), each counts toward the shift's quota.
 //   thrill  shouts a move and keeps the drop-off to themselves until it lands, then tips double.
 //   celeb   two black cars of photographers come after the taxi (Game/Paparazzi.swift); lose them
 //           and they tip half as much again on top of the fare.
@@ -23,20 +23,22 @@ func perShift(_ shift: Int) -> Int { ShiftPlan.planned(.vips, shift) }
 
 /// palette.js `specialGroup2`, `specialGroup3`, `specialThrill`, `specialCeleb`, `paparazziBody`, `paparazziFlash`.
 enum SpecialPalette {
-    static let group2 = "#1DBE94", group3 = "#3D7BFF", thrill = "#FF3D9A", celeb = "#FFB020"
+    static let group2 = "#1DBE94", group3 = "#3D7BFF", thrill = "#FF3D9A", celeb = "#FFB020", pay = "#FFFFFF"
     static let paparazziBody = "#1C1E23", paparazziFlash = "#F2F6FF"
 }
 
 /// The mark over a special rider: which glyph, and the fixed hue it and their disc wear. `plain` is one
 /// a robo-taxi can be after, whose hue gives way to its claim: an ordinary rider's head, or a group's.
-struct SpecialMark: Equatable { let glyph: String; let colour: String; var plain = false }
+/// `tag` is the glyph of what a group pays, over their heads on the kerb.
+struct SpecialMark: Equatable { let glyph: String; let colour: String; var plain = false; var tag: String? = nil }
 /// `PLAIN_MARK`: an ordinary rider in a timed shift, where nobody has a clock for a pie to tell. It
 /// wears the fresh clock's green. `-riderpin classic` keeps the pie.
 let PLAIN_MARK = SpecialMark(glyph: "group1", colour: fareColor(URGENCY_SEGMENTS), plain: true)
 let PLAIN_HEADS = UserDefaults.standard.string(forKey: "riderpin") != "classic"
 func markOf(_ fare: Fare) -> SpecialMark? {
     switch fare.special {
-    case .group: return SpecialMark(glyph: "group\(fare.party)", colour: fare.party > 2 ? SpecialPalette.group3 : SpecialPalette.group2, plain: true)
+    case .group: return SpecialMark(glyph: "group\(fare.party)", colour: fare.party > 2 ? SpecialPalette.group3 : SpecialPalette.group2, plain: true,
+                                    tag: GROUP_PAY_CLASSIC ? nil : "pay\(partyMult(fare.party))")
     case .thrill: return SpecialMark(glyph: "thrill", colour: SpecialPalette.thrill)
     case .celeb: return SpecialMark(glyph: "celeb", colour: SpecialPalette.celeb)
     case nil: return nil
@@ -46,7 +48,11 @@ func markOf(_ fare: Fare) -> SpecialMark? {
 let PARTY_SIZES = [2, 3]
 /// How far a friend stands from the leader, along one of the corner's two kerbs.
 let PARTY_SPACING = 1.8
-func partyPay(_ value: Double, _ party: Int) -> Double { value * Double(party) }
+/// What a group's stop pays as a multiple of the trip's price (specialriders.js `partyMult`): a fare a seat and a
+/// bonus, and the number on the tag over their heads. `-grouppay classic` is a fare a seat and no tag.
+let GROUP_PAY_CLASSIC = UserDefaults.standard.string(forKey: "grouppay") == "classic"
+func partyMult(_ party: Int) -> Int { GROUP_PAY_CLASSIC ? party : [2: 3, 3: 5][party] ?? party }
+func partyPay(_ value: Double, _ party: Int) -> Double { value * Double(partyMult(party)) }
 
 /// A move a thrill seeker asks for: the combo keys that satisfy it, and what they shout.
 struct ThrillMove { let key: String; let ask: String; let accepts: [String] }

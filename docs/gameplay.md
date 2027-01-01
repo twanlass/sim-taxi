@@ -3772,7 +3772,12 @@ cyan, which a claimed rider also turns under `?roboclaim=classic` (one head only
 
 - **Group fare** (two sea green heads or three blue ones, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
   people on the curb waiting"), going to the same place. They board and get out together, the drop-off
-  counts once per rider toward the quota (`waves.delivered({ count })`), and each pays the trip's price (`partyPay`).
+  counts once per rider toward the quota (`waves.delivered({ count })`). The stop pays 3x the trip's price for a pair and 5x
+  for three (`partyMult`): a fare per seat and a bonus, since Tyler wants "people to go out of their way to pick those up and
+  skip other riders" (2027-01-01) and at a plain fare per seat a pair paid less than the other two kinds tip to. The number
+  stands over their heads in white ("5x", riderglyph.js `pay*`), on the frame edge too, and goes at pickup. At the drop-off the
+  price opens on one rider's share and punches up for each of the rest, 0.3 s apart, with the shift's count ticking over
+  beside it (`countSeats` in main.js); the sim counts them all at once. `?grouppay=classic` is a fare per seat, no tag, one lump sum.
 - **Thrill seeker** (pink lightning bolt): gets in shouting a move ("Drift for me!", "Show me a Big
   Air!", `THRILL_MOVES`) and keeps the drop-off to themselves until it lands (Tyler: "you have to
   complete said combo before their dropoff location appears"). Until then there is no ring, no

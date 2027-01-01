@@ -24,6 +24,7 @@ import {
   createSpecialRiders, perShift, SPECIAL_FROM_SHIFT, SPECIAL_AFTER, KINDS, THRILL_PATIENCE, THRILL_TIP,
   markOf, CELEB_TIP, PLAIN_MARK,
 } from '../src/game/specialriders.js';
+import { priceFor } from '../src/game/fares.js';
 import { createPaparazzi, PAP_CARS, LOSE_TIME, SHOOT_DIST } from '../src/game/paparazzi.js';
 import { createWaves, shiftClockFor } from '../src/game/waves.js';
 import { nativeLayout } from './nativelayout.mjs';
@@ -195,7 +196,7 @@ function ride(kind, seed, { land = false } = {}) {
     for (const { fare } of seen.delivered) {
       groups += 1;
       if (fare.party >= 2 && fare.party <= 3) counted += 1;
-      if (fare.basePay % fare.party === 0) paid += 1;
+      if (fare.basePay === priceFor(fare.pickup, fare.dropoff) * { 2: 3, 3: 5 }[fare.party]) paid += 1;
     }
   }
   check('group fares get picked up and dropped off', groups > 0, `${groups} groups`);
@@ -203,7 +204,7 @@ function ride(kind, seed, { land = false } = {}) {
     wore.has('plain:group1') && [...wore].every((w) => ['plain:group1', 'group2:group2', 'group3:group3'].includes(w)),
     [...wore].join(' '));
   check('every group is 2 or 3 riders', counted === groups, `${counted}/${groups}`);
-  check('a group pays per seat', paid === groups, `${paid}/${groups}`);
+  check('a pair pays 3x and a group of three 5x', paid === groups, `${paid}/${groups}`);
 }
 {
   // The quota side, without the drive: a group of three's drop-off is three toward the shift.

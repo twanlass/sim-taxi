@@ -58,7 +58,7 @@ export function markOf(fare) {
   if (!fare?.special) return null;
   if (fare.special === 'group') {
     // `plain`: a Prism can be after them (game/robotaxi.js), and then they wear its cyan.
-    return { glyph: `group${fare.party}`, colour: fare.party > 2 ? PALETTE.specialGroup3 : PALETTE.specialGroup2, plain: true };
+    return { glyph: `group${fare.party}`, colour: fare.party > 2 ? PALETTE.specialGroup3 : PALETTE.specialGroup2, plain: true, tag: GROUP_PAY_CLASSIC ? null : `pay${partyMult(fare.party)}` };
   }
   if (fare.special === 'thrill') return { glyph: 'thrill', colour: PALETTE.specialThrill };
   if (fare.special === 'celeb') return { glyph: 'celeb', colour: PALETTE.specialCeleb };
@@ -87,8 +87,18 @@ export const PARTY_SIZES = Object.freeze([2, 3]);
  * never diagonally into the block.
  */
 export const PARTY_SPACING = 1.8;
-/** Each rider in a group pays the trip's ordinary price — a full cab is a full fare per seat. */
-export const partyPay = (value, party) => value * party;
+/**
+ * What a group's stop pays, as a multiple of the trip's ordinary price: a fare per seat, and a bonus for
+ * the full cab. Tyler, 2027-01-01: "you almost want people to go out of their way to pick those up and
+ * skip other riders". At a plain fare per seat a pair paid less than a thrill seeker (3x) or a celebrity
+ * (2.5x). The tag over their heads says this number (geometry/riderglyph.js `pay*`), and it counts one
+ * rider each toward the quota as before. `?grouppay=classic` is a fare per seat and no tag.
+ */
+export const GROUP_PAY_CLASSIC = ((typeof location !== 'undefined' ? new URLSearchParams(location.search).get('grouppay') : null)
+  ?? globalThis.process?.env?.GROUPPAY) === 'classic';
+const PARTY_MULT = Object.freeze({ 2: 3, 3: 5 });
+export const partyMult = (party) => (GROUP_PAY_CLASSIC ? party : PARTY_MULT[party] ?? party);
+export const partyPay = (value, party) => value * partyMult(party);
 
 // --- Thrill seeker ------------------------------------------------------------------------------
 

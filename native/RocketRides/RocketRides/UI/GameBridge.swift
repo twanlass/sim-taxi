@@ -250,11 +250,15 @@ extension GameUI {
             // main.js L9989-10003: a delivery pops its pay, a combo's as a tally; the counter rolls
             // when the pop lands (the earnings layer calls rollMoney).
             if e.type == "delivered", let fare = e.fare {
+                // A group pays one after another, and the shift's count ticks over with them.
+                let seats = GROUP_PAY_CLASSIC ? 1 : max(1, fare.party)
+                if let wave = game.flow?.waves.state.wave { self.model.payGroup(wave: wave, seats: seats) }
+                if seats > 1 { gameSound?.seatsPaid(seats) }
                 if let runs = fare.runs, !runs.isEmpty, let base = fare.basePay {
-                    self.model.popComboPayout(base: Int(base), total: Int(fare.value), size: self.size)
+                    self.model.popComboPayout(base: Int(base), total: Int(fare.value), seats: seats, size: self.size)
                     gameSound?.comboPayout()
                 } else {
-                    self.model.popEarning(Int(fare.value), size: self.size)
+                    self.model.popEarning(Int(fare.value), seats: seats, size: self.size)
                 }
             }
         }
@@ -455,7 +459,7 @@ extension GameUI {
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
         // Off duty only, as main.js passes it: one just over is kept for a while, and the next shift's time is the shift's.
         let timer = !ShiftPaper.on || (flow.shiftBarArgs?.breakSecs ?? 0) <= 0 ? nil : game.offDuty?.timer()
-        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, eventClock: $0.eventClock, timer: timer?.name, timerSecs: Int((timer?.left ?? 0).rounded(.up)), timerDone: timer?.done ?? 0, timerGoal: timer?.goal ?? 0, timerMark: timer?.mark ?? "", timerSpent: timer?.spent ?? false, meter: ShiftMeter.on && flow.waves.timed) })
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: max(0, $0.done - ($0.breakSecs > 0 ? 0 : model.seatsOwed(wave: $0.shift))), quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, eventClock: $0.eventClock, timer: timer?.name, timerSecs: Int((timer?.left ?? 0).rounded(.up)), timerDone: timer?.done ?? 0, timerGoal: timer?.goal ?? 0, timerMark: timer?.mark ?? "", timerSpent: timer?.spent ?? false, meter: ShiftMeter.on && flow.waves.timed) })
         model.put(\.letterRow, game.offDuty?.letterRow)
         model.shiftMeterLive.feed(timer?.left ?? flow.waves.state.shiftLeft, timed: timer.map { !$0.spent } ?? (model.shiftBar?.clock != nil))
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen, scared: $0.scared) })

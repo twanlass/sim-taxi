@@ -80,6 +80,8 @@ final class FareMarker {
     /// A special rider's glyph (Game/RiderGlyph.swift), in the same place and pose as the question
     /// mark, or nil; and the fixed hue it and the disc wear, which locks both off the urgency scale.
     private(set) var glyph: String? = nil
+    /// What a group pays, over the glyph while they wait (`RiderGlyph.PAY_LIFT`), or nil.
+    private(set) var tag: String? = nil
     private var fixedHue: String? = nil
     /// The glyph is an ordinary rider's single head: its hue is fixed too, but gives way to a claim.
     private var plain = false
@@ -204,6 +206,7 @@ final class FareMarker {
         fixedHue = special?.colour
         plain = special?.plain ?? false
         glyph = special?.glyph
+        tag = special?.tag
         let openColour = fixedHue ?? fareColor(nextLevel, vip)
         color = openColour
         ring.setColor(openColour)
@@ -253,6 +256,7 @@ final class FareMarker {
     /// The rider is in: fly to wherever `update` is aiming from now on.
     func beginTransfer() {
         transferPending = true
+        tag = nil
         shift = .zero
         groupScale = 1
         fade = 0

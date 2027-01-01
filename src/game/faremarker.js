@@ -7,7 +7,7 @@ import {
 } from '../geometry/diamond.js';
 import { createQuestionMark, ROCK_ANGLE, ROCK_RATE } from '../geometry/questionmark.js';
 import {
-  createRiderGlyph, glyphFloat, TURN_RATE, TURN_ANGLE, TURN_TRAIL, TURN_LEAN, TURN_SWAY,
+  createRiderGlyph, glyphFloat, PAY_LIFT, PAY_SCALE, TURN_RATE, TURN_ANGLE, TURN_TRAIL, TURN_LEAN, TURN_SWAY,
 } from '../geometry/riderglyph.js';
 import { createTargetRing, RING_Y } from '../geometry/targetring.js';
 import { PALETTE } from '../palette.js';
@@ -255,7 +255,7 @@ export function createFareMarker(scene, phase = 0) {
   // kept: the marker is pooled, so each slot ends up holding at most one of each.
   const glyphs = new Map();
   let glyph = null;
-  function glyphFor(kind, colour) {
+  function glyphFor(kind, colour, tag = null) {
     if (!glyphs.has(kind)) {
       const g = createRiderGlyph(kind, colour);
       g.mesh.name = `glyph-${kind}`;
@@ -264,6 +264,15 @@ export function createFareMarker(scene, phase = 0) {
       // Late joiners to the glow pass: `markEmissive` below walked the group at construction.
       markEmissive(g.mesh, 'crystal');
       glyphs.set(kind, g);
+      // What a group pays, over their heads, on the kerb only. A child, so it floats, turns, fades and
+      // rides the frame edge with them. After the glow pass has walked the heads: the tag is print.
+      if (tag) {
+        g.tag = createRiderGlyph(tag, PALETTE.specialPay);
+        g.tag.mesh.name = `tag-${tag}`;
+        g.tag.mesh.position.y = PAY_LIFT;
+        g.tag.mesh.scale.setScalar(PAY_SCALE);
+        g.mesh.add(g.tag.mesh);
+      }
     }
     return glyphs.get(kind);
   }
@@ -362,7 +371,7 @@ export function createFareMarker(scene, phase = 0) {
     fade = next;
     diamond.setOpacity(1 - fade);
     mystery.setOpacity(1 - fade);
-    for (const g of glyphs.values()) g.setOpacity(1 - fade);
+    for (const g of glyphs.values()) { g.setOpacity(1 - fade); g.tag?.setOpacity(1 - fade); }
     applyBackground();
   }
 
@@ -558,10 +567,11 @@ export function createFareMarker(scene, phase = 0) {
       diamond.setColor(openColour);
       ring.setColor(openColour);
       if (glyph) glyph.mesh.visible = false;
-      glyph = special ? glyphFor(special.glyph, special.colour) : null;
+      glyph = special ? glyphFor(special.glyph, special.colour, special.tag) : null;
       if (glyph) {
         glyph.setColor(special.colour);
         glyph.mesh.visible = true;
+        if (glyph.tag) glyph.tag.mesh.visible = true;
       }
       // One or the other, never both — see the header. Neither for a `quest` rider (the bank's):
       // main.js stands the purple side-quest "!" over them instead, and the crystal turns up only
@@ -646,6 +656,7 @@ export function createFareMarker(scene, phase = 0) {
 
     beginTransfer() {
       transferPending = true;
+      if (glyph?.tag) glyph.tag.mesh.visible = false;
       setFade(0);
       shift.set(0, 0, 0);
       group.scale.setScalar(1);
