@@ -85,6 +85,8 @@ import { createPoliceYard } from './city/policestation.js';
 import { BASE as LOT_BASE } from './city/lots/kits.js';
 import { createBillboard, BILLBOARD_CLASSIC } from './city/billboard.js';
 import { createCrane, CRANE_CLASSIC } from './city/crane.js';
+import { createPigeonLoft, PIGEONS_CLASSIC } from './city/pigeonloft.js';
+import { createPigeonKeeper } from './game/pigeonkeeper.js';
 import { createGraveyard, LANDMARK as GRAVEYARD_LANDMARK, wallFaces as graveWallFaces, WALL_DIMS as GRAVE_WALL } from './city/graveyard.js';
 import { createWallBreak } from './game/wallbreak.js';
 import { createExtraLife } from './game/extralife.js';
@@ -1571,6 +1573,15 @@ const crane = city.crane && !CRANE_CLASSIC ? createCrane(city.crane, makeRng(run
 if (crane) {
   scene.add(crane.group);
   crane.meshes.forEach(markOccluder);
+}
+// The pigeon loft on a low roof (city/pigeonloft.js), and who lives there: a keeper with a long pole
+// and the birds they fly (game/pigeonkeeper.js). Where is the city's, when is the run's. Scenery only.
+// Null on `?pigeons=classic` or a city with no roof that fits.
+const loft = city.loft && !PIGEONS_CLASSIC ? createPigeonLoft(city.loft) : null;
+const pigeons = loft ? createPigeonKeeper(city.loft, makeRng(runSeed + 971)) : null;
+if (loft) {
+  scene.add(markOccluder(loft.mesh));
+  scene.add(pigeons.group);
 }
 // The roadside business — the fourth block `createLayout` took from the towers, a car wash or a gas
 // station as the city seed rolls it (`?roadside=carwash` / `=gas` pins one) — and the inflatable tube man flailing on its corner, which is what
@@ -3898,7 +3909,7 @@ const cityEntry = createCityEntry({
   // anchor, so it comes up as a building rather than as a building and a door.
   meshes: [city.mesh, ...city.glass, ...(city.frames ? [city.frames] : []), ...(city.domeMesh ? [city.domeMesh] : []), ...(westEdge ? [westEdge.towers, ...westEdge.glass] : []), ...(westEdge?.frames ? [westEdge.frames] : []), propsMesh, grass.mesh, canopyFuzz.mesh, ...(garage?.meshes ?? []),
     ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
-    ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...(policeYard ? [policeYard.glow] : []), ...(chainlink ? [chainlink.mesh] : []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []),
+    ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...(policeYard ? [policeYard.glow] : []), ...(chainlink ? [chainlink.mesh] : []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []), ...(loft ? [loft.mesh] : []),
     ...(lamps ? [lamps.posts, lamps.heads] : []),
     ...(props.courtMesh ? [props.courtMesh] : []), ...(props.skateMesh ? [props.skateMesh] : []),
     ...(props.pondMesh ? [props.pondMesh] : []), ...(graffiti ? [graffiti] : [])],
@@ -3906,7 +3917,7 @@ const cityEntry = createCityEntry({
   // depot's sign and the burger over the drive-through. See the `objects` note in
   // game/cityentry.js.
   objects: [...(garage ? [garage.entryObject] : []), ...(burger ? [burger.entryObject, { ...burger.entryObject, object: burgerSmoke.mesh }] : []),
-    ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(policeYard?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []),
+    ...(vet ? [vet.entryObject] : []), ...(donut?.entryObjects ?? []), ...(policeYard?.entryObjects ?? []), ...(crane ? [crane.entryObject] : []), ...(pigeons ? [pigeons.entryObject] : []),
     ...(graveyard ? [graveyard.entryObject] : []),
     ...hoopers.entryObjects, ...rink.entryObjects, ...boombox.entryObjects, ...skaters.entryObjects,
     ...(neighbors?.entryObjects ?? []),
@@ -10568,6 +10579,7 @@ function ambientLevels() {
 // it did not already have. Every one is a no-op until the first tap has started the audio, and
 // until its own file has decoded.
 const birdCounts = flocks.map((f) => ({ up: f.state.flights, down: f.state.landings }));
+const loftCounts = { up: 0, down: 0 };
 let lastBridgePhase = drawbridge?.state.phase ?? null;
 let bridgeVoice = null;
 let bridgeSince = 0;
@@ -10622,6 +10634,15 @@ function cityOneShots(dt) {
     c.up = flock.state.flights;
     c.down = flock.state.landings;
   });
+  // The rooftop's (game/pigeonkeeper.js), in the same two recordings.
+  if (pigeons) {
+    const { flights, landings } = pigeons.state;
+    const at = () => placeAt(pigeons.site.anchor.x, pigeons.site.anchor.z);
+    if (flights !== loftCounts.up) sfx.play('birdsUp', { at: at() });
+    if (landings !== loftCounts.down) sfx.play('birdsDown', { at: at() });
+    loftCounts.up = flights;
+    loftCounts.down = landings;
+  }
 
   // The drawbridge: the whole cycle in one file, from the barriers starting down.
   if (drawbridge) {
@@ -12343,6 +12364,7 @@ function tick() {
   // The flag over the police station.
   policeYard?.update(dt);
   crane?.update(dt);
+  pigeons?.update(dt);
   manholeSteam.update(dt, traffic.taxi, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
   burgerSmoke?.update(dt, 1 - THREE.MathUtils.smoothstep(sun.intensity, 0.3, 2.6));
   // And the sign on the depot's roof, on the same terms — see DEPOT_SPIN in city/garage.js.
@@ -13712,6 +13734,12 @@ if (shot) {
     controller.state.target.set(focus.x - focus.y / 0.92, 0, focus.z - focus.y / 0.92);
     controller.update(aspect());
   }
+  // The pigeon roof, the same way.
+  if (shot.atPigeons && pigeons) {
+    const { focus } = city.loft;
+    controller.state.target.set(focus.x - focus.y / 0.92, 0, focus.z - focus.y / 0.92);
+    controller.update(aspect());
+  }
   // The roadside business, framed on its lot; and its tube man, close enough to see his face.
   if (shot.atCarWash && roadside) {
     controller.state.target.set(roadside.site.focus.x, 0, roadside.site.focus.z);
@@ -14035,6 +14063,8 @@ if (shot) {
   window.__skateStep = (dt = 1 / 30) => { skaters.update(dt); sparks.update(dt); renderFrame(); };
   // The crane the same way, for filming the slew and the beam's swing (shots `crane` and `crane-far`).
   window.__craneStep = (dt = 1 / 30) => { crane?.update(dt); renderFrame(); };
+  // And the pigeon roof (shots `pigeons` and `pigeons-far`; `__taxi.pigeons.launch()` starts a flight).
+  window.__pigeonStep = (dt = 1 / 30) => { pigeons?.update(dt); renderFrame(); };
   // The gas station's pylon the same way, for filming its lean (`roadside.kickSign` first; shot `carwash`).
   window.__signStep = (dt = 1 / 30) => { roadside?.update(dt); renderFrame(); };
   const shotDone = () => {
@@ -14942,6 +14972,7 @@ window.__taxi = {
   },
 };
 // The lawn tyres (`turfTyres`), for the tools.
+window.__taxi.pigeons = pigeons;   // the rooftop flock: `.launch()` sends them up (shot `pigeons`)
 window.__taxi.turf = { onGrass, onShaderLawn, onListedLawn, maskMs: LAWN_MASK_MS, clods: turf, tracks: turfTracks };
 // The native port's street-life bake (tools/streetstate.mjs) reads what the built city planned for
 // the street modules from here: a test hook, read by nothing in the game.

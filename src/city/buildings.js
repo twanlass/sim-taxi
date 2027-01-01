@@ -12,6 +12,8 @@ import { chooseVetSite } from './vetclinic.js';
 import { chooseDonutSite } from './donutshop.js';
 import { chooseBillboardSite } from './billboard.js';
 import { chooseCraneSite } from './crane.js';
+import { chooseLoftSite } from './pigeonloft.js';
+import { planLTrain } from '../game/ltrain.js';
 import { flatironParts } from './flatiron.js';
 import {
   GLASS_RECESS, RECESS_PIER, WALLS_CLASSIC, WALL_STYLE, fillWalls as fillFacade, frameMesh, patchWalls, recessShell, stampWall,
@@ -2138,6 +2140,15 @@ export function createBuildings(rng, blocks) {
       z0: donut.roof.cz - donut.roof.cd / 2, z1: donut.roof.cz + donut.roof.cd / 2, top: donut.roof.deck + 6.3,
     }] : [],
   });
+  // The pigeon loft (city/pigeonloft.js): a low flat roof with somebody's shed of homing pigeons on
+  // it, chosen after the crane and the same way.
+  const craneDeck = crane ? towers.find((t) => t.cx === crane.anchor.x && t.cz === crane.anchor.z)?.deck : null;
+  const lLine = planLTrain();
+  const line = [];
+  if (lLine) for (let a = lLine.from; a <= lLine.to; a += 2) line.push(lLine.world(a));
+  const loft = chooseLoftSite(towers, {
+    taken: [site, vet?.roof, donut?.roof, craneDeck, ...boardDecks].filter(Boolean), pad, billboards, crane, line,
+  });
 
   const count = parts.length;
   const { solid: unframed, frames } = frameMesh(parts, 'buildings');
@@ -2177,6 +2188,8 @@ export function createBuildings(rng, blocks) {
     billboards,
     // The roof the construction crane stands on, or null — see `chooseCraneSite`. Built by main.js.
     crane,
+    // The roof with the pigeon loft on it, or null: see `chooseLoftSite`. Built by main.js.
+    loft,
     // Every flat roof that is still a roof — the helipad's deck is spoken for — with the footprint
     // of what stands on it. The flocks pick their rooftop roosts from these; see `chooseRoosts` in
     // game/birds.js.
