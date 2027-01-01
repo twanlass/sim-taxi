@@ -3,6 +3,7 @@ import { ROAD_SWEEPS, RIVER_BENDS, SHAPE_STASH, riverBendOf, sweepsOf } from '..
 import { BEND_LIMITS, bendLines, fitBend, onEase } from '../city/sandbar.js';
 import { SWEEP_ANGLE, SWEEP_LIMITS } from '../city/sweep.js';
 import { HALF_ROAD, PITCH, lineX, lineZ } from '../city/grid.js';
+import { createCollisionView } from './collisionview.js';
 import { createFogShape } from './fogshape.js';
 import { createPropPlace } from './propplace.js';
 
@@ -42,8 +43,9 @@ const RIVER_ROWS = [
  * @param seed        the city seed
  * @param ready       () => true once the city has finished arriving, so freezing it does not freeze it half built
  * @param smash       the city's destructibles, for game/propplace.js
+ * @param solid       what the taxi runs into, for game/collisionview.js, or null where nothing steers
  */
-export function createMapShape({ inspect, controller, canvas, aspect, seed, ready, smash: smashables = null }) {
+export function createMapShape({ inspect, controller, canvas, aspect, seed, ready, smash: smashables = null, solid = null }) {
   const river = riverBendOf(seed);
   if (river) delete river.clear;   // from a stash older than the fog's own line
   const roads = sweepsOf(seed).map((s) => ({ ...s, angle: s.angle ?? SWEEP_ANGLE }));
@@ -260,10 +262,12 @@ export function createMapShape({ inspect, controller, canvas, aspect, seed, read
   const fog = createFogShape({ seed, toScreen, toGround, button, look, rebuild: () => reload() });
   const smashToggle = button('Destructibles', flip('smash'), 'Put down, move and take away the things the taxi smashes');
   const smash = smashables && createPropPlace({ seed, canvas, toScreen, toGround, button, look, rebuild: () => reload(), ...smashables });
+  // Not a tool of its own: it stays up under whichever one is open, and in Play.
+  const collision = solid && createCollisionView({ ...solid, fog: () => JSON.stringify(fog.live()), toScreen, toGround, button });
   const tools = document.createElement('div');
   css(tools, { display: 'flex', gap: '8px' });
-  tools.append(toggle, fogToggle, ...(smash ? [smashToggle] : []));
-  wrap.append(box, fog.box, ...(smash ? [smash.box] : []), tools);
+  tools.append(toggle, fogToggle, ...(smash ? [smashToggle] : []), ...(collision ? [collision.toggle] : []));
+  wrap.append(...(collision ? [collision.key] : []), box, fog.box, ...(smash ? [smash.box] : []), tools);
   document.body.append(wrap);
 
   function look(x, z, zoom) {
@@ -316,7 +320,7 @@ export function createMapShape({ inspect, controller, canvas, aspect, seed, read
       const changed = { ...differing(), ...(line ? { fog: line } : {}), ...(put ? { smash: put } : {}) };
       if (Object.keys(changed).length) localStorage.setItem(SHAPE_STASH, JSON.stringify(changed));
       else localStorage.removeItem(SHAPE_STASH);
-      sessionStorage.setItem(VIEW, JSON.stringify({ x: target.x, z: target.z, tall: controller.camera.top, tool: open }));
+      sessionStorage.setItem(VIEW, JSON.stringify({ x: target.x, z: target.z, tall: controller.camera.top, tool: open, solid: collision?.on() }));
     } catch {
       toggle.textContent = 'This browser will not keep the shape';
       return;
@@ -329,7 +333,8 @@ export function createMapShape({ inspect, controller, canvas, aspect, seed, read
     const wait = setInterval(() => {
       if (!ready()) return;
       clearInterval(wait);
-      open = view.tool ?? 'shape';
+      open = view.tool === undefined ? 'shape' : view.tool;
+      if (view.solid) collision?.set(true);
       inspect.set(true, { keep: true });
       look(view.x, view.z, controller.state.zoom);
       // The size it was drawn at, not the zoom behind it: free driving scales the frame as well (`fit`, main.js).
@@ -342,6 +347,7 @@ export function createMapShape({ inspect, controller, canvas, aspect, seed, read
   return {
     fog,
     smash,
+    collision,
     rivers: () => (draft.river ? { [seed]: draft.river } : {}),
     roads: () => (!draft.roads.length ? {} : { [seed]: { ...draft.roads.map(({ angle }) => ({ angle })) } }),
   };

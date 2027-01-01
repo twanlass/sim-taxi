@@ -7,7 +7,6 @@
 import * as THREE from 'three';
 import { PLACED_PROPS } from '../src/city/blockswaps.js';
 import { STREET_KINDS, createPlacedProps, placedPlan } from '../src/city/placedprops.js';
-import { nativeLayout } from './nativelayout.mjs';
 import { createHydrants } from '../src/game/hydrants.js';
 import { createFences } from '../src/game/fencesmash.js';
 import { createStreetProps } from '../src/game/streetprops.js';
@@ -49,12 +48,24 @@ check('a fence turned 90 runs along z', runs[1].x0 === 0 && runs[1].x1 === 0 && 
 check('a kind switched off has none put down', placed.settle(['hydrant'], [], false).length === 0);
 
 {
-  const layout = nativeLayout(296);
-  const built = layout.find((b) => b.type === 'built' && b.bounds && kerbSpot(layout, b.bounds.x1 + 0.6, (b.bounds.z0 + b.bounds.z1) / 2));
-  const { x1, z0, z1 } = built.bounds;
-  const at = kerbSpot(layout, x1 + 0.6, (z0 + z1) / 2);
-  check('dropped by the kerb, it stands at the kerb and faces the road', Math.abs(at.x - (x1 - KERB_IN)) < 1e-9 && at.degrees === 0, JSON.stringify(at));
-  check('dropped in the middle of a block, it stays there', kerbSpot(layout, (built.bounds.x0 + x1) / 2, (z0 + z1) / 2) === null);
+  const east = (x) => x > 10;
+  const at = kerbSpot(east, 9.2, 3);
+  check('dropped by the kerb, it stands at the kerb and faces the road', Math.abs(at.x - (10 - KERB_IN)) < 1e-4 && Math.abs(at.z - 3) < 1e-4 && at.degrees === 0, JSON.stringify(at));
+  const over = kerbSpot(east, 10.6, 3);
+  check('dropped just over the kerb, it comes back to it', Math.abs(over.x - (10 - KERB_IN)) < 1e-4 && over.degrees === 0, JSON.stringify(over));
+  check('dropped in the middle of a block, it stays there', kerbSpot(east, 4, 3) === null);
+  check('...and still knows which way the kerb is', kerbSpot(east, 4, 3, 16)?.degrees === 0);
+  // Every way a kerb can run, straight and round a bend: parallel to within the degree it is written in.
+  const off = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  let worst = 0;
+  for (let deg = 0; deg < 360; deg += 7) {
+    const a = (deg * Math.PI) / 180;
+    const [nx, nz] = [Math.cos(a), -Math.sin(a)];
+    for (const road of [(x, z) => x * nx + z * nz > 12, (x, z) => Math.hypot(x, z) > 12]) {
+      for (const r of [11.3, 12.5]) worst = Math.max(worst, off(kerbSpot(road, nx * r, nz * r)?.degrees ?? 180, deg));
+    }
+  }
+  check('along a slanted or a curved kerb, it stands parallel to it', worst <= 1, `${worst} degrees off at most`);
 }
 
 const systems = {

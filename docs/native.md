@@ -110,6 +110,8 @@ changed. If a step fails, `Data/` is as it was. With nothing changed it writes n
   in the city unposed. `tools/kitmap.mjs` lists what the map places (the lamps, the lit windows, the hydrants, the police
   station, the snowy and holiday cities and so on) and the pivots the app turns things about, and copies over only those
   that differ. **Something new that the map places needs a name on its list**, once the app has the code for it.
+- **What was put down or taken away by hand comes along** (`PLACED_PROPS`, [city.md](city.md)): `tools/worldstate.mjs` takes
+  out of `world.json`'s prop plan what is gone and adds the rest in the kit's order, and stops if the kit says otherwise.
 - **The taxi, the shop's parts and the people are not covered.** They go in by graft (`tools/kitgraft.mjs`) with the Swift
   that draws them.
 - **`npm run check` says when the data is behind**, in a note at the end and never as a failure, since a web change is free

@@ -66,12 +66,14 @@ export const EDGE_LOTS = {
     { x0: -77, x1: -64.4, z0: -36.6, z1: -16.6, builds: [
       { structure: 'police', x: -70.8, z: -30.8, along: 10 },
     ], fence: { x: -67.5, z0: -43.9, z1: -36 } },
-    // Its walls 2 in from the kerb all round, which is how deep the city's own pavements are.
-    { x0: -82.4, x1: -62.75, z0: -64.8, z1: -42, builds: [
-      { structure: 'factory', x: -67.75, z: -58.7 },
-      { shed: 'lo', x: -68.45, z: -48.5, along: 9, deep: 7.4, col: '#7A4638', saw: true },
-      { shed: 'hi', x: -77.2, z: -58.1, along: 9.4, deep: 6.4, col: '#8F5846', saw: true },
-      { shed: 'hi', x: -77.2, z: -48.2, along: 8.4, deep: 6.4, col: '#9B9A92', saw: false },
+    // Its front walls on the line of the fence, so the two are one face to drive along (Tyler, 2026-12-31: "move back the
+    // industry building so that it's front face is aligned w/ the fence"). 2 in from the kerb on the other sides, which is
+    // how deep the city's own pavements are.
+    { x0: -85.25, x1: -62.75, z0: -64.8, z1: -42, builds: [
+      { structure: 'factory', x: -70.6, z: -58.7 },
+      { shed: 'lo', x: -71.3, z: -48.5, along: 9, deep: 7.4, col: '#7A4638', saw: true },
+      { shed: 'hi', x: -80.05, z: -58.1, along: 9.4, deep: 6.4, col: '#8F5846', saw: true },
+      { shed: 'hi', x: -80.05, z: -48.2, along: 8.4, deep: 6.4, col: '#9B9A92', saw: false },
     ] },
   ],
 };
@@ -91,7 +93,7 @@ export const LAY_BYS = {
  * It starts from +X and goes round by +Z. A city without one keeps the fog to its ring road.
  */
 export const FOG_LINES = {
-  296: [[72.4, 11.7], [68.7, 25.4], [68.7, 42.3], [68.7, 59.3], [67.4, 76.2], [55.6, 87.7], [38.8, 88.9], [21.9, 88.9], [5, 88.9], [-12, 88.9], [-29, 88.9], [-45.9, 88.9], [-59.4, 86.4], [-73.2, 74.4], [-76.5, 58.7], [-78.5, 44.3], [-96.7, 23.2], [-86.4, 2.7], [-75.7, -8.9], [-75.2, -16.4], [-71.8, -40.8], [-80.7, -57.7], [-69, -73.6], [-62.1, -86.3], [-45.8, -88.9], [-28.9, -88.9], [-11.9, -88.9], [5, -88.9], [22, -88.9], [38.9, -88.9], [55.7, -87.6], [67.4, -76.1], [68.7, -59.2], [68.7, -42.2], [68.7, -25.3], [68.7, -8.4]],
+  296: [[72.4, 11.7], [68.7, 25.4], [68.7, 42.3], [68.7, 59.3], [67.4, 76.2], [55.6, 87.7], [38.8, 88.9], [21.9, 88.9], [5, 88.9], [-12, 88.9], [-29, 88.9], [-45.9, 88.9], [-59.4, 86.4], [-73.2, 74.4], [-76.5, 58.7], [-78.5, 44.3], [-96.7, 23.2], [-86.4, 2.7], [-75.7, -8.9], [-75.2, -16.4], [-71.8, -40.8], [-77.1, -57.7], [-69, -73.6], [-62.1, -86.3], [-45.8, -88.9], [-28.9, -88.9], [-11.9, -88.9], [5, -88.9], [22, -88.9], [38.9, -88.9], [55.7, -87.6], [67.4, -76.1], [68.7, -59.2], [68.7, -42.2], [68.7, -25.3], [68.7, -8.4]],
 };
 
 /**
@@ -100,7 +102,7 @@ export const FOG_LINES = {
  * what the generator stood there and a hand took away, `[kind, x, z]`.
  */
 export const PLACED_PROPS = {
-  296: { add: [], gone: [] },
+  296: { add: [['hydrant', -36.88, 72.34, 180], ['hydrant', -29.95, -14.27, 180], ['hydrant', -29.17, -2.82, 90], ['hydrant', 2.93, 50.1, 270], ['hydrant', 17.98, -14.36, 180], ['hydrant', 40.41, 72.33, 180], ['hydrant', 52.28, -14.5, 270], ['fence', -51.85, 47.91, 90, 4.8], ['fence', -51.55, 40.6, 90, 4.01], ['fence', -40.04, -50.12, 0, 5.67], ['mailbox', 24.01, -3.5, 90], ['mailbox', 29.95, -23.24, 0], ['mailbox', 29.95, -22.02, 0], ['mailbox', 41.9, 25.84, 270], ['mailbox', 51.28, -50.1, 90], ['cart', -42.19, 1.03, 0], ['newsbox', -51.36, 71.94, 270, 1], ['newsbox', -50.19, 72.02, 270, 0], ['newsbox', -44.77, -3.5, 90, 0], ['newsbox', -43.48, -3.5, 90, 1], ['newsbox', -26.62, -51.12, 315, 1], ['newsbox', -25.92, -51.82, 315, 0], ['newsbox', -1.8, 26.48, 270, 0], ['newsbox', -0.54, 26.49, 270, 1], ['newsbox', 27.17, 71.85, 270, 1], ['newsbox', 28.19, 71.84, 270, 0], ['newsbox', 52.33, 73.4, 270, 0], ['sandwich', -23.3, -55.31, 315], ['sandwich', -8.53, -38.95, 315], ['sandwich', 49.69, -14.72, 315], ['cafe', -49.3, -1.26, 0], ['cafe', -45.72, -0.22, 0], ['cafe', -14.97, -40.36, 0], ['cafe', -12.01, -40.94, 0], ['cafe', 19.56, -0.81, 0, 'riverwalkRed'], ['cafe', 43.24, -0.36, 0, 'riverwalkYellow'], ['cafe', 46.8, 0.55, 0], ['bench', -55.07, 2.09, 351], ['bench', -51.66, 2.52, 351], ['bench', -51.02, 62.3, 90], ['bench', -51.02, 65.19, 90], ['bench', -48.38, 2.88, 351], ['bench', -22.72, 2.75, 0], ['bench', -1.4, 2.63, 34], ['bench', 19.97, 1.79, 330], ['bench', 28.78, 64.01, 270]], gone: [['hydrant', -50.25, -3.5], ['hydrant', -22.86, -13.5], ['hydrant', -0.98, 50.1], ['hydrant', 23.22, -13.5], ['hydrant', 43.66, -13.5], ['fence', -51.55, 45], ['fence', -38.83, -49.75], ['mailbox', 10.9, -3.5], ['mailbox', 22.9, 26.8], ['mailbox', 53.25, -46.4], ['newsbox', -47.65, -3.5], ['newsbox', -46.85, -3.5], ['newsbox', -29.72, -48.1], ['newsbox', -28.81, -49], ['newsbox', 1.5, 26.8], ['newsbox', 2.3, 26.8], ['sandwich', -25.25, -53.4], ['cafe', 18.4, 0.72], ['cafe', 46.5, 3.72], ['bench', -51.45, 61.9], ['bench', -48.58, 4.13], ['bench', -46.6, 71.6], ['bench', -41.75, 68.7], ['bench', -0.21, 2.8], ['bench', 12.4, -1.35], ['bench', 19.78, 55.1], ['bench', 28.15, 41.5]] },
 };
 
 // `?handmap=classic` (headless: `HANDMAP=classic`) is the city as the generator made it, and `trades` is that

@@ -17,7 +17,7 @@ import { cornerSeen, createFareSystem } from '../src/game/fares.js';
 import { streetAt } from '../src/game/streettap.js';
 import { createRobbery } from '../src/game/robbery.js';
 import { findRoute, planOrigin } from '../src/game/route.js';
-import { buildingBoxes, createFreeDrive, FREE_TUNING } from '../src/game/freedrive.js';
+import { boxDistance, buildingBoxes, createFreeDrive, FREE_TUNING } from '../src/game/freedrive.js';
 import { buildHeightField } from '../src/game/sightline.js';
 import { createStreetProps, planSquareProps } from '../src/game/streetprops.js';
 import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
@@ -168,11 +168,19 @@ for (const [kind, seed, shape] of only < 0 ? CASES : [CASES[Number(process.argv[
     const short = [...into, ...outOf].filter((l) => l.length < 5).length;
     check(is('every lane at it has room for a car behind its line'), short === 0, `${short} under 5 units`);
   }
-  // The square round the V's point (`SQUARE`): the building's wall in Joystick mode is a box, which must
-  // not reach past the kerb, and everything on the pavement goes over when the taxi drives into it.
+  // The square round the V's point (`SQUARE`): the building's wall in Joystick mode is its own
+  // foot, which must not reach past the kerb, and everything on the pavement goes over when the taxi drives into it.
   if (fork) {
     buildings.mesh.updateMatrixWorld();
-    const over = buildingBoxes(buildHeightField(buildings.mesh)).flatMap((b) => [[-1, -1], [1, -1], [1, 1], [-1, 1]]
+    const walls = buildingBoxes(buildHeightField(buildings.mesh), { outlines: [buildings.flatironWall] });
+    const shaped = walls.filter((b) => b.poly);
+    const wide = walls.filter((b) => !b.poly && Math.abs(b.cx - shaped[0].cx) < b.hx && Math.abs(b.cz - shaped[0].cz) < b.hz);
+    const [{ cx, cz, hx, hz }] = shaped;
+    const open = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => boxDistance(cx + a * hx, cz + c * hz, shaped[0]));
+    check(is('the wedge stops the taxi at its own walls and not at a box round them'),
+      shaped.length === 1 && wide.length === 0 && boxDistance(cx, cz, shaped[0]) < -2 && Math.max(...open) > 2,
+      `${shaped.length} outline, ${wide.length} boxes over it, its box's corners ${open.map((d) => d.toFixed(1)).join(' ')} clear`);
+    const over = walls.flatMap((b) => b.poly?.map(([x, z]) => ({ x, z })) ?? [[-1, -1], [1, -1], [1, 1], [-1, 1]]
       .map(([a, c]) => ({ x: b.cx + a * b.hx, z: b.cz + c * b.hz }))).filter((p) => centre(p.x, p.z) < HALF_ROAD);
     check(is('no invisible wall stands in the road'), over.length === 0, `${over.length} box corners past the kerb`);
     const plan = planSquareProps(layout);

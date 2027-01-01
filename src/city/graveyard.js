@@ -72,8 +72,8 @@ export const FENCE_MODE = (() => {
  * The wall comes apart (Tyler, 2026-12-22: "make the graveyard wall destructible. Let the taxi smash
  * through it breaking chunks of it"). Every pier-to-pier run is built as a row of short lengths
  * (`WALL_CHUNK`) in a mesh of its own (`createGraveyard`'s `wall`), each of them a box free driving
- * stops on (`breakables` in game/freedrive.js) until a hard enough hit knocks it out. The piers, the
- * gates, the statue and the headstones stand where they are — solid, and never broken.
+ * stops on (`breakables` in game/freedrive.js) until a hard enough hit knocks it out, the piers among
+ * them. The gates, the statue and the headstones go over whole (`createStanding`).
  *
  * Before this the lot was one solid box to a free-driven taxi, by accident: the coping's top is 1.21
  * over the street against the 1.2 `FREE_SOLID_H` that decides what is a building, and the 3-unit
@@ -405,7 +405,7 @@ function fenceParts(site, rng, parts, chunks = null, gates = null) {
       if (k > 0 && chunks) {
         // Under `WALL_SMASH` a pier along a run is a length of the wall like the others, so a hole
         // that reaches it takes it too: a car that breaks through beside one is not stopped dead by
-        // the pier left standing in the hole. The corners' and the gates' piers stay.
+        // the pier left standing in the hole. The corners' go the same way, below.
         const px = ax + (bx - ax) * u0;
         const pz = az + (bz - az) * u0;
         const both = [];
@@ -419,7 +419,15 @@ function fenceParts(site, rng, parts, chunks = null, gates = null) {
     }
   }
   for (const [x, z] of [[fence.x0, fence.z0], [fence.x1, fence.z0], [fence.x0, fence.z1], [fence.x1, fence.z1]]) {
-    pier(x, z, pierH, pierW, stone, cap, parts);
+    if (!chunks) { pier(x, z, pierH, pierW, stone, cap, parts); continue; }
+    // A length of both its runs (`corner`), so it breaks as the piers along them do (Tyler, 2026-12-31: "do it", on the
+    // four corners being the last of the wall to stop a taxi dead).
+    const both = [];
+    pier(x, z, pierH, pierW, stone, cap, both);
+    chunks.push({
+      wall: both[0], cope: both[1], cx: x, cz: z, alongX: true, hx: pierW / 2 + 0.06, hz: pierW / 2 + 0.06,
+      nx: 0, nz: z === fence.z0 ? -1 : 1, pier: true, corner: true,
+    });
   }
 
   // The gates, one at each end: two tall piers and an iron arch between them, with the leaves
@@ -791,11 +799,6 @@ export function createGraveyard(block, rng) {
      */
     wall,
     /**
-     * What a free-driven taxi stops on here, once the lot is no longer one solid box (`WALL_SMASH`):
-     * the piers and the gate piers, as boxes. The headstones and the statue are `markers`.
-     */
-    solids: wall ? lotSolids(site) : null,
-    /**
      * The headstones and the statue, knocked down by a car driven into them (`WALL_SMASH`), or
      * null — see `createStanding`.
      */
@@ -886,35 +889,46 @@ function createWall(chunks, material, stamp) {
      * the lengths knocked out, for the debris: `[{ cx, cz, alongX, len, nx, nz }]`.
      */
     smash(hit, { x, z, dx = 0, dz = 0, r = 1.1 }) {
-      const along = hit.alongX ? Math.abs(dx) : Math.abs(dz);
-      const square = Math.max(0.35, Math.sqrt(Math.max(0, 1 - along * along)));
-      const reach = Math.min(HOLE_MAX, (r + HOLE_MARGIN) / square);
-      const u0 = hit.alongX ? x : z;
-      const line = hit.alongX ? hit.cz : hit.cx;
-      const run = chunks.filter((c) => c.alongX === hit.alongX && Math.abs((c.alongX ? c.cz : c.cx) - line) < 1e-3)
-        .sort((a, b) => (a.alongX ? a.cx - b.cx : a.cz - b.cz));
       const out = [];
-      const at = (c) => (c.alongX ? c.cx : c.cz);
-      const half = (c) => (c.alongX ? c.hx : c.hz);
-      // The hit length goes whatever the arithmetic says: it is the one the bumper is on.
-      for (const c of run) {
-        if (!c.alive) continue;
-        if (c !== hit && Math.abs(at(c) - u0) > reach + half(c) * 0.4) continue;
-        c.alive = false;
-        fold(c.wallRange, c);
-        fold(c.copeRange, c);
-        out.push({ cx: c.cx, cz: c.cz, alongX: c.alongX, len: half(c) * 2, nx: c.nx, nz: c.nz, stump: c.stump });
-      }
-      // The stumps: the nearest length still standing either side of what went. On the same run
-      // only — a pier ends a run, and a pier is not cut down.
-      if (out.length) {
+      // A corner's pier stands at the end of two runs, so a hit on one opens both: a car cutting the corner would
+      // otherwise break through it and meet the other wall's end a frame later, and pay for that as well.
+      for (const alongX of hit.corner ? [true, false] : [hit.alongX]) {
+        const along = alongX ? Math.abs(dx) : Math.abs(dz);
+        const square = Math.max(0.35, Math.sqrt(Math.max(0, 1 - along * along)));
+        const reach = Math.min(HOLE_MAX, (r + HOLE_MARGIN) / square);
+        const line = alongX ? hit.cz : hit.cx;
+        const at = (c) => (alongX ? c.cx : c.cz);
+        let u0 = alongX ? x : z;
+        // Off a corner the car meets the wall a body's width before it crosses it, so that hole is round where it will
+        // cross: round where it was, a 45 degree cut took five hits to get through.
+        if (hit.corner) {
+          const [to, over] = alongX ? [dx, dz] : [dz, dx];
+          u0 = Math.abs(over) < 0.35 ? at(hit) : u0 + (to * (line - (alongX ? z : x))) / over;
+        }
+        const half = (c) => (alongX ? c.hx : c.hz);
+        const run = chunks.filter((c) => (c.corner || c.alongX === alongX) && Math.abs((alongX ? c.cz : c.cx) - line) < 1e-3)
+          .sort((a, b) => at(a) - at(b));
+        // The hit length goes whatever the arithmetic says: it is the one the bumper is on.
+        let went = hit.corner;
+        for (const c of run) {
+          if (!c.alive) continue;
+          if (c !== hit && Math.abs(at(c) - u0) > reach + half(c) * 0.4) continue;
+          c.alive = false;
+          went = true;
+          fold(c.wallRange, c);
+          fold(c.copeRange, c);
+          out.push({ cx: c.cx, cz: c.cz, alongX, len: half(c) * 2, nx: c.nx, nz: c.nz, stump: c.stump });
+        }
+        // The stumps: the nearest length still standing either side of what went. On the same run
+        // only, and never a corner's pier, which stands whole until it is knocked out.
+        if (!went) continue;
         const gone = run.filter((c) => !c.alive);
         const lo = Math.min(...gone.map(at));
         const hi = Math.max(...gone.map(at));
         const below = run.filter((c) => c.alive && at(c) < lo).pop();
         const above = run.find((c) => c.alive && at(c) > hi);
-        if (below && !below.stump) stump(below, 1, hash01(below.cx * 3.1, below.cz * 1.7));
-        if (above && !above.stump) stump(above, -1, hash01(above.cx * 1.3, above.cz * 2.9));
+        if (below && !below.stump && !below.corner) stump(below, 1, hash01(below.cx * 3.1, below.cz * 1.7));
+        if (above && !above.stump && !above.corner) stump(above, -1, hash01(above.cx * 1.3, above.cz * 2.9));
       }
       pos.needsUpdate = true;
       return out;
@@ -926,16 +940,6 @@ function createWall(chunks, material, stamp) {
       for (const c of chunks) { c.alive = true; c.stump = false; }
     },
   };
-}
-
-function lotSolids(site) {
-  const { fence } = site;
-  const boxes = [];
-  const sq = (x, z, w) => boxes.push({ cx: x, cz: z, hx: w / 2, hz: w / 2 });
-  // The corners' piers (the ones along the runs are lengths of the wall, `createWall`; the gates go
-  // over like the headstones, `createStanding`).
-  for (const x of [fence.x0, fence.x1]) for (const z of [fence.z0, fence.z1]) sq(x, z, WALL_PIER);
-  return { boxes, posts: [] };
 }
 
 // --- The headstones and the statue, knocked down ------------------------------------------------

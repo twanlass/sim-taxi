@@ -319,7 +319,7 @@ import { setCityOccluders, sightlineClear, buildHeightField, fieldHeight, height
 import { createBootleg, COMBO_GAP_MS as BOOTLEG_GAP_MS } from './game/bootleg.js';
 import { createSteer, decisionLane } from './game/steer.js';
 import { createJoystick, KNOB_TRAVEL as STICK_TRAVEL, DEAD_ZONE as STICK_DEAD_ZONE, STICK_FEEL, STICK_MODES } from './game/joystick.js';
-import { createFreeDrive, FREE_TUNING, PAD_STEER, buildingBoxes } from './game/freedrive.js';
+import { createFreeDrive, FREE_TUNING, PAD_STEER, boxDistance, buildingBoxes } from './game/freedrive.js';
 import { QUARTER_VIEW } from './game/camera.js';
 import { createDriveDebug } from './game/drivedebug.js';
 import { createDriveTune } from './game/drivetune.js';
@@ -3297,7 +3297,7 @@ fares.setSteered(steerOn);
 // "it gets stuck on everything". Anything under `FREE_SOLID_H` is a kerb, a forecourt or a lawn.
 const FREE_SOLID_H = 1.2;
 // The graveyard is in it only under `?wallsmash=classic`: its wall breaks (`graveWall` below), and
-// what else stops the car there is its own list (`graveyard.solids`).
+// nothing else there stops the car.
 // The gas station's pylon is out of `roadside.meshes` and driven through (`driveThroughSign`);
 // `?signsway=classic` puts it back.
 const SIGN_SWAY = new URLSearchParams(window.location.search).get('signsway') !== 'classic';
@@ -3414,16 +3414,15 @@ const letterWord = letterHunt && document.getElementById('letter-word')
 const BRIDGE_WALL = new URLSearchParams(window.location.search).get('bridgewall') !== 'classic';
 // One box per cluster of buildings, off their height field (`buildingBoxes` in game/freedrive.js).
 const freeBoxes = steerFree && stick ? [
-  ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H }),
+  ...buildingBoxes(freeSolid, { minH: FREE_SOLID_H, outlines: city.flatironWall ? [city.flatironWall] : [] }),
   ...(SKATE_WALL && !SKATE_RIDE && props.skatepark ? skateSolids(props.skatepark) : []),
-  ...(graveyard?.solids?.boxes ?? []),
   ...(chainlink ? [chainlink.box] : []),
 ] : [];
 const freeDrive = steerFree && stick ? createFreeDrive({
   drawbridge: () => freeBridge,
   groundAt: SKATE_RIDE && props.skatepark ? (x, z) => skateHeight(props.skatepark, x, z) : () => null,
   boxes: freeBoxes,
-  posts: [...(TREE_WALL ? bigTrunks : []), ...(graveyard?.solids?.posts ?? [])],
+  posts: TREE_WALL ? bigTrunks : [],
   // The L's columns are steered round, not hit (`nudgeRoundPosts` in game/freedrive.js);
   // `?ltrainposts=classic` drives through them as before.
   nudgePosts: LTRAIN_POSTS ? lColumns.map((c) => ({ x: c.x, z: c.z, r: LTRAIN_DIMENSIONS.COLUMN_W / 2 })) : [],
@@ -3686,7 +3685,7 @@ const streetProps = createStreetProps(scene, placedProps.settle(STREET_KINDS,
 {
   dust, rng: makeRng(runSeed + 212), live: placingProps,
   // Not down on top of a building (`hit.slide` in game/streetprops.js).
-  solidAt: (x, z) => freeBoxes.some((b) => Math.abs(x - b.cx) < b.hx + 0.6 && Math.abs(z - b.cz) < b.hz + 0.6),
+  solidAt: (x, z) => freeBoxes.some((b) => boxDistance(x, z, b) < 0.6),
 });
 // A park's bench is in the parks' own mesh: one taken away by hand is folded out of it.
 for (const p of placedProps.dropped) p.plan.standIn?.(false);
@@ -6327,10 +6326,11 @@ function propFloor(x, z) {
   if (inWater(x, z)) return Math.min(bankFloor(x, z) ?? 0, 0) - 0.6;
   return freeDrive ? rubbleGround(x, z) : hydrantGround(x, z);
 }
+const propOnRoad = (x, z) => (freeDrive ? freeDrive.collider.onRoad(x, z) : !onBlock(x, z));
 /** What is in the way of putting something down at (x, z), for Edit mode, or null (game/propplace.js). */
 function propBlocked(x, z) {
   if (inWater(x, z)) return 'water';
-  if (freeDrive ? freeDrive.collider.onRoad(x, z) : !onBlock(x, z)) return 'road';
+  if (propOnRoad(x, z)) return 'road';
   if (fieldHeight(freeSolid, x, z) > FREE_SOLID_H) return 'wall';
   return null;
 }
@@ -14327,8 +14327,14 @@ if (!shot && wantsDebugPanel) {
         ready: () => !document.documentElement.classList.contains('booting') && !cityEntry.running?.(),
         // ...and the things to smash (game/propplace.js).
         smash: {
-          placed: placedProps, blocks: layout, blocked: propBlocked, seen: (x, z) => sightlineClear(x, 0.7, z),
+          placed: placedProps, onRoad: propOnRoad, blocked: propBlocked, seen: (x, z) => sightlineClear(x, 0.7, z),
           sets: { hydrant: hydrants, fence: fences, street: streetProps },
+        },
+        // ...and what stops the taxi (game/collisionview.js).
+        solid: freeDrive && {
+          collider: freeDrive.collider, bodyR: () => freeDrive.tune.bodyR, gate: freeDrive.gate,
+          breakables: graveyard?.wall ?? null, capsules: freeDrive.inputs.capsules, columns: freeDrive.inputs.nudgePosts,
+          taxi: traffic.taxi, sets: { hydrant: hydrants, fence: fences, street: streetProps },
         },
       }),
       inspect, matEdit, citySeed: seed,

@@ -26,7 +26,11 @@ private let MERGE_GAP = 3.0
 // inside the railing post (0.14) rather than out over the water.
 private let RAIL_ROUND = 0.25
 
-struct FreeBox { var cx: Double, cz: Double, hx: Double, hz: Double }
+struct FreeBox {
+    var cx: Double, cz: Double, hx: Double, hz: Double
+    /// The outline it carries where a box does not fit (the flatiron), as x, z pairs.
+    var poly: [SIMD2<Double>] = []
+}
 struct FreePost { var x: Double, z: Double, r: Double }
 /// `wall`: a piece of the drawbridge's pillars and the ramps up to them, not something standing on the road.
 struct FreeCapsule { var ax: Double, az: Double, bx: Double, bz: Double, r: Double, wall = false
@@ -87,7 +91,23 @@ private func smax(_ a: Double, _ b: Double, _ k: Double) -> Double { -smin(-a, -
 private func capsuleDistance(_ x: Double, _ z: Double, _ c: FreeCapsule) -> Double {
     freeToSegment(x, z, c.ax, c.az, c.bx, c.bz).dist - c.r
 }
-private func boxDistance(_ x: Double, _ z: Double, _ b: FreeBox) -> Double {
+/// game/freedrive.js `polyDistance`: signed, negative inside.
+private func polyDistance(_ x: Double, _ z: Double, _ poly: [SIMD2<Double>]) -> Double {
+    var d = Double.infinity
+    var inside = false
+    var j = poly.count - 1
+    for k in poly.indices {
+        let a = poly[k], b = poly[j]
+        let ex = b.x - a.x, ez = b.y - a.y
+        let t = max(0, min(1, ((x - a.x) * ex + (z - a.y) * ez) / (ex * ex + ez * ez)))
+        d = min(d, jsHypot(x - a.x - ex * t, z - a.y - ez * t))
+        if (a.y > z) != (b.y > z) && x < (ex * (z - a.y)) / ez + a.x { inside.toggle() }
+        j = k
+    }
+    return inside ? -d : d
+}
+func boxDistance(_ x: Double, _ z: Double, _ b: FreeBox) -> Double {
+    if !b.poly.isEmpty { return polyDistance(x, z, b.poly) }
     let qx = abs(x - b.cx) - b.hx
     let qz = abs(z - b.cz) - b.hz
     return jsHypot(max(qx, 0), max(qz, 0)) + min(max(qx, qz), 0)

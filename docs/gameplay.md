@@ -2047,7 +2047,7 @@ puts back the dark blurred well and the NES B and A discs.
   (`createCollider`): the road corridors unioned with the open ground, less one box per cluster of
   buildings (`buildingBoxes`: the buildings' height field, anything over 1.2 tall, flood-filled into
   footprints, each footprint boxed, and boxes within 3 units merged so no alley narrower than the
-  car is left to catch on). Every seam is blended with a smooth min/max (`wallSmooth`, 2 units), so
+  car is left to catch on; the flatiron alone keeps its own outline, `outlines`). Every seam is blended with a smooth min/max (`wallSmooth`, 2 units), so
   a bridge mouth or a coast corner is a curve. A contact pushes the body out along the normal and
   removes only the velocity going *into* the wall; a hit within 60° of the wall's direction keeps
   all its speed and the nose swings to follow the wall, and only a squarer one gives speed up, down
