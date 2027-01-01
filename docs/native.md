@@ -3762,6 +3762,8 @@ says which shifts have a group fare, a thrill seeker or a celebrity.
   glint's quad with a fatter core, which `Shaders.metal` reads from the node's second parameter.
 - **The band wears their hue** at pickup: a special rider is marked directed as they get in, as the web's
   `dispatchToDropoff` does for every rider. The app does not do that for ordinary riders (it never has).
+- **The thrill seeker's three asks**: `THRILL_MOVES`, with main.js's `smashed` as `ShellWire.smashed` (through
+  `SmashPay`, `GraveSmash`, `CrashWire` and the gate arms). `Options.chromies` lets a drift be asked for.
 - **Debug**: `-special group|thrill|celeb` forces one kind from shift 1, `-specialriders classic` (or
   `-special off`) turns them off, and `-crashguest paparazzi` stages a wreck with one.
 

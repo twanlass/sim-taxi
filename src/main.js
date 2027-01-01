@@ -2092,6 +2092,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   // Who is carrying luggage — LUGGAGE_SHARE in game/fares.js.
   luggageRng: makeRng(runSeed + 58),
   specialRng: makeRng(runSeed + 59),
+  chromies: () => taxiGear().kick,
   looksRng: makeRng(runSeed + 60),
   shift: shiftSeconds,
   target: today?.target ?? null,
@@ -4400,6 +4401,7 @@ const drawbridge = createDrawbridge(scene, makeRng(seed + 66), {
   // half its shake, and a small puff where it broke. The first arm of a lift is a half step on the meter.
   onSnap: ({ x, z, dir, arms }) => {
     if (arms === 1 && !fares.state.gameOver) landCombo('gate');
+    smashed('gate');
     controller.kickShake(0.55);
     haptic('smash');
     sfx?.play('crash', { gain: 0.35, rate: 1.45 });
@@ -4476,6 +4478,7 @@ roadwork.onSmash(({ x, z, exit }) => {
     });
     landCombo('stuntman');
   }
+  smashed('roadworks');
   haptic('smash');
   // Just under half the wreck's 2.4. It was 0.55, which is the shake a *kerb* would earn — this is
   // a trestle exploding across the windscreen, and the camera has to admit that something happened.
@@ -4506,10 +4509,11 @@ const SQUARE_COMBO_GAP = 4;
 let squareComboAt = -Infinity;
 streetProps.onSmash(({ kind }) => {
   const square = SQUARE_KINDS.includes(kind);
-  const again = square && fares.state.elapsed - squareComboAt < SQUARE_COMBO_GAP;
+  const again = square && Math.abs(fares.state.elapsed - squareComboAt) < SQUARE_COMBO_GAP;
   if (square && !again) squareComboAt = fares.state.elapsed;
   // A bench is for the fun of it: no combo (Tyler, 2026-12-28).
   if (!fares.state.gameOver && !again && kind !== 'bench') landCombo(square ? 'square' : kind === 'cart' ? 'hotdog' : 'mailbox');
+  smashed(kind);
   haptic('smash');
   controller.kickShake(BIG_HITS ? 1 : 0.7);
   sfx?.play('crash', { gain: BIG_HITS ? 0.42 : 0.35, rate: kind === 'cart' ? 1.35 : 1.6 });
@@ -4644,6 +4648,7 @@ const flatbed = createFlatbed(makeRng(runSeed + 523), scene, traffic, camera, {
 flatbedDeck = flatbed.deck;
 flatbed.onSmash(({ x, z, yaw, byTaxi }) => {
   if (byTaxi) {
+    smashed('crate', SMASH_RUN);
     // Well under the barricade's 1.1: a crate is a lighter thing than a trestle, and it happens
     // eight times rather than once. Enough that the taxi feels it went through something.
     controller.kickShake(0.45);
@@ -5993,6 +5998,7 @@ function crushBang(car, speed, yaw, { driftX, driftZ, spin = 0, shake, gain = 0.
   crushVanish.take(shell, { driftX, driftZ, spin });
 }
 function crushLanding({ speed, other, airborne, splash }) {
+  smashed('car');
   if (airborne) crushOwed = true;
   else if (!fares.state.gameOver) landCombo('crush');
   crushSlowMo.start(performance.now());
@@ -6068,6 +6074,7 @@ collisions.onRoll(({ x, z, speed, other }) => {
   sfx?.play('crash', { gain: 0.4, rate: 1.25 });
   haptic('crush');
   if (!fares.state.gameOver) landCombo('flat');
+  smashed('car');
 });
 function landPileup(count) {
   if (crushOwed) { pileupOwed = count; return; }
@@ -6355,6 +6362,7 @@ function knockGraveMarkers() {
   const fz = -Math.sin(taxi.yaw);
   const down = graveMarkers.knock({ x: taxi.x, z: taxi.z, fx, fz, halfLen: 2.0, halfW: 1.0 });
   for (const s of down) {
+    smashed(s.kind);
     // The statue and the gates are the big ones: more stone, more dust, a heavier thump.
     const statue = s.kind === 'statue' || s.kind === 'gate';
     const colour = s.kind === 'statue' ? 'statueStone' : s.kind === 'gate' ? 'graveWall' : 'graveStone';
@@ -6375,6 +6383,7 @@ function knockGraveMarkers() {
 fences.onSmash(({ first, boards, dx, dz, v, x, z }) => {
   if (first && !fares.state.gameOver) landCombo('fence');
   if (!boards) return;
+  smashed('fence', SMASH_RUN);
   const k = Math.min(1, boards / 4);
   if (BIG_HITS) dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round((8 + 14 * k) * hitForce(v)), 0.7);
   else dust.burst(x + dx * 1.6, z + dz * 1.6, Math.atan2(-dz, dx), Math.round(4 + 6 * k), 0.5);
@@ -6387,6 +6396,7 @@ fences.onSmash(({ first, boards, dx, dz, v, x, z }) => {
 const HYDRANT_SCARE = 4.5;
 hydrants.onSmash(({ x, z, v }) => {
   if (!fares.state.gameOver) landCombo('hydrant');
+  smashed('hydrant');
   neighbors?.startle(x, z, HYDRANT_SCARE);
   if (BIG_HITS) dust.burst(x, z, traffic.taxi.yaw, Math.round(14 * hitForce(v)), 0.6);
   haptic('hydrant');
@@ -6399,6 +6409,7 @@ function smashGraveWall({ chunk, x, z, dx, dz, into, r }) {
   const taxi = traffic.taxi;
   if (!graveWall || taxi.crashed) return {};
   const pieces = graveWall.smash(chunk, { x, z, dx, dz, r });
+  smashed('wall', SMASH_RUN);
   const v = Math.abs(taxi.v);
   wallRubble.smash(pieces, { dx, dz, v, ...GRAVE_WALL });
   // A piece painted over a length that went comes down with it.
@@ -8358,6 +8369,25 @@ function landCombo(key, tier) {
   const landed = combo.land(key, tier);
   if (landed?.added > 0) comboTag.landed = true;
   if (landed?.added > 0) popLabel(`${landed.label} ${formatMult(landed.mult)}`, 'run-combo');
+}
+
+/**
+ * The taxi broke something, for a thrill seeker who asked for smashing (game/specialriders.js). Everything
+ * that breaks counts, whether or not it is a combo: a bench is, a second café table is. Bumping traffic is
+ * not, which would be paying the player to lose HP; a car flattened or landed on is.
+ *
+ * `gap` is for what breaks a length at a time (a fence, the graveyard wall, a flatbed's crates): hits of one
+ * `kind` closer together than that are one thing smashed.
+ */
+const SMASH_RUN = 1;
+const smashedAt = new Map();
+function smashed(kind, gap = 0) {
+  if (fares.state.gameOver) return;
+  const now = fares.state.elapsed;
+  // Either way round: `elapsed` starts again with a new run.
+  const again = Math.abs(now - (smashedAt.get(kind) ?? -Infinity)) < gap;
+  smashedAt.set(kind, now);
+  if (!again) fares.moveLanded('smash');
 }
 
 // Light one ring per rider let go on the kerb (see MAX_STRIKES). The newest pops, so the HUD answers
@@ -12948,6 +12978,10 @@ function tick() {
         popLabel(`Woo! Tip +$${fare.tip}`, 'is-special');
       } else popLabel('Boring. Just drive.', 'is-special');
       dispatchToDropoff(fare);
+    } else if (type === 'thrill-step') {
+      // One smashed, more to go (fares.js `moveLanded`). After the smash's own combo word, off the same queue.
+      haptic('knock');
+      popLabel(`${fare.thrill.need - fare.thrillDone} to go!`, 'is-special');
     } else if (type === 'wave') {
       // A wave cleared — see game/waves.js. A timed shift's own screen and Shop
       // button are game/shiftdone.js. Otherwise the break is already holding new riders (and, by default,

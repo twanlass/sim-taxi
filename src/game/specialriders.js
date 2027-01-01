@@ -92,15 +92,20 @@ export const partyPay = (value, party) => value * party;
 
 // --- Thrill seeker ------------------------------------------------------------------------------
 
+/** How many things a thrill seeker wants smashed. One is an accident: there is a post box on most blocks. */
+export const THRILL_SMASHES = 3;
 /**
- * The moves a thrill seeker asks for, by the combo key main.js lands them under
- * (game/combometer.js), and what they shout. Only moves a Joystick player can land anywhere on the
- * island: a drift needs a corner and some speed, a Big Air any arched bridge or ramp (a Mega Air off
- * the drawbridge counts too — `accepts`).
+ * The moves a thrill seeker asks for, by the key main.js lands them under, what they shout, and how
+ * many it takes (`need`). Three and no more (Tyler, 2027-01-01: "Keep it simple, just those 3"):
+ *
+ *   launch  a Big Air off a ramp truck or an arched bridge (a Mega Air off the drawbridge counts too).
+ *   smash   anything that breaks: a post box, a hot dog cart, a fence (main.js `smashed`).
+ *   drift   only while the taxi wears the Chromies (`chromies`), which are what a drift pays on.
  */
 export const THRILL_MOVES = Object.freeze([
-  { key: 'drift', ask: 'Drift for me!', accepts: ['drift'] },
-  { key: 'launch', ask: 'Show me a Big Air!', accepts: ['launch', 'megaair'] },
+  { key: 'drift', ask: 'Drift for me!', accepts: ['drift'], need: 1, chromies: true },
+  { key: 'launch', ask: 'Show me a Big Air!', accepts: ['launch', 'megaair'], need: 1 },
+  { key: 'smash', ask: `Smash ${THRILL_SMASHES} things!`, accepts: ['smash'], need: THRILL_SMASHES },
 ]);
 /** The tip for landing it, as a multiple of the trip's price. */
 export const THRILL_TIP = 2;
@@ -159,7 +164,7 @@ export function createSpecialRiders({ rng, forced = FORCED, off = SPECIALS_OFF }
     },
     /** A party size and a thrill move, drawn at spawn off the same stream. */
     partySize: () => rng.pick(PARTY_SIZES),
-    thrillMove: () => rng.pick(THRILL_MOVES),
+    thrillMove: ({ chromies = false } = {}) => rng.pick(THRILL_MOVES.filter((m) => chromies || !m.chromies)),
     reset() { Object.assign(state, { shift: 0, given: 0, last: null, dealt: [] }); },
   };
 }
