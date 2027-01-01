@@ -11,7 +11,7 @@ import {
   ARRIVE_RADIUS, blockDistance, cornerFor, cornerSeen, intersectionCentre,
   onParkBlock, onWaterBlock, onSameBlock,
 } from './fares.js';
-import { BUZZ_SECS } from './letterhunt.js';
+import { BUZZ_SECS, KEPT_SECS } from './letterhunt.js';
 
 // The lunch rush: an off-duty event (game/breakevents.js). Tyler, 2026-12-24: "a busy lunch time
 // delivery; you pick up ~3 burgers and need to drop them around town". And 2026-12-29, for the shape it has
@@ -169,7 +169,8 @@ export function createLunchRush({ scene, rng, pickup, window: hatch = null, look
     delivered: 0,
     /** How many orders went out, and when the time ran out: for `timer`. */
     total: 0,
-    rung: -Infinity,
+    /** `elapsed` when the last one finished. */
+    over: -Infinity,
     /** Seconds since the taxi stopped at the window, or null; and how many orders are in the car. */
     loading: null,
     loaded: 0,
@@ -249,6 +250,7 @@ export function createLunchRush({ scene, rng, pickup, window: hatch = null, look
     hide(offer);
     state.phase = 'idle';
     state.loading = null;
+    if (type === 'finished') state.over = state.elapsed;
     return { type, delivered: state.delivered, ...extra };
   }
   /** Off the list, and off the corner once they have had their moment. */
@@ -404,7 +406,6 @@ export function createLunchRush({ scene, rng, pickup, window: hatch = null, look
       if (!state.drops.length) events.push(end('finished', { cleared: true, bonus: CLEAR_BONUS }));
       else if (state.clock <= 0) {
         const cold = state.drops.length;
-        state.rung = state.elapsed;
         for (const d of [...state.drops]) dismiss(d, false, taxi);
         events.push(end('finished', { cleared: false, bonus: 0, cold }));
       }
@@ -454,12 +455,14 @@ export function createLunchRush({ scene, rng, pickup, window: hatch = null, look
       }
       return best;
     },
-    /** What the shift bar counts down and up, in a shift's own place (game/shiftpaper.js): from the last order into the taxi,
-     *  and nought for `BUZZ_SECS` after the time runs out, while its 3D clock springs open. */
+    /** What the shift bar counts down and up, in a shift's own place (game/shiftpaper.js): from the last order into the taxi.
+     *  Once it is over the last of both stay up, `spent`, until the next shift; out of time, the 3D clock springs open first. */
     timer() {
       const on = state.phase === 'run' || (state.phase === 'order' && state.drops.length);
-      if (!on && state.elapsed - state.rung >= BUZZ_SECS) return null;
-      return { name: 'Lunch rush', left: on ? state.clock : 0, done: state.delivered, goal: state.total, mark: 'food' };
+      const since = state.elapsed - state.over;
+      if (!on && since >= KEPT_SECS) return null;
+      const spent = !on && (state.delivered === state.total || since >= BUZZ_SECS);
+      return { name: 'Lunch rush', left: state.clock, done: state.delivered, goal: state.total, mark: 'food', spent };
     },
     /** The old bars' words while it runs. How many are left is the discs by the stick (game/loaddiscs.js). */
     label() {
@@ -472,6 +475,6 @@ export function createLunchRush({ scene, rng, pickup, window: hatch = null, look
       offer.ring?.settle?.();
       for (const pin of pads) pin.ring?.settle?.();
     },
-    reset() { update(0, null, { over: true }); state.elapsed = 0; state.rung = -Infinity; },
+    reset() { update(0, null, { over: true }); state.elapsed = 0; state.over = -Infinity; },
   };
 }

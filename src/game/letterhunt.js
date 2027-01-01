@@ -129,6 +129,8 @@ export const huntSeconds = (from, spots) => Math.ceil((huntBlocks(from, spots) *
  */
 /** How long the shift bar's clock rings on once the time is out, in seconds. */
 export const BUZZ_SECS = 1.15;
+/** How long the finished hunt's time and count are kept for the bar: past the longest beat before the next shift. */
+export const KEPT_SECS = 6;
 
 export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUNT_WORD }) {
   const group = new THREE.Group();
@@ -161,7 +163,9 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
     phase: 'idle',
     clock: 0,
     limit: 0,
-    elapsed: 0, rung: -Infinity,
+    elapsed: 0,
+    /** `elapsed` when the last one finished. */
+    over: -Infinity,
     /** Which of the word's letters are in the cab. */
     got: letters.map(() => false),
   };
@@ -299,7 +303,7 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
       state.clock = Math.max(0, state.clock - dt);
       if (taxi) for (const l of up()) if (l.age > 0 && reached(l, taxi)) take(l, events);
       if (!up().length || state.clock <= 0) {
-        if (up().length) state.rung = state.elapsed;
+        state.over = state.elapsed;
         end(events, 'finished');
       }
     }
@@ -325,12 +329,17 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
       return best && { x: best.x, z: best.z };
     },
     /**
-     * What the shift bar counts down, in a shift's own place and with its 3D clock (Tyler, 2026-12-30): the event's
-     * name and the seconds left, and nought for `BUZZ_SECS` after the time runs out, while the clock springs open.
+     * What the shift bar shows, in a shift's own place and with its 3D clock: the seconds left, then the letters got
+     * and the word's first one as their icon (Tyler, 2027-01-01: "time first (like an active shift) and goal second").
+     * Once it is over the last of both stay up, `spent`, until the next shift: the bar is about the event, and went
+     * back to "Next shift in 0:02" under its result. Out of time, the clock springs open first (`BUZZ_SECS`).
      */
     timer() {
-      if (state.phase === 'run') return { name: 'Letters', left: state.clock };
-      return state.elapsed - state.rung < BUZZ_SECS ? { name: 'Letters', left: 0 } : null;
+      const since = state.elapsed - state.over;
+      if (state.phase !== 'run' && since >= KEPT_SECS) return null;
+      const done = state.got.filter(Boolean).length;
+      const spent = state.phase !== 'run' && (done === letters.length || since >= BUZZ_SECS);
+      return { name: 'Letters', left: state.clock, done, goal: letters.length, mark: word[0], spent };
     },
     /** The old bars' words and clock while it runs. */
     label: () => (state.phase === 'run' ? 'Grab the letters' : null),
@@ -340,7 +349,7 @@ export function createLetterHunt({ scene, rng, streets, bridges = [], word = HUN
       for (const l of letters) { l.phase = 'gone'; l.mesh.visible = false; }
       state.got.fill(false);
       state.elapsed = 0;
-      state.rung = -Infinity;
+      state.over = -Infinity;
     },
   };
 }

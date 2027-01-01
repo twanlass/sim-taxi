@@ -453,10 +453,11 @@ extension GameUI {
         model.put(\.dayName, h.dayGoalHidden ? nil : h.dayName)
         model.put(\.dayTarget, Int(flow.today?.day.target ?? 0))
         model.put(\.shiftLeft, h.shiftClockHidden ? nil : s.shiftLeft)
-        let timer = model.shiftBar == nil || !ShiftPaper.on ? nil : game.offDuty?.timer()
-        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, eventClock: $0.eventClock, timer: timer?.name, timerSecs: Int((timer?.left ?? 0).rounded(.up)), timerDone: timer?.done ?? 0, timerGoal: timer?.goal ?? 0, timerMark: timer?.mark, meter: ShiftMeter.on && flow.waves.timed) })
+        // Off duty only, as main.js passes it: one just over is kept for a while, and the next shift's time is the shift's.
+        let timer = !ShiftPaper.on || (flow.shiftBarArgs?.breakSecs ?? 0) <= 0 ? nil : game.offDuty?.timer()
+        model.put(\.shiftBar, flow.shiftBarArgs.map { .init(shift: $0.shift, done: $0.done, quota: $0.quota, breakSecs: $0.breakSecs, clock: $0.clock, event: $0.event, eventClock: $0.eventClock, timer: timer?.name, timerSecs: Int((timer?.left ?? 0).rounded(.up)), timerDone: timer?.done ?? 0, timerGoal: timer?.goal ?? 0, timerMark: timer?.mark ?? "", timerSpent: timer?.spent ?? false, meter: ShiftMeter.on && flow.waves.timed) })
         model.put(\.letterRow, game.offDuty?.letterRow)
-        model.shiftMeterLive.feed(timer?.left ?? flow.waves.state.shiftLeft, timed: timer != nil || model.shiftBar?.clock != nil)
+        model.shiftMeterLive.feed(timer?.left ?? flow.waves.state.shiftLeft, timed: timer.map { !$0.spent } ?? (model.shiftBar?.clock != nil))
         model.put(\.heat, game.story?.heatShown().map { .init(fill: ($0.heat * 200).rounded() / 200, seen: $0.seen, scared: $0.scared) })
         model.put(\.item, game.parts?.item ?? PartsWire.Item())
         model.tendLoads()
@@ -471,6 +472,7 @@ extension GameUI {
         model.put(\.nearMissFeet, game.nearMiss.flatMap { $0.leaving ? nil : $0.feet })
         if model.shiftStartLive.card != game.shiftStart.card { model.shiftStartLive.card = game.shiftStart.card }
         if model.shiftStripsLive.card != game.shiftStrips.card { model.shiftStripsLive.card = game.shiftStrips.card }
+        model.put(\.eventStrips, game.shiftStrips.isUp(.event))
         model.put(\.stripsUp, game.firstShiftComing || (game.shiftStrips.card.map { !$0.leaving } ?? false))
         model.put(\.shiftBarAway, game.nearMiss != nil || !game.paused && (game.shiftStart.card?.ms ?? 0) >= ShiftStartBeats.blackAt)
         #if os(tvOS)

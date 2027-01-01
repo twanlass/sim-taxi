@@ -110,7 +110,7 @@ final class LunchRush {
         var delivered = 0
         /// How many orders went out, and when the time ran out: for `timer`.
         var total = 0
-        var rung = -Double.infinity
+        var over = -Double.infinity
         /// Seconds since the taxi stopped at the window, or nil; and how many orders are in the car.
         var loading: Double? = nil
         var loaded = 0
@@ -322,10 +322,11 @@ final class LunchRush {
             }
             if state.drops.isEmpty {
                 end()
+                state.over = state.elapsed
                 events.append(.finished(cleared: true, bonus: LUNCH_CLEAR_BONUS, delivered: state.delivered, cold: 0))
             } else if state.clock <= 0 {
                 let cold = state.drops.count
-                state.rung = state.elapsed
+                state.over = state.elapsed
                 for d in state.drops { dismiss(d, fed: false, taxi) }
                 end()
                 events.append(.finished(cleared: false, bonus: 0, delivered: state.delivered, cold: cold))
@@ -366,11 +367,13 @@ final class LunchRush {
         }
         return best
     }
-    /// What the shift bar counts down and up, in a shift's own place, and nought for `BUZZ_SECS` after the time runs out.
+    /// What the shift bar counts down and up, in a shift's own place, and the last of both once it is over (lunchrush.js).
     func timer() -> EventTimer? {
         let on = state.phase == "run" || (state.phase == "order" && !state.drops.isEmpty)
-        guard on || state.elapsed - state.rung < BUZZ_SECS else { return nil }
-        return EventTimer(name: "Lunch rush", left: on ? state.clock : 0, done: state.delivered, goal: state.total, mark: "food")
+        let since = state.elapsed - state.over
+        guard on || since < KEPT_SECS else { return nil }
+        return EventTimer(name: "Lunch rush", left: state.clock, done: state.delivered, goal: state.total, mark: "food",
+                          spent: !on && (state.delivered == state.total || since >= BUZZ_SECS))
     }
     /// The old bars' words while it runs.
     func label() -> String? {
@@ -382,7 +385,7 @@ final class LunchRush {
     func reset() {
         _ = update(0, nil, over: true)
         state.elapsed = 0
-        state.rung = -Double.infinity
+        state.over = -Double.infinity
     }
 
     // The courier's own two pins and a rider, copied once: the same meshes the web builds again for these.

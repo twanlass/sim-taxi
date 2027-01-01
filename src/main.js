@@ -239,8 +239,8 @@ import { createWaves, quotaFor, timedQuotaFor, shiftClockFor, patrolsFor, BREATH
 import { createBreakEvents, EVENTS as BREAK_EVENTS } from './game/breakevents.js';
 import { createLunchRush, LUNCH_VISIT } from './game/lunchrush.js';
 import { createLookDeck } from './geometry/people.js';
-import { createSantaRun, PRESENT_PAY } from './game/santarun.js';
-import { createLetterHunt, letterBridges, letterStreets, HUNT_WORD } from './game/letterhunt.js';
+import { createSantaRun } from './game/santarun.js';
+import { createLetterHunt, letterBridges, letterStreets, HUNT_WORD, BUZZ_SECS } from './game/letterhunt.js';
 import { createLetterWord } from './game/letterword.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
@@ -1960,6 +1960,11 @@ const eventShut = (name) => storyOnlyEvents() && !breakEvents.open(name);
 const breakEndClassic = new URLSearchParams(window.location.search).get('breakend') === 'classic';
 // How long an event's result gets before the shift's screen takes over: its card and its money.
 const EVENT_BEAT = 2.5;
+// ...and one with a newspaper of its own: out of time the clock springs open, the paper stops the game until a tap
+// (game/shiftstrips.js `event`), and the rest, in sim time, is that paper gone before the next shift's lands.
+const PAPER_BEAT = BUZZ_SECS + 0.6;
+// A win's paper lets the last hand-over be seen first.
+const WIN_BEAT = 0.9;
 // ...and a delivered robber's starts once they are in a police car, if the player stays to watch: the arrest
 // is the end of that event. About 11 s; driving off out of sight of it starts the beat there and then. This
 // is the most it waits, and ARREST_START the most with nobody at the corner yet: no car goes into a junction
@@ -2005,7 +2010,7 @@ const arrestInShot = () => {
 /** Every live frame, after the events have had theirs: one that has just ended ends the break. */
 function endBreakAfterEvent(dt) {
   const on = offDutyEventOn();
-  if (eventWasOn && !on && callBreak(EVENT_BEAT)) arrestWatch = ARREST_WATCH;
+  if (eventWasOn && !on && callBreak(eventPaper ? PAPER_BEAT : EVENT_BEAT)) arrestWatch = ARREST_WATCH;
   eventWasOn = on;
   const late = arrestWatch < ARREST_WATCH - ARREST_START && robbery?.arrest.state.phase === 'converge';
   arrestWatch = arrestInShot() && !late ? Math.max(0, arrestWatch - dt) : 0;
@@ -4920,8 +4925,8 @@ function updateLunchRush(dt) {
         fares.credit(e.bonus);
         popEarning(e.bonus);
       }
-      shiftCard(e.cleared ? 'All delivered!' : 'Lunch went cold', e.cleared
-        ? `Bonus $${e.bonus}` : `${e.delivered} of ${e.delivered + e.cold} delivered`);
+      const of = e.delivered + (e.cold ?? 0);
+      eventPaper = { title: e.cleared ? 'LUNCH IS SERVED!' : 'LUNCH WENT COLD!', line: `${e.delivered} of ${of} delivered`, good: e.cleared, of: lunchRush, age: 0 };
       haptic(e.cleared ? 'perfect' : 'snap');
       lunchChipOff();
     } else if (e.type === 'withdrawn') lunchChipOff();
@@ -4954,12 +4959,25 @@ function updateSantaRun(dt) {
       popLabel('Ho ho ho!');
       haptic('perfect');
     } else if (e.type === 'finished') {
-      shiftCard(e.lost === 0 ? 'Every present back!' : 'Presents', `${e.returned} of ${e.thrown} back · $${e.returned * PRESENT_PAY}`);
+      const good = e.lost === 0;
+      eventPaper = { title: good ? 'PRESENTS SAVED!' : "SANTA'S GONE!", line: `${e.returned} of ${e.thrown} returned`, good, of: santaRun, age: 0 };
       haptic(e.lost === 0 ? 'perfect' : 'snap');
     }
   }
 }
 
+/** An event's newspaper: out of time, held until the clock it would cover has sprung open and gone (its `timer`), and `WIN_BEAT` on a win. */
+let eventPaper = null;
+function updateEventPaper(dt) {
+  if (!eventPaper) return;
+  eventPaper.age += dt;
+  const { title, line, good, of, age } = eventPaper;
+  if (!fares.state.gameOver && (good ? age < WIN_BEAT : !(of.timer()?.spent ?? true))) return;
+  eventPaper = null;
+  if (fares.state.gameOver) return;
+  if (shiftStrips) shiftStrips.show({ kind: 'event', title, line, good });
+  else shiftCard(title.charAt(0) + title.slice(1).toLowerCase(), line);
+}
 /** The letter hunt's frame: a dollar pop and a letter of the word on screen for each. */
 function updateLetterHunt(dt) {
   if (!letterHunt) return;
@@ -4982,7 +5000,7 @@ function updateLetterHunt(dt) {
         fares.credit(e.bonus);
         popEarning(e.bonus);
         popLabel(`${letterHunt.word}!`);
-      } else shiftCard('Out of time', `${e.got} of ${e.of} letters`);
+      } else eventPaper = { title: 'OUT OF TIME!', line: `${e.got} of ${e.of} letters`, good: false, of: letterHunt, age: 0 };
       letterWord?.finish(e.whole);
       haptic(e.whole ? 'perfect' : 'snap');
     } else if (e.type === 'withdrawn') letterWord?.hide();
@@ -11504,6 +11522,7 @@ function resetRun({ toTitle = false } = {}) {
   lunchRush?.reset();
   santaRun?.reset();
   letterHunt?.reset();
+  eventPaper = null;
   letterWord?.hide();
   cargoChip?.setCarrying(false);
   fences.restore();
@@ -11967,6 +11986,13 @@ function tick() {
     stillDrawn = true;
     return;
   }
+  // An event's newspaper: the same freeze, with nothing wiped, and the timer over it kept.
+  if (shiftStrips?.isUp('event') && shiftStrips.scale() === 0 && !fares.state.gameOver) {
+    sfx?.still();
+    if (!stillDrawn) renderFrame();
+    stillDrawn = true;
+    return;
+  }
   stillDrawn = false;
   // `?debug`'s inspect mode: the same freeze as the pause with nothing drawn over the city, and the
   // camera handed to game/inspect.js — which moves it from input events, so all this has to do is
@@ -12131,6 +12157,10 @@ function tick() {
   if (shiftStart) {
     if (fares.state.gameOver || (traffic.taxi.crashed && !extraLife.waiting())) shiftStart.reset();
     dt *= shiftStart.scale();
+  }
+  if (shiftStrips?.isUp('event')) {
+    if (fares.state.gameOver || (traffic.taxi.crashed && !extraLife.waiting())) shiftStrips.reset();
+    dt *= shiftStrips.scale();
   }
   updateShiftDone();
   beginFirstShift();
@@ -12606,6 +12636,7 @@ function tick() {
   updateLunchRush(dt);
   updateSantaRun(dt);
   updateLetterHunt(dt);
+  updateEventPaper(dt);
   endBreakAfterEvent(dt);
   updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();

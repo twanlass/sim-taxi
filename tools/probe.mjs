@@ -27501,21 +27501,30 @@ let chopperOrder; // likewise
       }
       if (lunch.timer()) page.push(lunch.timer());
     }
+    page.push(lunch.timer());
     for (let t = 0; t < 4; t += 0.1) lunch.update(0.1, far, { open: false });
     const gone = lunch.state.leaving.length === 0 && lScene.children.every((g) => !g.visible);
     lunch.update(0.1, far, { open: true });
     visit();
     let cold = null;
+    for (let t = 0; t < 6; t += 0.5) lunch.update(0.5, far);
     for (let t = 0; t < 200 && !cold; t += 0.5) cold = lunch.update(0.5, far).find((e) => e.type === 'finished') ?? null;
+    const buzz = lunch.timer();
+    for (let t = 0; t < 2; t += 0.1) lunch.update(0.1, far);
+    page.push(buzz, lunch.timer());
+    for (let t = 0; t < 5; t += 0.1) lunch.update(0.1, far);
+    page.push(lunch.timer());
     check('lunch rush: the drive-through loads five orders, people wait on legal spread corners, paid per order plus the set',
       offered.join() === 'offered' && seen === ['reached', ...Array(BAGS).fill('loaded'), 'started'].join()
         && drops.length === BAGS && legal && held === lunchSeconds(pickup, drops)
         && paid === BAGS * BAG_PAY + CLEAR_BONUS && lunch.state.phase === 'idle',
       `${drops.map((d) => `${d.i},${d.j}`).join(' ')} in ${held}s, paid $${paid}, saw ${seen}`);
     check("lunch rush: the shift paper counts the event's own clock down and its orders up",
-      page.length === BAGS && page.every((t, n) => t && t.done === n && t.goal === BAGS && t.mark === 'food')
-        && page.every((t, n) => n === 0 || t.left < page[n - 1].left),
-      page.map((t) => (t ? `${t.left.toFixed(0)}s ${t.done}/${t.goal}` : 'none')).join(', '));
+      page.length === BAGS + 4 && page.slice(0, BAGS + 1).every((t, n) => t && t.done === n && t.goal === BAGS && t.mark === 'food' && t.spent === (n === BAGS))
+        && page.slice(1, BAGS).every((t, n) => t.left < page[n].left)
+        // Out of time: nought while the clock springs open, kept after it, and handed back before the next shift.
+        && page[BAGS + 1].left === 0 && !page[BAGS + 1].spent && page[BAGS + 2].spent && page[BAGS + 2].done === 0 && page[BAGS + 3] === null,
+      page.map((t) => (t ? `${t.left.toFixed(0)}s ${t.done}/${t.goal}${t.spent ? ' spent' : ''}` : 'none')).join(', '));
     check('lunch rush: the fed keep their size and leave, and a cold load is binned free',
       giant <= 1.35 && gone && cold && !cold.cleared && cold.bonus === 0 && cold.cold === BAGS,
       `largest ${giant.toFixed(2)}, all gone ${gone}, cold ${JSON.stringify(cold)}`);
@@ -27593,12 +27602,15 @@ let chopperOrder; // likewise
     hunt.update(0.1, taxi, { open: true });
     hunt.update(0.1, { ...hunt.offerAt(), air: 0 }, { open: true });
     let cold = null;
-    const running = hunt.timer()?.left;
+    const running = hunt.timer();
     for (let t = 0; t < 200 && !cold; t += 0.5) cold = hunt.update(0.5, far).find((e) => e.type === 'finished') ?? null;
-    const buzz = hunt.timer()?.left;
+    const buzz = hunt.timer();
     wait(2);
-    check('letter hunt: the shift bar counts it down, rings at nought, and is handed back',
-      running === hunt.state.limit && buzz === 0 && hunt.timer() === null, `${running}s, ${buzz}, ${hunt.timer()}`);
+    const kept = hunt.timer();
+    wait(5);
+    const reads = (t, left, spent) => t && t.left === left && t.done === 1 && t.goal === HUNT_WORD.length && t.mark === HUNT_WORD[0] && t.spent === spent;
+    check('letter hunt: the shift bar has its time and letters got, rings at nought, keeps both after, and is handed back',
+      reads(running, hunt.state.limit, false) && reads(buzz, 0, false) && reads(kept, 0, true) && hunt.timer() === null, JSON.stringify([running, buzz, kept, hunt.timer()]));
     check('letter hunt: out of time, the rest of the word goes and nothing is charged',
       cold && !cold.whole && cold.bonus === 0 && cold.got === 1 && hunt.letters.every((l) => !l.mesh.visible), JSON.stringify(cold));
   }

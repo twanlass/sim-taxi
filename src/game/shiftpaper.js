@@ -17,8 +17,9 @@
  */
 import { createShiftClock } from './shiftclock.js';
 import { WARN_SECS, clockUp, looseness, timerMood } from './shiftmeter.js';
-import { PALETTE } from '../palette.js';
 import { el as make, loadPressFonts, pressColours, svgEl } from './newsprint.js';
+import { LOGO_GLYPHS } from './logoglyphs.js';
+import { PALETTE } from '../palette.js';
 
 const mmss = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
@@ -42,14 +43,27 @@ const MARKS = {
     ['M-2 -6.4H2V10H-2Z', PALETTE.presentRibbon],
   ],
 };
-const markOf = (kind) => svgEl('svg', { class: 'paper-mark', width: 22, height: 26, viewBox: '-11 -13 22 26', 'aria-hidden': 'true' },
-  svgEl('path', { class: 'paper-mark-ink', d: MARKS[kind].map(([d]) => d).join('') }),
-  ...MARKS[kind].map(([d, fill]) => svgEl('path', { d, fill })));
+/** One of those, or a letter of the hunt's word, in the rider's own box and ink line. */
+const MARK_CAP = 20;
+function eventMark(mark) {
+  const svg = svgEl('svg', { class: 'paper-mark', width: 22, height: 26, viewBox: '-11 -13 22 26', 'aria-hidden': 'true' });
+  const parts = MARKS[mark];
+  const glyph = LOGO_GLYPHS[mark];
+  if (parts) {
+    svg.append(svgEl('path', { class: 'paper-mark-ink', d: parts.map(([d]) => d).join('') }),
+      ...parts.map(([d, fill]) => svgEl('path', { class: 'paper-mark-part', d, fill })));
+  } else if (glyph) {
+    const at = ([x, y]) => `${((x - glyph.w / 2) * MARK_CAP).toFixed(2)} ${((0.5 - y) * MARK_CAP).toFixed(2)}`;
+    svg.append(svgEl('path', { 'fill-rule': 'evenodd', d: glyph.contours.map((ring) => `M${ring.map(at).join('L')}Z`).join('') }));
+  }
+  return svg;
+}
 
 export function createShiftPaper(el) {
   el.replaceChildren();
   el.classList.add('is-paper');
   pressColours(el);
+  el.style.setProperty('--hunt-letter', PALETTE.huntLetter);
   loadPressFonts();
   const page = make('span', 'paper-page');
   const time = make('span', 'paper-time');
@@ -58,12 +72,12 @@ export function createShiftPaper(el) {
   const line = make('span', 'paper-line');
   const count = make('span', 'paper-count');
   time.append(number);
-  const name = make('span', 'paper-name');
-  page.append(words, time, line, name, rider(), count);
+  // An event's mark stands where the rider does, before the count (Tyler, 2026-12-31, of "D 1/5" beside "1/5 D": "this one is correct").
+  let mark = eventMark(null);
+  page.append(words, time, line, rider(), mark, count);
   el.append(page);
   const still = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
-  let mark = null;
   let shownMark = null;
   let clock = null;
   let ringing = false;
@@ -73,6 +87,7 @@ export function createShiftPaper(el) {
   let shownCount = null;
   let shownDone = -1;
   let shownMood = '';
+  let shownMark = null;
 
   const knock = (node, scale, ms) => {
     if (!still?.matches) node.animate?.([{ scale: `${scale}` }, { scale: '1' }], { duration: ms, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
@@ -96,18 +111,21 @@ export function createShiftPaper(el) {
 
   return {
     /**
-     * As `createShiftMeter`'s, plus `timer`: an off-duty event on a clock of its own, `{ name, left, done, goal, mark }`. It
-     * has the shift's page: its time first and its own count second, beside a `MARKS` picture of what is counted (Tyler,
-     * 2026-12-31: "when you're in an event the timer needs to be about that ... time first (like an active shift) and goal
-     * second"), and runs short in red like a shift does. With no `goal` its name stands where the count goes.
+     * As `createShiftMeter`'s, plus `timer`: an off-duty event on a clock of its own, `{ name, left, done, goal, mark,
+     * spent }`. It has the shift's page, with its own count and mark for the fares', and the shift's colours. `spent`
+     * is one that is over: its last time and count, with no clock, until the next shift.
      */
     set({ shift, done, quota, breakSecs = 0, clock = null, left: shiftLeft = clock, event = null, timer = null }) {
       const off = breakSecs > 0 && !timer;
       const secs = timer ? Math.ceil(timer.left) : clock;
       const left = timer ? timer.left : shiftLeft;
-      const mood = off ? 'none' : timer ? timerMood(left, timer.done ?? 0, timer.goal ?? 1) : timerMood(left, done, quota);
-      const up = !off && clockUp(left);
-      // Words alone before the first clock, and while an event has none running.
+      const spent = !!timer?.spent;
+      const got = timer ? timer.done : done;
+      const goal = timer ? timer.goal : quota;
+      // Over and short, the time stays boxed in red.
+      const mood = off ? 'none' : spent && got < goal ? 'warn' : timerMood(left, got, goal);
+      const up = !off && !spent && clockUp(left);
+      // Words alone before the first clock and through an event, which has its own in them.
       const say = off ? event ?? 'Next shift in' : secs === null ? `Shift ${shift}` : '';
       const text = off ? (event ? '' : mmss(breakSecs)) : secs === null ? '' : mmss(secs);
       // The picture is made well before the clock is due, so it is there when it is wanted.
@@ -118,16 +136,12 @@ export function createShiftPaper(el) {
       }
       el.classList.toggle('is-clock', up);
       el.classList.toggle('is-break', off);
-      el.classList.toggle('is-event', !!timer && !timer.goal);
-      if (timer && name.textContent !== timer.name) name.textContent = timer.name;
-      const picture = timer?.goal ? timer.mark : null;
-      if (picture !== shownMark) {
-        shownMark = picture;
-        mark?.remove();
-        mark = picture && markOf(picture);
-        if (mark) count.before(mark);
-        el.classList.toggle('is-marked', !!mark);
-        shownDone = -1;
+      el.classList.toggle('is-event', !!timer);
+      if (timer && timer.mark !== shownMark) {
+        shownMark = timer.mark;
+        const next = eventMark(shownMark);
+        mark.replaceWith(next);
+        mark = next;
       }
       if (say !== shownWords) {
         shownWords = say;
@@ -140,12 +154,11 @@ export function createShiftPaper(el) {
         time.hidden = !text;
         if (mood === 'warn') knock(number, 1.16, 450);
       }
-      const loose = off || still?.matches ? 0 : looseness(left);
+      const loose = off || spent || still?.matches ? 0 : looseness(left);
       time.style.transform = loose
         ? `translateX(${loose * 2.5 * Math.sin(left * 90)}px) rotate(${loose * 9 * Math.sin(left * 70)}deg) scale(${1 + 0.5 * loose * loose})` : '';
       if (up) ring(left, mood === 'made'); else hush();
-      const got = timer?.goal ? timer.done : done;
-      const fares = `${got}/${timer?.goal ?? quota}`;
+      const fares = `${got}/${goal}`;
       if (fares !== shownCount) {
         shownCount = fares;
         count.textContent = fares;
@@ -153,7 +166,7 @@ export function createShiftPaper(el) {
         if (shownDone >= 0 && got > shownDone && !off) knock(count, 1.45, 420);
         shownDone = got;
       }
-      el.setAttribute('aria-label', timer ? `${timer.name}: ${timer.goal ? `${timer.done} of ${timer.goal}, ` : ''}${secs} seconds left` : off
+      el.setAttribute('aria-label', timer ? `${timer.name}: ${got} of ${goal}, ${secs} seconds left` : off
         ? `Off duty: shift ${shift} in ${breakSecs} seconds`
         : `Shift ${shift}: ${done} of ${quota} fares`);
     },

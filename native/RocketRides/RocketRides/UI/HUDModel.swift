@@ -69,13 +69,14 @@ final class HUDModel: ObservableObject {
         var event: String? = nil
         /// That event's own clock beside it in the old bars, in whole seconds, or nil.
         var eventClock: Int? = nil
-        /// An off-duty event on a clock of its own: its name, and its whole seconds left (UI/ShiftPaperView.swift).
+        /// An off-duty event on a clock of its own (`EventTimer`), in whole seconds (UI/ShiftPaperView.swift).
         var timer: String? = nil
         var timerSecs = 0
-        /// What it counts, of how many, and its picture: "food" or "present". No goal and its name stands there.
         var timerDone = 0
         var timerGoal = 0
-        var timerMark: String? = nil
+        /// A letter, or "food" or "present".
+        var timerMark = ""
+        var timerSpent = false
         /// The shift meter (UI/ShiftMeterView.swift) draws it, and not the notched bar.
         var meter = ShiftMeter.on
     }
@@ -438,6 +439,8 @@ final class HUDModel: ObservableObject {
     let shiftStripsLive = ShiftStripsLive()
     /// They have the screen: the HUD is off it, though the controls keep feeling the thumbs.
     @Published var stripsUp = false
+    /// Those are an off-duty event's, and the shift timer stays up over them (`body.event-strips`).
+    @Published var eventStrips = false
     /// The shift timer's last seconds, with their fraction (UI/ShiftMeterView.swift).
     let shiftMeterLive = ShiftMeterLive()
     @Published var shiftBarAway = false
