@@ -54,6 +54,8 @@ final class FareSystem {
         /// Who is a special rider (run seed + 59), and a kind to force on every eligible spawn.
         var specialRng = Rng(59)
         var forceSpecial = SpecialRiders.argForced
+        /// Whether the taxi wears the Chromies: a thrill seeker only asks for a drift if it does.
+        var chromies: () -> Bool = { false }
     }
 
     var state: FareState
@@ -386,7 +388,7 @@ final class FareSystem {
             fare.special = specials.draw(wave: o.waves(), first: isFirstEver, board: state.fares)
         }
         if fare.special == .group { fare.party = specials.partySize() }
-        if fare.special == .thrill { fare.thrill = specials.thrillMove() }
+        if fare.special == .thrill { fare.thrill = specials.thrillMove(chromies: o.chromies()) }
         state.fares.append(fare)
         fare.dropoff = takeDropoffHint(taxiCar, spot)
             ?? pickIntersection(taxiCar, isFirstEver ? spot : nil, isFirstEver ? FIRST_FARE_MAX_TRIP_BLOCKS : nil, spot)
@@ -656,11 +658,16 @@ final class FareSystem {
         fare.value += tip
         return tip
     }
-    /// A combo move landed: a thrill seeker aboard who asked for it names their drop-off.
+    /// A combo move landed, or something broke (key "smash"): a thrill seeker aboard who asked for it
+    /// names their drop-off once it has landed `need` times, and counts down until then.
     @discardableResult
     func moveLanded(_ key: String) -> Bool {
-        guard let fare = carrying(), fare.veiled, fare.thrill?.accepts.contains(key) == true else { return false }
-        nameDropoff(fare, landed: true)
+        guard let fare = carrying(), fare.veiled, let move = fare.thrill, move.accepts.contains(key) else { return false }
+        fare.thrillDone += 1
+        // Several in one frame (a line through the café tables) are one count, the last.
+        pendingEvents.removeAll { $0.type == "thrill-step" }
+        if fare.thrillDone >= move.need { nameDropoff(fare, landed: true) }
+        else { pendingEvents.append(FareEvent(type: "thrill-step", fare: fare)) }
         return true
     }
     /// The world point a slot's figure is posed about: its kerb corner, at pavement height.
