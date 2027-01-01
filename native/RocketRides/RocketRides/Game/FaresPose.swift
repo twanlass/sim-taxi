@@ -174,8 +174,6 @@ final class FareSlotNodes {
     /// A special rider's glyph: a copy of the question mark and its outline, whose vertices are
     /// swapped for the kind's (Game/RiderGlyph.swift, through `Game.geometries()`).
     private var glyph: (fill: KitNode, rim: KitNode?)?
-    /// What a group pays, over the glyph: another copy, under it.
-    private var tag: (fill: KitNode, rim: KitNode?)?
 
     init?(_ kit: Kit, index: Int) {
         guard let root = kit.node("fareSlot\(index)"),
@@ -296,27 +294,6 @@ final class FareSlotNodes {
                 n.bloom = Float(m.emissiveScale * (1 - m.fade))
             }
         }
-        // What a group pays, over their heads and riding with them: a child of the glyph, white, with no glow.
-        if let kind = m.tag, let glyph, let mystery {
-            if tag == nil {
-                let copy = kit.clone(mystery, under: glyph.fill)
-                tag = (copy, kit.children(of: copy).first)
-                copy.position = SIMD3(0, Float(RiderGlyph.PAY_LIFT), 0)
-                copy.setScale(RiderGlyph.PAY_SCALE)
-                copy.quaternion = simd_quatf(ix: 0, iy: 0, iz: 0, r: 1)
-                let white = hexLinear(SpecialPalette.pay)
-                copy.materialColor = white
-                copy.glow = 0
-                copy.lift = white * Float(Diamond.EMISSIVE)
-            }
-            tag!.fill.geometryKey = RiderGlyph.key(kind, rim: false)
-            tag!.rim?.geometryKey = RiderGlyph.key(kind, rim: true)
-            for n in [tag!.fill, tag!.rim].compactMap({ $0 }) {
-                n.opacity = Float(1 - m.fade)
-                n.bloom = 0
-            }
-        }
-        tag?.fill.visible = m.tag != nil
         glyph?.fill.visible = m.glyph != nil
         kerbRing?.pose(m.ring, baked: fareColor(URGENCY_SEGMENTS), glow: m.emissiveScale)
     }

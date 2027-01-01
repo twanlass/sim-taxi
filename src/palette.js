@@ -894,8 +894,6 @@ export const PALETTE = {
   // rider a robo-taxi has claimed turns.
   specialGroup2: '#1DBE94',
   specialGroup3: '#3D7BFF',
-  // The "5x" over a group's heads (geometry/riderglyph.js).
-  specialPay: '#FFFFFF',
   specialThrill: '#FF3D9A',
   specialCeleb: '#FFB020',
   // The celebrity's photographers (game/paparazzi.js): black cars, the darkest paint on the road

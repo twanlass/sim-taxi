@@ -3748,8 +3748,7 @@ says which shifts have a group fare, a thrill seeker or a celebrity.
   (`runSeed + 59`), what each pays, and a group's friends (`FareParty`). `Fares.swift` and
   `FareSystem.swift` carry the fare's side: seats counted toward the quota, the veiled drop-off, the
   move asked for, the tips.
-- **`Game/RiderGlyph.swift`** builds the five icons over the head, and a group's "3x" and "5x" tags (`PAY_LIFT`,
-  a second copy hung under the icon's in `FaresPose`; `-grouppay classic`), in code (one head is an ordinary rider's
+- **`Game/RiderGlyph.swift`** builds the five icons over the head in code (one head is an ordinary rider's
   in a timed shift, `PLAIN_MARK`; `-riderpin classic` keeps the pie). **Nothing new needs baking**:
   the glyph is a copy of the kit's question mark with its vertices swapped (`FaresPose`), and a group's
   friends are copies of the slot's own figure.

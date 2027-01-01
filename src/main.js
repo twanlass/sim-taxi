@@ -184,7 +184,7 @@ import { createRoboDebug } from './game/robodebug.js';
 import { FLEET_LOOKS } from './geometry/robofleet.js';
 import { createRace, WIN_PAY, LOSE_COST, TANK_FLOOR, COUNT_STEP, COUNTDOWN } from './game/race.js';
 import { createPaparazzi } from './game/paparazzi.js';
-import { CELEB_TIP, SPECIALS_OFF, FORCED as FORCED_SPECIAL, perShift as specialsPerShift, GROUP_PAY_CLASSIC, partyMult } from './game/specialriders.js';
+import { CELEB_TIP, SPECIALS_OFF, FORCED as FORCED_SPECIAL, perShift as specialsPerShift, GROUP_PAY_CLASSIC } from './game/specialriders.js';
 import { createSpeech } from './game/speech.js';
 import { MARKER_BASE } from './game/faremarker.js';
 import { createFlatbed } from './game/flatbed.js';
@@ -12947,7 +12947,7 @@ function tick() {
       if (riderRace() && (fare.spilled || (roboClaimShown && robotaxis?.claimOf(fare)))) landCombo('snatch');
       if (fare.santa) popLabel('Ho ho ho!');
       // Special riders say what they want on the way in (game/specialriders.js).
-      if (fare.party > 1) popLabel(GROUP_PAY_CLASSIC ? `Party of ${fare.party}!` : `Party of ${fare.party}! ${partyMult(fare.party)}x pay`, 'is-special');
+      if (fare.party > 1) popLabel(`Party of ${fare.party}!`, 'is-special');
       if (fare.thrill) popLabel(fare.thrill.ask, 'is-special');
       if (fare.special === 'celeb') popLabel('Lose the paparazzi!', 'is-special');
       traffic.taxi.route = [];

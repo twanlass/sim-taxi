@@ -196,7 +196,7 @@ function ride(kind, seed, { land = false } = {}) {
     for (const { fare } of seen.delivered) {
       groups += 1;
       if (fare.party >= 2 && fare.party <= 3) counted += 1;
-      if (fare.basePay === priceFor(fare.pickup, fare.dropoff) * { 2: 3, 3: 5 }[fare.party]) paid += 1;
+      if (fare.basePay === Math.round(priceFor(fare.pickup, fare.dropoff) * { 2: 1.5, 3: 3 }[fare.party])) paid += 1;
     }
   }
   check('group fares get picked up and dropped off', groups > 0, `${groups} groups`);
@@ -204,7 +204,7 @@ function ride(kind, seed, { land = false } = {}) {
     wore.has('plain:group1') && [...wore].every((w) => ['plain:group1', 'group2:group2', 'group3:group3'].includes(w)),
     [...wore].join(' '));
   check('every group is 2 or 3 riders', counted === groups, `${counted}/${groups}`);
-  check('a pair pays 3x and a group of three 5x', paid === groups, `${paid}/${groups}`);
+  check('a pair pays 1.5x and a group of three 3x', paid === groups, `${paid}/${groups}`);
 }
 {
   // The quota side, without the drive: a group of three's drop-off is three toward the shift.
