@@ -126,12 +126,21 @@ const LURCH_STIFF = 260;
 const LURCH_DAMP = 9;
 const LONG_AXIS = new THREE.Vector3(1, 0, 0);
 const lurchQuat = new THREE.Quaternion();
+const CROSS_AXIS = new THREE.Vector3(0, 0, 1);
+const rampQuat = new THREE.Quaternion();
 
 /** The robo-taxi stays stopped at the drop-off while the rider gets out and clears the car. */
 const DROP_HOLD = 1.6;
 
 /** Seconds between arrivals on the map, so two do not appear together. */
 const ENTER_GAP = 8;
+/** ...and out of the depot, where they come up one behind the other, off duty or not. */
+const DEPOT_GAP = 3;
+/**
+ * The scene that brings them in (`introduce`): this many up the ramp, turning left and right by turns. Two are the shift's;
+ * the others are only for the look of it, and are gone when the scene is.
+ */
+const SHOW = 6;
 
 /** Seconds the first one of a race waits for a rider to come on beside (`spawnNear`), one a try. */
 const NEAR_TRIES = 6;
@@ -139,6 +148,10 @@ const NEAR_TRIES = 6;
 const NEAR_LEFT = 8.5;
 /** And no nearer the taxi than this, so it never lands on the cab. */
 const NEAR_CLEARANCE = 12;
+
+/** Heading home for this long and this far from the taxi, it is taken to have got there. */
+const HOME_MAX = 75;
+const HOME_UNSEEN = 50;
 
 /** After a wreck, how long before a replacement turns up. */
 const RESPAWN_WAIT = 25;
@@ -190,10 +203,10 @@ const HEADS_APART = 0.7;
 export function createRoboTaxis({
   rng, scene, traffic, fares, blocked = () => false, soon = false, count = ROBO_COUNT, race = () => false,
   occupiedPie = true, claimRing = true, fleetSize = null, spawnGap = null, onDelivered = () => {}, onSpark = () => {},
-  spawnNear = () => false, shiftFleet = null, spill = false, offDuty = () => false, looks = FLEET_LOOKS,
+  spawnNear = () => false, shiftFleet = null, spill = false, offDuty = () => false, looks = FLEET_LOOKS, depot = null,
 }) {
   // Built for the biggest fleet; the race (or the shift) decides how many of them come on.
-  const built = Math.max(count, RACE.count, shiftFleet ? SHIFT_ROBOS.max : 0);
+  const built = Math.max(count, RACE.count, shiftFleet ? SHIFT_ROBOS.max : 0, depot ? SHOW : 0);
   // Timed shifts (`shiftFleet`, main.js off waves.js): the shift's own count and drive, or null
   // when there is no shift running this mode.
   const shiftNow = () => (race() && shiftFleet ? shiftFleet() : null);
@@ -235,16 +248,19 @@ export function createRoboTaxis({
       get ride() { return this.rides[0] ?? null; },
       lurch: 0, lurchV: 0, lurchSide: 1, twitch: 0, bandDown: false,
       k, rig, ring, car: null, phase: 'off', t: 0, target: null, arrived: false, fade: 0, fading: 0,
-      wait: soon ? 1 + k * 3 : k * ENTER_GAP, prefer: null, nearTries: 0, glyph: null, markAt: new THREE.Vector3(),
+      wait: soon ? 1 + k * 3 : k * (depot ? DEPOT_GAP : ENTER_GAP), prefer: null, nearTries: 0, glyph: null, markAt: new THREE.Vector3(),
     };
   });
-  const state = { robos, stolen: 0, delivered: 0, spilled: 0, clock: 0 };
+  const state = { show: null, robos, stolen: 0, delivered: 0, spilled: 0, clock: 0 };
   // Every look is built of the same few materials, so one wreck warms them all (game/vanish.js).
   if (robos.length) warmWreckOf(scene, robos[0].rig.shell, 'robotaxi');
 
   const skinFor = (robo) => (pos, quat, car) => {
     robo.rig.group.position.copy(pos);
     robo.rig.group.quaternion.copy(quat);
+    // On the depot's ramp.
+    const ramp = depot?.pitchOf(car);
+    if (ramp) robo.rig.group.quaternion.multiply(rampQuat.setFromAxisAngle(CROSS_AXIS, ramp));
     if (robo.lurch) robo.rig.group.quaternion.multiply(lurchQuat.setFromAxisAngle(LONG_AXIS, robo.lurch));
     // The wheels roll by the ground covered since the last frame (each by its own radius), forward
     // being +x, which is a turn about -z (they are drawn at the rig's scale, so the radius is too). Measured off the pose rather than v·dt so a shove rolls
@@ -301,7 +317,34 @@ export function createRoboTaxis({
       return true;
     }
     robo.nearTries = 0;
-    return place(robo, spawnAnywhere(robo));
+    return depot ? emerge(robo) : place(robo, spawnAnywhere(robo));
+  }
+
+  /** Up out of the depot and onto the street by `hand`, or by the side its first rider is on. */
+  function emerge(robo, hand = null) {
+    if (!depot.roomBelow()) return false;
+    // Anywhere there is a gap for it, and off it again before anybody sees: on the ramp it has no lane.
+    const car = traffic.enterGuest(traffic.taxi, { isTruck: false, rings: 24, clearance: 0 });
+    if (!car) return false;
+    place(robo, car);
+    depot.leave(car, hand ?? sideFor(), () => setPhase(robo, state.show ? 'show' : 'hunt'));
+    robo.phase = 'emerge';
+    robo.fade = 1;
+    robo.fading = 0;
+    // `place` stood it on the road for the frame before the traffic model next poses it.
+    robo.rig.group.position.set(car.x, car.kerbLift, car.z);
+    robo.lastPos = null;
+    return true;
+  }
+
+  /** Which way out is fewer legs to somebody waiting. */
+  function sideFor() {
+    const legs = (w) => Math.min(Infinity, ...fares.stealable({ groups: true }).map(({ pickup: { i, j } }) => {
+      const route = findRoute({ i: w.i, j: w.j, d: w.d }, { i, j }, serviceLaneCost);
+      return route ? route.length : Infinity;
+    }));
+    const [right, left] = [legs(depot.outs.right.way), legs(depot.outs.left.way)];
+    return right === left ? (rng.chance(0.5) ? 'right' : 'left') : right < left ? 'right' : 'left';
   }
 
   function spawnBeside(robo) {
@@ -691,7 +734,7 @@ export function createRoboTaxis({
   /** Rammed: stand still for DOWN_SECONDS, letting go of any claim. See DOWN_SECONDS. */
   function disable(car, seconds = DOWN_SECONDS) {
     const robo = robos.find((r) => r.car === car);
-    if (!robo || (car.crashed && !car.flat) || robo.phase === 'off' || robo.phase === 'leaving') return false;
+    if (!robo || (car.crashed && !car.flat) || robo.phase === 'off' || (robo.phase === 'leaving' && !depot) || car.staged) return false;
     // Hit again while down: the clock starts over, the way a second ram should read.
     // Everybody aboard, or on their way in, tumbles out for the taxi to take.
     spillAll(robo, car);
@@ -728,16 +771,77 @@ export function createRoboTaxis({
     setPhase(robo, robo.resume ?? 'hunt');
   }
 
-  /** One too many for the ride share: fade out where it is, then off the road. */
+  /** One too many for the shift (or the ride share): home to the depot, or with none in town fade out where it is. */
   function leave(robo) {
     robo.target = null;
     robo.car.route = [];
     robo.car.routeConsumed = false;
     robo.phase = 'leaving';
-    robo.fading = -1;
+    robo.t = 0;
+    if (!depot) robo.fading = -1;
+  }
+
+  /** On its way home: `homing` once it has turned in, when there is no more calling it back. */
+  function leaving(robo) {
+    if (!depot) {
+      wander(robo);
+      if (robo.fade === 0) retire(robo);
+      return;
+    }
+    const { car } = robo;
+    if (!surplus(robo)) { car.roadblock = 0; setPhase(robo, 'hunt'); return; }
+    if (depot.home(car, () => retire(robo))) { robo.phase = 'homing'; return; }
+    // Something has kept it from getting there. Nobody is looking, so it is there now.
+    if (robo.t > HOME_MAX && Math.hypot(car.x - traffic.taxi.x, car.z - traffic.taxi.z) > HOME_UNSEEN) retire(robo);
+  }
+
+  /**
+   * The scene a shift's first robo-taxis come on with (Tyler, 2027-01-01: "a couple of them come out of the garage and turn
+   * opposite directions, like they're going to start roaming the street"): every one of them up the ramp, left and right by
+   * turns, for main.js to point a camera at. The shift's own are the second pair out, so they are still in the street when
+   * it ends; the rest go with `endShow`, behind its cut. Nobody takes a rider while it is on.
+   */
+  function introduce() {
+    if (!depot || state.show) return false;
+    for (const robo of robos) clearOff(robo);
+    const extras = robos.filter((r) => r.k >= fleet());
+    state.show = { next: 0, order: [...extras.slice(0, 2), ...robos.filter((r) => r.k < fleet()), ...extras.slice(2)] };
+    return true;
+  }
+  function showTick() {
+    const { show } = state;
+    const robo = show.order[show.next];
+    if (robo && emerge(robo, show.next % 2 ? 'right' : 'left')) show.next += 1;
+  }
+  function endShow() {
+    if (!state.show) return;
+    state.show = null;
+    for (const robo of robos) {
+      if (robo.k >= fleet()) { if (robo.car) retire(robo); robo.wait = 0; continue; }
+      if (robo.phase === 'show') setPhase(robo, 'hunt');
+      // Not out yet: next up.
+      if (!robo.car) robo.wait = 0;
+    }
+  }
+
+  function clearOff(robo) {
+    for (const ride of robo.rides) fares.robotLose(ride);
+    robo.rides = [];
+    robo.trip = null;
+    if (robo.car) retire(robo);
+  }
+
+  /** Every one of them off the road, for Play again on the same page (main.js `resetRun`). */
+  function reset() {
+    state.show = null;
+    for (const robo of robos) {
+      clearOff(robo);
+      robo.wait = soon ? 1 : robo.k * (depot ? DEPOT_GAP : ENTER_GAP);
+    }
   }
 
   function retire(robo) {
+    depot?.drop(robo.car);
     traffic.retireGuest(robo.car);
     robo.car = null;
     robo.phase = 'off';
@@ -751,6 +855,8 @@ export function createRoboTaxis({
     ROBO_BAND_TIME.value = state.clock;
     // A new shift's drive reaches the ones already out as well as the next to arrive.
     const shift = shiftNow();
+    if (state.show) showTick();
+    depot?.update(dt);
     for (const robo of robos) {
       const car = robo.car;
       if (shift && car && !car.crashed) {
@@ -770,7 +876,7 @@ export function createRoboTaxis({
       }
       if (robo.phase === 'off') {
         const ready = (soon || fares.state.delivered >= 1) && robo.k < fleet();
-        if (ready && !blocked() && !fares.state.gameOver) {
+        if (ready && !state.show && !blocked() && !fares.state.gameOver) {
           robo.wait -= dt;
           if (robo.wait <= 0 && !spawn(robo)) robo.wait = 1;
         }
@@ -778,10 +884,10 @@ export function createRoboTaxis({
         robo.t += robo.phase === 'hunt' ? 0 : dt;
         if (robo.phase === 'down') downTick(robo, dt);
         else if (robo.car.flat) { /* Not going anywhere until it is up again. */ }
-        else if (robo.phase === 'leaving') {
-          wander(robo);
-          if (robo.fade === 0) retire(robo);
-        } else if (robo.phase === 'hunt' && !robo.rides.length && surplus(robo)) leave(robo);
+        else if (robo.phase === 'emerge' || robo.phase === 'homing') { /* The depot is driving it. */ }
+        else if (robo.phase === 'show') wander(robo);
+        else if (robo.phase === 'leaving') leaving(robo);
+        else if (robo.phase === 'hunt' && !robo.rides.length && surplus(robo)) leave(robo);
         else if (robo.phase === 'hunt') hunt(robo, dt);
         else if (robo.phase === 'board') {
           if (robo.t >= BOARD_HOLD) {
@@ -881,6 +987,9 @@ export function createRoboTaxis({
     /** The cyan lamps, for main.js to put in the bloom. */
     emissiveMeshes: robos.flatMap((r) => [r.rig.glow, r.rig.band, r.rig.ends, r.rig.arcs].filter(Boolean)),
     /** Bring every robo-taxi on now, for the probe and `__taxi`. Answers how many are on. */
+    introduce,
+    endShow,
+    reset,
     spawnAll: () => robos.filter((r) => r.car || spawn(r)).length,
     /** The traffic cars, for the probe. */
     cars: () => robos.map((r) => r.car).filter(Boolean),

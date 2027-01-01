@@ -96,6 +96,7 @@ const TOOLS = [
   { name: 'tunesave', args: ['tools/tunesave.mjs'],   pick: /(\d+\/\d+) checks passed/ },
   // The streets round the lots past the north ring road (`northRow`, city/grid.js): cars drive every one, keep off each
   // other in the junctions, and the taxi can be sent there and back.
+  { name: 'roborun', slow: 5, args: ['tools/roborun.mjs'], pick: /(\d+\/\d+) checks passed/ },
   { name: 'northrow', slow: 20, args: ['tools/northrow.mjs'], pick: /(\d+\/\d+) checks passed/ },
   // Every fare's deadline is budgeted from `estimateSeconds`, so its error is a difficulty knob
   // whether or not anyone tuned it. If this is red, the soak's numbers are measuring the drift.

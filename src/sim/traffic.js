@@ -5986,11 +5986,12 @@ export function createTraffic(
     return revived;
   }
   /** One of them, mid-run: a car the monster wheels flattened (game/rollover.js). False if there was no room for it. */
-  function reviveCar(car) {
+  function reviveCar(car, accept = null) {
     const before = cars.length;
     spawnCars(rng, 1, cars, ({ lane, s }) => {
       if (closedLanes.has(lane.id)) return false;
       const at = lane.path.at(s);
+      if (accept && !accept(at)) return false;
       return Math.hypot(at.x - taxi.x, at.z - taxi.z) >= SPAWN_CLEARANCE;
     });
     if (cars.length === before) return false;
@@ -6003,6 +6004,18 @@ export function createTraffic(
     car.yaw = dirYaw(car.d);
     car.prevSteerYaw = car.yaw;
     return true;
+  }
+
+  /**
+   * Put the ordinary cars within `r` of a spot somewhere else in town, for a scene about to cut to it
+   * (main.js `startRoboIntro`). Only behind a black: they are gone between two frames.
+   */
+  function clearAround(x, z, r) {
+    for (const car of [...cars]) {
+      if (car.isTaxi || car.guest || car.police || car.crashed || car.staged || car.flat || car.parked) continue;
+      if (Math.hypot(car.x - x, car.z - z) > r) continue;
+      for (let n = 0; n < 6 && !reviveCar(car, (at) => Math.hypot(at.x - x, at.z - z) > r + 15); n++);
+    }
   }
 
   /** Whether a flat car can drive on from where it lies: true, false for not yet, or null for one taken off the road (game/rollover.js). */
@@ -9821,7 +9834,8 @@ export function createTraffic(
     /** Called with `{ x, z, yaw, v, deck }` on the frame the taxi's hop touches down. */
     onTaxiLand: (cb) => { landListeners.push(cb); },
     wreckShell, stats,
-    reviveWrecks, flatHasRoom, unflatten,
+    reviveWrecks,
+    clearAround, flatHasRoom, unflatten,
     reviveCar,
     trimToStart,
     wearSkin,
