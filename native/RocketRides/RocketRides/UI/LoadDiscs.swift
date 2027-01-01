@@ -1,6 +1,6 @@
-// src/game/loaddiscs.js: what is in the back, the package or the food, each in a disc of its own beside the rider's
-// (UI/RidePortrait.swift) and drawn as they are: the disc in the color its drop-off wears, the black line, a top that
-// clears the disc's edge, the same way in and out. One disc is one thing to drop off, and the last in the row is the one
+// src/game/loaddiscs.js: what is in the back, the package or the food, each in a hexagon of its own beside the rider's
+// disc (UI/RidePortrait.swift) and drawn as they are: the frame in the color its drop-off wears, the black line, a top that
+// clears the frame's edge, the same way in and out. One frame is one thing to drop off, and the last in the row is the one
 // that goes. Everything aboard makes one slow turn, in step.
 //
 // The turn is the web's own picture, 72 frames of it, outline and all (`load-disc*`, baked by `tools/uiassets.mjs --only
@@ -14,6 +14,8 @@ enum LoadDiscs {
     static let BOX = RidePortrait.DISC + RidePortrait.BORDER * 2, GAP: CGFloat = 8
     /// A frame's height in points: the sheet holds a load at rest and no more.
     static let FRAME_TALL: CGFloat = 70
+    /// The hexagon, on its point: from its middle to a corner, along the middle of its 2 pt line.
+    static let HEX: CGFloat = 31
     static let WIDE = RidePortrait.DISC + RidePortrait.SIDE * 2
     static var still: Bool { UIAccessibility.isReduceMotionEnabled || UserDefaults.standard.bool(forKey: "reducedmotion") }
 
@@ -97,6 +99,33 @@ private struct LoadFlight: ViewModifier {
     }
 }
 
+/// The frame, round the middle of whatever it is given. Its points stand 4 pt over and under `BOX`.
+private struct LoadHex: Shape {
+    var r: CGFloat
+    func path(in box: CGRect) -> Path {
+        var p = Path()
+        p.addLines((0..<6).map { i in
+            let a = CGFloat.pi / 2 + CGFloat(i) * .pi / 3
+            return CGPoint(x: box.midX + r * cos(a), y: box.midY + r * sin(a))
+        })
+        p.closeSubpath()
+        return p
+    }
+}
+/// loaddiscs.js `hexCrop`: open above the hexagon's middle, inside its line below. `lift` higher while the load hops.
+private struct HexCrop: Shape {
+    var lift: CGFloat
+    func path(in r: CGRect) -> Path {
+        let R = LoadDiscs.HEX - 2 / sqrt(3), half = R * sqrt(3) / 2, x = r.midX, y = r.maxY - RidePortrait.DISC / 2
+        var p = Path()
+        p.addLines([CGPoint(x: r.minX, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: y - lift),
+                    CGPoint(x: x + half, y: y - lift), CGPoint(x: x + half, y: y + R / 2), CGPoint(x: x, y: y + R),
+                    CGPoint(x: x - half, y: y + R / 2), CGPoint(x: x - half, y: y - lift), CGPoint(x: r.minX, y: y - lift)])
+        p.closeSubpath()
+        return p
+    }
+}
+
 private struct LoadDisc: View {
     var load: LoadDiscs.Load
     private static let color = Color(hex: UInt32(OpeningData.shared.parcelColor.dropFirst(), radix: 16) ?? 0x22C3D6)
@@ -117,14 +146,14 @@ private struct LoadDisc: View {
         let lift = out.map(RidePortrait.exitLift) ?? 0
         let turns = still ? 0 : max(0, now - load.opened) / CargoSpin.SPIN
         return ZStack(alignment: .bottom) {
-            Circle().fill(.black).frame(width: LoadDiscs.BOX, height: LoadDiscs.BOX)
+            LoadHex(r: LoadDiscs.HEX).stroke(.black, style: StrokeStyle(lineWidth: 2, lineJoin: .round)).background(LoadHex(r: LoadDiscs.HEX).fill(Self.color))
+                .frame(width: LoadDiscs.BOX, height: LoadDiscs.BOX)
                 .shadow(color: Color(rgb: 20, 40, 55, 0.65), radius: 3, x: 0, y: 2)
-            Circle().fill(Self.color).frame(width: RidePortrait.DISC, height: RidePortrait.DISC).padding(.bottom, b)
             frame(turns * Double(CargoSpin.FRAMES))
                 .frame(width: LoadDiscs.WIDE, height: LoadDiscs.FRAME_TALL)
                 .offset(y: -CGFloat((up - 1 + lift) * hop))
                 .frame(width: LoadDiscs.WIDE, height: RidePortrait.TALL, alignment: .bottom)
-                .clipShape(DiscCrop(lift: CGFloat(max(0, lift) * hop)))
+                .clipShape(HexCrop(lift: CGFloat(max(0, lift) * hop)))
                 .padding(.bottom, b)
         }
         .frame(width: LoadDiscs.BOX, height: LoadDiscs.BOX, alignment: .bottom)

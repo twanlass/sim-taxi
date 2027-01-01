@@ -889,10 +889,11 @@
       #ride-chip .ride-disc { position: relative; box-sizing: content-box; height: 52px; border: 2px solid #000; border-radius: 28px; }
       #ride-chip .ride-disc canvas { position: absolute; bottom: 0; display: block; }
       @media (prefers-reduced-motion: reduce) { #ride-chip.is-on, #cargo-chip .load-disc { animation: none; } }
-      /* A load in the rider's kind of disc, one for each thing to drop off (game/loaddiscs.js). */
+      /* A load in a hexagon the size of the rider's disc, one for each thing to drop off (game/loaddiscs.js). */
       #cargo-dock #cargo-chip.is-discs { display: flex; width: auto; height: auto; min-width: 42px; min-height: 42px; opacity: 1; transform: none; transition: none; pointer-events: none; }
-      #cargo-chip .load-disc { position: relative; flex: none; box-sizing: content-box; width: 52px; height: 52px; border: 2px solid #000; border-radius: 28px; animation: item-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); transition: margin-left 0.3s ease-out; }
+      #cargo-chip .load-disc { position: relative; flex: none; box-sizing: content-box; width: 52px; height: 52px; border: 2px solid transparent; animation: item-in 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); transition: margin-left 0.3s ease-out; }
       #cargo-chip .load-disc.is-flying { animation: none; }
+      #cargo-chip .load-disc svg { position: absolute; left: -2px; top: -2px; width: 56px; height: 56px; overflow: visible; }
       #cargo-chip .load-disc div { position: absolute; bottom: 0; }
       #cargo-chip .load-disc canvas { display: block; width: 100%; height: 100%; }
       @media (orientation: landscape) { body.steer-stick #cargo-chip.is-discs { margin: -7px 0; } }

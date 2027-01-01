@@ -1,10 +1,14 @@
 /**
- * What is in the back: the package, or the food, each in a disc of its own beside the rider's (game/ridechip.js).
+ * What is in the back: the package, or the food, each in a hexagon of its own beside the rider's disc (game/ridechip.js).
  *
  * Tyler, 2026-12-30, over the bare 42px load that stood there: "we should render boxes and food like our rider avatars;
- * create consistency", and for the lunch rush "render 5 orders here". So a load wears what a rider does: the disc in the
- * color its drop-off wears, the black line, light that never changes, a top over the disc's edge, and the same way in and
- * out (`exitLift`, `exitDisc`). One disc is one thing to drop off, and the last in the row is the one that goes.
+ * create consistency", and for the lunch rush "render 5 orders here". So a load wears what a rider does: the frame in the
+ * color its drop-off wears, the black line, light that never changes, a top over the frame's edge, and the same way in and
+ * out (`exitLift`, `exitDisc`). One frame is one thing to drop off, and the last in the row is the one that goes.
+ *
+ * The frame was the riders' circle first, and a round bun on a round disc had no outline of its own (Tyler, 2026-12-30:
+ * "maybe we need diff frame shapes to make the burger and donuts standout nicely in silhouette"). He picked the hexagon
+ * from six drawn side by side: round is a person, six-sided is a delivery.
  *
  * It is the burger or the donut alone, without the drink its order has on the corner, and everything aboard makes one slow
  * turn in step. Each turned its own way at first, and five burgers doing that was noise (Tyler, same day: "have them all
@@ -22,7 +26,7 @@ import { VIEW_DIR } from './camera.js';
 import { PARCEL_COLOR } from './urgency.js';
 import { over } from '../geometry/blockmoves.js';
 import {
-  DISC, RISE, SIDE, TALL, LINE_PX, ENTER, EXIT, exitDisc, exitLift, discCrop, addPortraitLights,
+  DISC, RISE, SIDE, TALL, LINE_PX, ENTER, EXIT, exitDisc, exitLift, addPortraitLights,
 } from './ridechip.js';
 
 /** One load's picture, CSS px: the disc and the room either side of it, as a rider's. */
@@ -41,6 +45,22 @@ const GAP = 8;
 const SPIN_MS = 20000;
 const FRAME_MS = 1000 / 31;
 const BOX = DISC + 4;
+/** The hexagon, standing on a point: from its middle to a corner, along the middle of its 2px line. Its flat sides come out
+ *  as far apart as the disc is wide, so the row is spaced as it was, and the points stand 4 px over and under it. */
+const HEX = 31;
+const hexPoints = (r, cx, cy) => Array.from({ length: 6 }, (_, i) => {
+  const a = Math.PI / 2 + (i * Math.PI) / 3;
+  return `${(cx + r * Math.cos(a)).toFixed(2)},${(cy + r * Math.sin(a)).toFixed(2)}`;
+});
+const FRAME = `<svg viewBox="0 0 ${BOX} ${BOX}" aria-hidden="true"><polygon points="${hexPoints(HEX, BOX / 2, BOX / 2).join(' ')}" stroke="#000" stroke-width="2" stroke-linejoin="round"/></svg>`;
+/** `discCrop` for the hexagon: open above its middle, inside its line below. `lift` higher while the load hops. */
+function hexCrop(lift) {
+  const r = HEX - 2 / Math.sqrt(3);
+  const half = (r * Math.sqrt(3)) / 2;
+  const cx = WIDE / 2;
+  const at = TALL - DISC / 2;
+  return `path('M0 0H${WIDE}V${at - lift}H${cx + half}V${at + r / 2}L${cx} ${at + r}L${cx - half} ${at + r / 2}V${at - lift}H0Z')`;
+}
 
 /** `draw(kind, turn)`: that load `turn` radians round, on the one canvas it gives back, `WIDE` by `TALL` at `ratio` (baked
  *  for the app by tools/uiassets.mjs). */
@@ -121,7 +141,8 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
   function add(kind) {
     const disc = document.createElement('div');
     disc.className = 'load-disc';
-    disc.style.backgroundColor = `#${PARCEL_COLOR.getHexString()}`;
+    disc.innerHTML = FRAME;
+    disc.firstChild.style.fill = `#${PARCEL_COLOR.getHexString()}`;
     const crop = document.createElement('div');
     Object.assign(crop.style, { width: `${WIDE}px`, height: `${TALL}px`, left: `${-SIDE}px` });
     const picture = document.createElement('canvas');
@@ -195,14 +216,14 @@ export function createLoadDiscs(el, { flight: FLIGHT }) {
     if (l.left === null) {
       l.home = calm || t >= ENTER;
       l.picture.style.transform = l.home ? '' : `translateY(${(1 - over(t / ENTER)) * (DISC + RISE)}px)`;
-      l.crop.style.clipPath = discCrop(DISC, 0);
+      l.crop.style.clipPath = hexCrop(0);
       return;
     }
     const out = (now - l.left) / 1000;
     const lift = exitLift(out) * (DISC + RISE);
     const size = exitDisc(out);
     l.picture.style.transform = `translateY(${-lift}px)`;
-    l.crop.style.clipPath = discCrop(DISC, Math.max(0, lift));
+    l.crop.style.clipPath = hexCrop(Math.max(0, lift));
     l.disc.style.transform = `scale(${size})`;
     // The room it had goes with it, for whatever comes up behind.
     l.disc.style.marginRight = `${-(BOX + gap) * Math.max(0, 1 - size)}px`;

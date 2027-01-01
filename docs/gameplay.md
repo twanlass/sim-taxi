@@ -5391,17 +5391,20 @@ the corner it was standing on**. A parcel on the car's deck was about four pixel
 says *where* and not *what*.
 
 It is drawn as [the rider aboard](#what-the-taxi-is-carrying) is (Tyler, 2026-12-30: "we should render boxes and food like
-our rider avatars; create consistency"): the same 52px disc in the color its drop-off wears, the same black line round the
-disc and the load, the same light whatever the hour, a top that clears the disc's edge, and the same way in and out.
+our rider avatars; create consistency"): a frame in the color its drop-off wears, the same black line round the frame and
+the load, the same light whatever the hour, a top that clears the frame's edge, and the same way in and out.
 
-- **A disc is one thing to drop off.** A lunch rush has five in a row ("render 5 orders here"), each coming up as its order
+- **The frame is a hexagon**, as wide as the riders' disc and standing on a point: round is a person, six-sided is a
+  delivery. A round bun on a round disc had no outline of its own (Tyler, 2026-12-30: "maybe we need diff frame shapes to
+  make the burger and donuts standout nicely in silhouette"); he picked it from six drawn side by side.
+- **A frame is one thing to drop off.** A lunch rush has five in a row ("render 5 orders here"), each coming up as its order
   flies in at the window, and the last in the row goes with each one handed over, so the rest stand still. 8px apart, and
   closer where the phone is too narrow to keep the row off the brake: they touch on a 667px one.
 - **One slow turn, in step**: once round in 20 s, everything aboard facing the same way. Five burgers each turning their own
   way was noise (Tyler, 2026-12-30: "have them all animate slowly in the same direction", which he picked over standing
   still). In step they are one picture, so one small WebGL drawing (`createLoadDrawer`, from the real mesh) 30 times a second
   does for the row, and a hop only moves it. Under `prefers-reduced-motion` they are still.
-- **The burger breaks the circle**: 59 px wide with its middle 11 px over the disc's, and smooth (36 sides here, the
+- **The burger breaks the frame**: 59 px wide with its middle 11 px over the frame's, and smooth (36 sides here, the
   drive-through sign keeps its 12). Tyler, 2026-12-30: "burger isn't breaking the silhouette of the circle frame enough".
 - **The burger or the donut alone.** The order on the corner has a drink beside it; at 52px the two were one busy shape.
 - **It slides in the way the box left** (`flyIn`); a load with nothing to come from pops up as a rider does. Taps go through
