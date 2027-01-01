@@ -2079,3 +2079,15 @@ unbroken move: with nothing to arrive at on the car, the box has one destination
   across town, and a sign error is one sliding in from the opposite side. The smoke run pins
   `prefers-reduced-motion: no-preference` through CDP for that check, or a headless build answering
   `reduce` would quietly be asserting the fallback.
+
+## Two photographers
+
+Until 2027-01-01 a celebrity brought two black cars, which came on only once the star was in the taxi and, by
+`enterGuest`'s own default, at least 50 units off. On the live map with a dozen cars out they took about ten
+seconds to arrive and there was under one within a block of the taxi for most of a ride, firing single flashes:
+"It's not like super clear ... it needs to be super obvious" (Tyler). Speed was not what held them back (a
+chase share of 1.1 in place of 0.7 moved nothing); where they started was. Four cars already round the kerb put
+all four in a phone's landscape frame at the pickup on most rides, and three or more for 91% of a cruising one.
+`?paparazzi=classic` is the old pair. Neither pair nor the first cut of the four had front wheels on the web:
+`carGeometry()` carries the rear ones only, as the front pair steers, and nobody had drawn the others. And that first
+cut stood the photographer up through the roof; Tyler asked for a side window the same day.

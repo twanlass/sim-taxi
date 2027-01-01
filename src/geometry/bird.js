@@ -54,19 +54,22 @@ function box(w, h, d, x, y, z, name) {
   return bakeColor(geometry, color(name));
 }
 
+/** Which palette names a bird's parts wear: the street pigeon's. The rooftop loft's (game/pigeonkeeper.js) are white. */
+const STREET = Object.freeze({ body: 'birdBody', wing: 'birdWing', head: 'birdPale', hard: 'birdBill' });
+
 /**
  * Body, head, tail and legs as one merged geometry — none of it articulates. The peck and the
  * waddle are rotations of the whole body about its own origin, which is what a pecking bird
  * actually does: the tail comes up as the bill goes down.
  */
-export function birdBodyGeometry() {
+export function birdBodyGeometry(coat = STREET) {
   const parts = [
     // Torso, then a tapering rear the tail hangs off. Two boxes stepping down is the whole body,
     // the same way three make up the aeroplane's fuselage.
-    box(0.40, 0.24, 0.22, 0.02, 0, 0, 'birdBody'),
-    box(0.20, 0.15, 0.15, -0.28, 0.01, 0, 'birdBody'),
+    box(0.40, 0.24, 0.22, 0.02, 0, 0, coat.body),
+    box(0.20, 0.15, 0.15, -0.28, 0.01, 0, coat.body),
     // Tail: flat, and tilted nose-down a touch so it reads as a fan rather than a plank.
-    box(0.26, 0.045, 0.17, -0.50, 0.04, 0, 'birdWing'),
+    box(0.26, 0.045, 0.17, -0.50, 0.04, 0, coat.wing),
 
     // Head sits forward and up on no visible neck — at seven pixels a neck is a gap, not a part.
     //
@@ -75,16 +78,16 @@ export function birdBodyGeometry() {
     // it is facing that way" from a framing where the flanks are barely in shot. The first attempt
     // put the pale patch on the breast, which is correct for a pigeon and completely invisible
     // here: its top sat under the torso's, so from above every bird was a featureless dark pebble.
-    box(0.15, 0.16, 0.15, 0.26, 0.14, 0, 'birdPale'),
-    box(0.12, 0.05, 0.05, 0.39, 0.13, 0, 'birdBill'),
+    box(0.15, 0.16, 0.15, 0.26, 0.14, 0, coat.head),
+    box(0.12, 0.05, 0.05, 0.39, 0.13, 0, coat.hard),
   ];
 
   // Legs and feet. Two pixels of each at play zoom, and worth having anyway: without them the body
   // sits *on* the grass rather than standing on it, which is the difference between a bird and a
   // stone. They are the bill's colour rather than their own — one dark for every hard part.
   for (const side of [-1, 1]) {
-    parts.push(box(0.035, 0.18, 0.035, 0, -0.21, side * 0.055, 'birdBill'));
-    parts.push(box(0.09, 0.03, 0.07, 0.02, -0.315, side * 0.055, 'birdBill'));
+    parts.push(box(0.035, 0.18, 0.035, 0, -0.21, side * 0.055, coat.hard));
+    parts.push(box(0.09, 0.03, 0.07, 0.02, -0.315, side * 0.055, coat.hard));
   }
 
   const merged = mergeGeometries(parts, false);
@@ -101,10 +104,10 @@ export function birdBodyGeometry() {
  *
  * @param side  +1 for the right wing, -1 for the left
  */
-export function birdWingGeometry(side) {
+export function birdWingGeometry(side, coat = STREET) {
   const parts = [
-    box(0.30, 0.035, 0.34, 0, 0, side * 0.17, 'birdWing'),
-    box(0.21, 0.030, 0.30, -0.055, 0, side * 0.47, 'birdWing'),
+    box(0.30, 0.035, 0.34, 0, 0, side * 0.17, coat.wing),
+    box(0.21, 0.030, 0.30, -0.055, 0, side * 0.47, coat.wing),
   ];
   const merged = mergeGeometries(parts, false);
   parts.forEach((part) => part.dispose());

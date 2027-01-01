@@ -430,7 +430,8 @@ const SCENARIOS = [
   // every so many seconds a combo move lands (`moveLanded`) or the rider aboard is tipped (`tipAboard`).
   { name: 'special', run: 61, mode: 'timed', start: 6, bank: 'off', hop: 0.4, pick: 0, seconds: 700, move: 11, reset: true },
   { name: 'special-group', run: 62, mode: 'timed', special: 'group', bank: 'off', hop: 0.5, pick: 1, seconds: 420, reset: true },
-  { name: 'special-thrill', run: 63, mode: 'timed', special: 'thrill', bank: 'off', hop: 0.6, pick: 0, seconds: 420, move: 13, reset: true },
+  { name: 'special-thrill', run: 63, mode: 'timed', special: 'thrill', chromies: true, bank: 'off', hop: 0.6, pick: 0, seconds: 420, move: 13, reset: true },
+  { name: 'special-smash', run: 66, mode: 'timed', special: 'thrill', bank: 'off', hop: 0.6, pick: 0, seconds: 420, move: 4, reset: true },
   { name: 'special-bored', run: 64, mode: 'timed', special: 'thrill', bank: 'off', hop: 0.9, pick: 2, seconds: 420, nap: [70, 60], reset: true },
   { name: 'special-celeb', run: 65, mode: 'timed', special: 'celeb', bank: 'off', hop: 0.8, pick: 0, seconds: 420, move: 9, reset: true },
   { name: 'special-crash', run: 66, mode: 'timed', special: 'group', bank: 'off', hop: 0.7, pick: 0, seconds: 120, crashAt: 47, reset: true },
@@ -539,6 +540,7 @@ for (const sc of SCENARIOS) {
     luggageRng: makeRng(sc.run + 58),
     specialRng: makeRng(sc.run + 59),
     forceSpecial: sc.special ?? null,
+    chromies: () => Boolean(sc.chromies),
   });
   if (sc.mode === 'story') fares.setShift(sc.shift, sc.target);
   fares.setSteered(!sc.unsteered);
@@ -582,7 +584,9 @@ for (const sc of SCENARIOS) {
     }
     if (sc.move && n > 0 && n % Math.round(sc.move / DT) === 0) {
       const k = n / Math.round(sc.move / DT);
-      const key = ['drift', 'launch', 'uturn', 'megaair'][k % 4];
+      const keys = sc.name === 'special-smash' ? ['drift', 'launch', 'smash', 'megaair', 'smash', 'smash']
+        : ['drift', 'launch', 'uturn', 'megaair', 'smash'];
+      const key = keys[k % keys.length];
       notes.push(['move', key, fares.moveLanded(key)]);
       if (k % 3 === 0) notes.push(['tip', r(fares.tipAboard(1.5))]);
     }
@@ -660,7 +664,7 @@ for (const sc of SCENARIOS) {
         patience: r(f.patience), luggage: f.luggage ?? null, checkpoints: f.checkpoints ? f.checkpoints.map(spot) : null,
         beat: f.beat ? [f.beat.kind, r(f.beat.secs)] : null, beatSpent: Boolean(f.beatSpent), boarding: r(f.boarding),
         ridingFor: r(f.ridingFor ?? 0), side: f.boardingSide ?? null, color: hex(fares.colorOf(f)),
-        special: f.special ? [f.special, f.party, f.thrill?.key ?? null, f.veiled, r(f.thrillLeft ?? 0), r(f.tip ?? 0)] : null,
+        special: f.special ? [f.special, f.party, f.thrill?.key ?? null, f.veiled, f.thrillDone, r(f.thrillLeft ?? 0), r(f.tip ?? 0)] : null,
       }));
       row.api = {
         carrying: idx(fares.carrying()), waiting: idx(fares.waiting()), all: fares.waitingAll().map(idx), concealed: fares.concealed(),

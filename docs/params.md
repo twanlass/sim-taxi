@@ -135,6 +135,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?shopride=classic` | The Shop button goes through black straight into the garage, without the shot of the taxi driving in at the door | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?nearmiss=classic` | A shift missed by one drop-off within reach ends like any other miss, without the slow motion that shows the taxi stopping just short of the ring and says how many feet it was | | ported | [gameplay.md](gameplay.md#survival-waves) |
 | `?wavebreak=classic` | Arcade survival without the break between waves: a 4 s beat with no new riders while every clock keeps running, a small "Shift N" pop instead of the clear and start cards, and no countdown on the HUD | | ported | [gameplay.md](gameplay.md#survival-waves) |
+| `?paparazzi=classic` | The celebrity's two black cars that come on after the pickup, with nobody out of the window and single flashes, in place of four that mob the star at the kerb | `PAPARAZZI=classic` | ported | [gameplay.md](gameplay.md#special-riders) |
 | `?specialriders=classic` | Arcade's timed shifts without special riders: no group fares, thrill seekers or celebrities (same as `?special=off`) | `SPECIAL=off` | ported | [gameplay.md](gameplay.md#special-riders) |
 | `?riderpin=classic` | An ordinary rider in Arcade's timed shifts wears the pie, always full, instead of one green head, and an occupied robo-taxi a cyan pie instead of teal heads | `RIDERPIN=` | ported | [gameplay.md](gameplay.md#special-riders) |
 | `?riderchip=classic` | The rider aboard as the flat green head (or heads, bolt, star) beside the stick, instead of a live portrait of them | | ported | [gameplay.md](gameplay.md#what-the-taxi-is-carrying) |
@@ -162,6 +163,7 @@ day it lands. The rows that predate the native port (2026-12-14) were set from i
 | `?robotaxiad=classic` | The robo-taxi billboard is the old lamp-lit paper poster, MONDAY, instead of the glowing AUTO MATE board with a car on it | | web only | [city.md](city.md#the-rooftop-billboard) |
 | `?moviead=classic` | The action movie's billboard is the old lamp-lit Dub Burger poster instead of the glowing NO BRAKES 2 board with its hero and explosion | | web only | [city.md](city.md#the-rooftop-billboard) |
 | `?crane=classic` | No construction crane: the mid-rise it stands on keeps a plain roof | | ported | [city.md](city.md#the-construction-crane) |
+| `?pigeons=classic` | No rooftop pigeon shed, keeper or flock (the app keeps the empty shed) | #1205 | ported | [city.md](city.md#the-pigeon-keeper) |
 | `?crane=shadow` | The crane's moving parts (jib, trolley, rope, beam) cast shadows too; by default only the storey and mast do | | n/a | [city.md](city.md#the-construction-crane) |
 | `?vetopen=word` | The vet's OPEN sign spells the word in red neon letters inside its blue frame, instead of one red bar | | n/a | [city.md](city.md#the-vet-clinic) |
 | `?roofs=classic` | Solid flat roof caps, with no lip and no sunk deck | #511 | ported | [city.md](city.md) |

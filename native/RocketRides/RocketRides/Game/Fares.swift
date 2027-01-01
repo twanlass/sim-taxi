@@ -454,6 +454,8 @@ final class Fare {
     var thrill: ThrillMove? = nil
     var veiled = false
     var thrillLeft = 0.0
+    /// How many times the move has landed so far, of its `need`.
+    var thrillDone = 0
     var tip = 0.0
     // The robber.
     var robber = false

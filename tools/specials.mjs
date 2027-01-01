@@ -21,10 +21,12 @@
 import * as THREE from 'three';
 import { glyphPartGeometries, GLYPH_KINDS } from '../src/geometry/riderglyph.js';
 import {
-  createSpecialRiders, perShift, SPECIAL_FROM_SHIFT, SPECIAL_AFTER, KINDS, THRILL_PATIENCE, THRILL_TIP,
+  createSpecialRiders, perShift, SPECIAL_FROM_SHIFT, SPECIAL_AFTER, KINDS, THRILL_PATIENCE, THRILL_TIP, THRILL_MOVES, THRILL_SMASHES,
   markOf, CELEB_TIP, PLAIN_MARK,
 } from '../src/game/specialriders.js';
+import { priceFor } from '../src/game/fares.js';
 import { createPaparazzi, PAP_CARS, LOSE_TIME, SHOOT_DIST } from '../src/game/paparazzi.js';
+import { kerbFor } from '../src/game/fares.js';
 import { createWaves, shiftClockFor } from '../src/game/waves.js';
 import { nativeLayout } from './nativelayout.mjs';
 import { findRoute, planOrigin } from '../src/game/route.js';
@@ -35,6 +37,8 @@ import { play } from './autoplay.mjs';
 
 let passed = 0;
 let total = 0;
+/** The celebrity at the kerb, as main.js hands them to the photographers. */
+const star = (fares) => fares.state.fares.find((f) => f.special === 'celeb' && f.stage === 'waiting') ?? null;
 function check(name, ok, detail = '') {
   total += 1;
   if (ok) passed += 1;
@@ -142,6 +146,14 @@ check('every special kind has a mark', KINDS.every((k) => markOf({ special: k, p
   check('never with no waves (Story, classic)', specials.draw({ wave: null, first: false, board: [] }) === null);
 }
 
+{
+  const specials = createSpecialRiders({ rng: makeRng(7), forced: null, off: false });
+  const asks = (chromies) => [...new Set(Array.from({ length: 60 }, () => specials.thrillMove({ chromies }).key))].sort().join(' ');
+  check('a thrill seeker asks for a Big Air or a smash', asks(false) === 'launch smash', asks(false));
+  check('and for a drift too once the taxi has the Chromies', asks(true) === 'drift launch smash', asks(true));
+  check('the smash takes several', THRILL_MOVES.find((m) => m.key === 'smash').need === THRILL_SMASHES && THRILL_SMASHES > 1, `${THRILL_SMASHES}`);
+}
+
 // --- Rides ------------------------------------------------------------------------------------
 // These are about the ride, so the shift never gets to 0:00 under one: the buzzer takes whoever is
 // aboard (game/fares.js), and a ride cut off there says nothing about its rider.
@@ -150,7 +162,7 @@ const holdClock = (waves) => {
 };
 function ride(kind, seed, { land = false } = {}) {
   const waves = createWaves({ timed: true });
-  const seen = { picked: [], delivered: [], gaveUp: 0, landed: 0, deliveredWhileVeiled: 0, quota: [], wore: new Set() };
+  const seen = { picked: [], delivered: [], gaveUp: 0, landed: 0, stops: 0, deliveredWhileVeiled: 0, quota: [], wore: new Set(), early: 0, asked: new Set() };
   let veiledSince = null;
   let landAt = null;
   play(900 + seed, 3000 + seed, {
@@ -167,6 +179,7 @@ function ride(kind, seed, { land = false } = {}) {
           if (fare.veiled) veiledSince = elapsed;
           if (land) landAt = elapsed + 5;
         }
+        if (type === 'delivered') seen.stops += 1;
         if (type === 'delivered' && fare.special) {
           if (fare.veiled) seen.deliveredWhileVeiled += 1;
           seen.delivered.push({ fare, before: seen.quota.at(-1) ?? null, after: waves.state.cleared });
@@ -177,7 +190,13 @@ function ride(kind, seed, { land = false } = {}) {
       if (events.length) seen.quota.push(waves.state.cleared);
       if (landAt !== null && elapsed >= landAt) {
         landAt = null;
-        fares.moveLanded(fares.carrying()?.thrill?.accepts[0] ?? 'none');
+        const fare = fares.carrying();
+        const move = fare?.thrill;
+        // One short of what they asked for is not it.
+        for (let k = 1; k < (move?.need ?? 1); k++) fares.moveLanded(move.accepts[0]);
+        if (move && !fare.veiled) seen.early += 1;
+        if (move) seen.asked.add(move.key);
+        fares.moveLanded(move?.accepts[0] ?? 'none');
       }
     },
   });
@@ -188,14 +207,18 @@ function ride(kind, seed, { land = false } = {}) {
   let counted = 0;
   let paid = 0;
   let groups = 0;
+  let stops = 0;
+  let quota = 0;
   const wore = new Set();
   for (let k = 0; k < 3; k++) {
     const seen = ride('group', k);
+    stops += seen.stops - 1;   // the tutorial fare starts the clock and counts for nothing
+    quota += seen.quota.at(-1);
     seen.wore.forEach((w) => wore.add(w));
     for (const { fare } of seen.delivered) {
       groups += 1;
       if (fare.party >= 2 && fare.party <= 3) counted += 1;
-      if (fare.basePay % fare.party === 0) paid += 1;
+      if (fare.basePay === Math.round(priceFor(fare.pickup, fare.dropoff) * { 2: 1.5, 3: 3 }[fare.party])) paid += 1;
     }
   }
   check('group fares get picked up and dropped off', groups > 0, `${groups} groups`);
@@ -203,14 +226,8 @@ function ride(kind, seed, { land = false } = {}) {
     wore.has('plain:group1') && [...wore].every((w) => ['plain:group1', 'group2:group2', 'group3:group3'].includes(w)),
     [...wore].join(' '));
   check('every group is 2 or 3 riders', counted === groups, `${counted}/${groups}`);
-  check('a group pays per seat', paid === groups, `${paid}/${groups}`);
-}
-{
-  // The quota side, without the drive: a group of three's drop-off is three toward the shift.
-  const waves = createWaves({ timed: true });
-  waves.delivered({ margin: 1, elapsed: 0 });   // the tutorial fare starts the clock
-  waves.delivered({ margin: 1, elapsed: 1, count: 3 });
-  check('a group of three counts three toward the quota', waves.state.cleared === 3, `${waves.state.cleared}`);
+  check('a group counts as one drop-off toward the quota', quota === stops && groups > 1, `${quota} counted over ${stops} stops, ${groups} of them groups`);
+  check('a pair pays 1.5x and a group of three 3x', paid === groups, `${paid}/${groups}`);
 }
 {
   let picked = 0;
@@ -232,13 +249,19 @@ function ride(kind, seed, { land = false } = {}) {
 {
   let landed = 0;
   let tipped = 0;
+  let short = 0;
+  const asked = new Set();
   for (let k = 0; k < 3; k++) {
     const seen = ride('thrill', k, { land: true });
     landed += seen.landed;
+    short += seen.early;
+    seen.asked.forEach((key) => asked.add(key));
     for (const { fare } of seen.delivered) {
       if (fare.tip && Math.abs(fare.tip - Math.round((fare.basePay - fare.tip) * THRILL_TIP)) <= 1) tipped += 1;
     }
   }
+  check('and not before they have all they asked for', short === 0, `${short}`);
+  check('nobody asks for a drift without the Chromies', asked.size > 0 && !asked.has('drift'), [...asked].join(' '));
   check('landing the move names the drop-off', landed > 0, `${landed}`);
   check('and the drop-off pays the tip', tipped > 0 && tipped <= landed, `${tipped}/${landed}`);
 }
@@ -250,6 +273,7 @@ function ride(kind, seed, { land = false } = {}) {
   let long = 0;
   let picked = 0;
   let came = 0;
+  let mobbed = 0;
   let caught = 0;
   let shot = 0;
   let early = 0;
@@ -271,10 +295,10 @@ function ride(kind, seed, { land = false } = {}) {
           seen: (x, z) => Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < 40,
         });
         for (const { type, fare } of events) {
-          if (type === 'pickup' && fare.special === 'celeb' && !ride) { ride = fare; picked += 1; stats.from = elapsed; }
+          if (type === 'pickup' && fare.special === 'celeb' && !ride) { ride = fare; picked += 1; stats.from = elapsed; stats.mob = pap.cars().length; }
           if (type === 'delivered' && fare === ride) doneAt = elapsed;
         }
-        pap.update(dt, fares.carrying());
+        pap.update(dt, fares.carrying(), star(fares), star(fares) && kerbFor(star(fares)));
         if (ride && doneAt === null) {
           stats.near = Math.min(stats.near ?? Infinity, ...pap.cars().map((c) => Math.hypot(c.x - traffic.taxi.x, c.z - traffic.taxi.z)));
           stats.most = Math.max(stats.most, pap.cars().length);
@@ -287,6 +311,7 @@ function ride(kind, seed, { land = false } = {}) {
     });
     console.log(`     celebrity ${k}: ${((doneAt ?? 0) - (stats.from ?? 0)).toFixed(1)}s aboard, closest ${stats.near?.toFixed(1)}, ${stats.shots} shots`);
     if (stats.most === PAP_CARS) came += 1;
+    if (stats.mob > 0) mobbed += 1;
     // A short ride can be over before they arrive; one of LONG_RIDE or more cannot.
     if ((doneAt ?? Infinity) - stats.from >= LONG_RIDE) {
       long += 1;
@@ -299,14 +324,15 @@ function ride(kind, seed, { land = false } = {}) {
   }
   check('celebrities get picked up', picked === 5, `${picked}/5`);
   check(`and ${PAP_CARS} photographers come after them`, came === picked, `${came}/${picked}`);
+  check('some of them round the star before the pickup', mobbed === picked, `${mobbed}/${picked}`);
   check(`they catch a taxi that never boosts, on a ride of ${LONG_RIDE}s or more`, long > 0 && caught === long, `${caught}/${long}`);
   check('and take pictures', long > 0 && shot === long, `${shot}/${long}`);
   check(`never lost before one has taken a picture`, early === 0, `${early}`);
   check('they leave the road after the drop-off', gone === ended && ended > 0, `${gone}/${ended}`);
 }
 {
-  // Shaking them off pays, once: wreck both cars once they are on the taxi's tail.
-  // The first of a few runs whose celebrity rides long enough for both cars to catch up, and for the
+  // Shaking them off pays, once: wreck every car once they are on the taxi's tail.
+  // The first of a few runs whose celebrity rides long enough for them all to catch up, and for the
   // LOSE_TIME after: which one does moves with the map.
   let tip = 0;
   let calls = 0;
@@ -326,11 +352,11 @@ function ride(kind, seed, { land = false } = {}) {
           seen: (x, z) => Math.hypot(x - traffic.taxi.x, z - traffic.taxi.z) < 40,
           onLost: () => { calls += 1; value = fares.carrying()?.value ?? 0; tip = fares.tipAboard(CELEB_TIP); },
         });
-        pap.update(dt, fares.carrying());
+        pap.update(dt, fares.carrying(), star(fares), star(fares) && kerbFor(star(fares)));
         for (const c of pap.cars()) if (Math.hypot(c.x - traffic.taxi.x, c.z - traffic.taxi.z) < 20) close.add(c);
         if (!wrecked && pap.cars().length === PAP_CARS && pap.cars().every((c) => close.has(c))) {
           for (const car of pap.cars()) car.crashed = true;
-          console.log(`     wrecked both photographers at ${elapsed.toFixed(1)}s`);
+          console.log(`     wrecked every photographer at ${elapsed.toFixed(1)}s`);
           wrecked = elapsed;
         }
       },
@@ -346,13 +372,16 @@ function ride(kind, seed, { land = false } = {}) {
   nativeLayout(296);
   let flashed = 0;
   let tipped = 0;
+  const wheels = [];
+  const out = [];
   const rides = [8, 15, 24, 26, 28, 30];
   for (const n of rides) {
     const traffic = createTraffic(makeRng(100 + n), new THREE.Scene(), 24, 24, TRUCK_CHANCE, 1, CLASSIC_CHANCE);
     const { taxi } = traffic;
     const pick = makeRng(n + 5);
+    const scene = new THREE.Scene();
     const pap = createPaparazzi({
-      scene: new THREE.Scene(), traffic, rng: makeRng(n + 61),
+      scene, traffic, rng: makeRng(n + 61),
       seen: (x, z, m) => Math.abs(x - taxi.x) < SHOOT_DIST + m && Math.abs(z - taxi.z) < SHOOT_DIST + m,
       onLost: () => { tipped += 1; },
     });
@@ -369,10 +398,20 @@ function ride(kind, seed, { land = false } = {}) {
       if (parked) { taxi.s = s; taxi.v = 0; pap.update(1 / 60, fare); }
     }
     if (pap.state.shots > 0) flashed += 1;
+    for (let k = 0; k < PAP_CARS; k++) {
+      const car = scene.getObjectByName(`paparazzi-${k}`);
+      if (!car.visible) continue;
+      wheels.push(car.children.filter((o) => o.name.startsWith('paparazzi-wheel')).length);
+      const { position, rotation, scale } = scene.getObjectByName(`paparazzi-shooter-${k}`);
+      // Tipped outward, at the flank of whichever side they are on.
+      if (scale.x > 0.99) out.push(Math.abs(position.z) > 0.7 && rotation.x * position.z > 0);
+    }
   }
   // One may get away with it. Ride 26 stops in the middle of a turn, the cars lap it, and on the 23.3
   // pitch none of the laps comes nearer than 25.3 in 90 seconds.
   check(`a parked taxi is photographed (within ${SHOOT_DIST} units)`, flashed >= rides.length - 1, `${flashed}/${rides.length}`);
+  check('their cars have front wheels (the body carries the rear pair only)', wheels.length > 0 && wheels.every((w) => w === 2), `${wheels}`);
+  check('and the photographer leans out of a side window', out.length > 0 && out.every(Boolean), `${out.length}`);
   check('and never tips without driving off', tipped === 0, `${tipped}`);
 }
 
