@@ -27756,7 +27756,7 @@ let chopperOrder; // likewise
       const away = kRobos.state.robos.reduce((n, r) => n + r.rides.length, 0);
       most = Math.max(most, kerb + away);
       if (away === 2) fewest = Math.min(fewest, kerb);
-      if (fewest < 3 && kerb === 3) refilled = true;
+      if (fewest === 1 && away < 2 && kerb > 1) refilled = true;
     }
     check('shift robos: a rider driven off is not replaced until they are out again',
       townFor(4) === 3 && most === 3 && fewest === 1 && refilled && kRobos.state.stolen > 2,
