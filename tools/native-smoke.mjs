@@ -35,6 +35,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { HAPTIC_EVENTS } from '../src/util/haptics.js';
 
 // Same env overrides as tools/smoke.mjs and tools/shoot.mjs.
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -162,8 +163,7 @@ async function probe({ native, port }) {
       hapticPosted: await evalJs(`(() => {
         const seen = [];
         window.webkit = { messageHandlers: { haptics: { postMessage: (m) => seen.push(m) } } };
-        for (const e of ['pick', 'grab', 'snap', 'brake', 'loco', 'parcel-in', 'parcel-out',
-          'burger']) {
+        for (const e of ${JSON.stringify(HAPTIC_EVENTS)}) {
           window.__taxi.haptic(e);
         }
         return seen.join(',');
@@ -222,7 +222,7 @@ try {
   check('web: add-to-home-screen gate shows', web.gateShown === true);
   check('app: add-to-home-screen gate never shows', app.gateShown === false);
 
-  const HAPTICS = 'pick,grab,snap,brake,loco,parcel-in,parcel-out,burger';
+  const HAPTICS = HAPTIC_EVENTS.join(',');
   check('app: every haptic event reaches the shell, in order',
     app.hapticPosted === HAPTICS, app.hapticPosted);
   check('web: haptics stay off the bridge entirely', web.hapticPosted === '', web.hapticPosted);

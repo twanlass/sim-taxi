@@ -14,9 +14,9 @@ private let FEET = 4.0
 let nearMissOn = UserDefaults.standard.string(forKey: "nearmiss") != "classic"
 
 /// Was that one just short? The feet it was short by, or nil. `gap` is how much further the taxi had to
-/// go to have dropped its `seats` riders off.
-func feetShort(need: Int, got: Int, seats: Int, gap: Double) -> Int? {
-    if got + seats < need || gap > NEAR_GAP { return nil }
+/// go to have dropped its fare off.
+func feetShort(need: Int, got: Int, gap: Double) -> Int? {
+    if got + 1 < need || gap > NEAR_GAP { return nil }
     return max(1, Int(jsRound(gap * FEET)))
 }
 

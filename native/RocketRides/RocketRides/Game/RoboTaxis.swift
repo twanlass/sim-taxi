@@ -5,7 +5,7 @@ import simd
 // in the traffic with `car.robo` set, drawn here through `wearSkin`. While its seat is empty it
 // drives at the waiting rider it can reach soonest by road; if it stands at their corner first the
 // rider gets in (`fares.steal`) and is driven to their drop-off. Ramming one stands it down for
-// DOWN_SECONDS and pops whoever is aboard out onto the nearest free kerb (`fares.robotSpill`).
+// DOWN_SECONDS and throws whoever is aboard out onto the pavement ahead, the way the taxi was driving (`fares.robotSpill`).
 //
 // Three bodies (geometry/robofleet.js), each driving its own way (`FleetLook.style`): Blade first to the
 // rider, Arrow with a seat for a second, Prism slow and the only one that takes a group.
@@ -699,7 +699,7 @@ final class RoboTaxis {
     private func spillAll(_ robo: RoboTaxi, _ car: Car) {
         robo.trip = nil
         robo.rides = robo.rides.filter { ride in
-            let out = fares.robotSpill(ride, car) != nil
+            let out = fares.robotSpill(ride, car, traffic.taxi.yaw) != nil
             if out { state.spilled += 1 }
             return !out
         }

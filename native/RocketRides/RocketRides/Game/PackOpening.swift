@@ -13,6 +13,8 @@ final class PackOpening {
     /// Colors a scrap of foil may be: indexes into the view's list.
     static let FOILS = 6
     private static let FADE = 0.35
+    /// How much of the strip goes to each click under the finger.
+    private static let TEAR_STEP = 0.07
 
     enum Phase { case rising, tear, burst, reveal, home, over }
     struct Bit { var x, y, vx, vy, r, vr, w, h, life: Double; var foil: Int }
@@ -30,6 +32,7 @@ final class PackOpening {
     private let w: Double, h: Double, cx: Double, cy: Double, slit: Double, wide: Double
     private let calm: Bool
     private let rand: () -> Double
+    private let onFeel: (String) -> Void
     private let onPaid: () -> Void, onDone: ([DeckCard]) -> Void, onCancel: () -> Void
     private var todo: [(at: Double, run: () -> Void)] = []
     private var cutTo = 0.0
@@ -38,9 +41,10 @@ final class PackOpening {
 
     /// `onPaid` as the foil gives way: whoever is asked answers with `deal`. `onDone` when the cards have all
     /// been seen, `onCancel` for a pack put back whole.
-    init(width: Double, height: Double, pack: DeckCard, calm: Bool, rand: @escaping () -> Double,
+    init(width: Double, height: Double, pack: DeckCard, calm: Bool, rand: @escaping () -> Double, onFeel: @escaping (String) -> Void = { _ in },
          onPaid: @escaping () -> Void, onDone: @escaping ([DeckCard]) -> Void, onCancel: @escaping () -> Void) {
         w = width; h = height; self.pack = pack; self.calm = calm; self.rand = rand
+        self.onFeel = onFeel
         self.onPaid = onPaid; self.onDone = onDone; self.onCancel = onCancel
         cx = width / 2
         cy = height / 2 - 3
@@ -72,6 +76,7 @@ final class PackOpening {
         }
     }
     private func burst() {
+        onFeel("burst")
         phase = .burst
         gripped = false
         cutTo = 1
@@ -117,6 +122,7 @@ final class PackOpening {
     var low: Double { cards.isEmpty || phase == .burst ? cy + PackOpening.H / 2 * PackOpening.BIG : cy + 4 + 167 * spread.s }
     private func flip(_ c: DeckCard) {
         guard !c.turned, phase == .reveal else { return }
+        onFeel("card")
         c.turned = true
         c.z = 740
         c.vs += 1.3
@@ -167,6 +173,7 @@ final class PackOpening {
             let u = (x - (cx - wide / 2)) / wide
             let had = cutTo
             cutTo = clamp(max(cutTo, dir > 0 ? u : 1 - u), 0, 1)
+            if (cutTo / PackOpening.TEAR_STEP).rounded(.down) > (had / PackOpening.TEAR_STEP).rounded(.down) { onFeel("tear") }
             if cutTo > had { spray(cx + ((dir > 0 ? cutTo : 1 - cutTo) - 0.5) * wide, slit, Int(((cutTo - had) * 26).rounded(.up)), 260, 60, 2.4) }
             if cutTo > 0.93 { burst() }
         }

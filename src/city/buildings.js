@@ -12,6 +12,8 @@ import { chooseVetSite } from './vetclinic.js';
 import { chooseDonutSite } from './donutshop.js';
 import { chooseBillboardSite } from './billboard.js';
 import { chooseCraneSite } from './crane.js';
+import { chooseLoftSite, PIGEONS_CLASSIC } from './pigeonloft.js';
+import { planLTrain } from '../game/ltrain.js';
 import { flatironParts } from './flatiron.js';
 import {
   GLASS_RECESS, RECESS_PIER, WALLS_CLASSIC, WALL_STYLE, fillWalls as fillFacade, frameMesh, patchWalls, recessShell, stampWall,
@@ -1144,7 +1146,9 @@ function roofFurniture(parts, cx, cz, cw, cd, deck, rng, keep = []) {
       footprint(tx, tz, TANK_R * 2, TANK_R * 2);
       // Flagged on the keep-out itself: a tank is 3.3 tall, so a roof sign (the vet's dog, the donut)
       // cannot share the deck with one. The dog's head went straight through it (Tyler, 2026-11-27).
-      keep[keep.length - 1].waterTower = true;
+      const mark = keep[keep.length - 1];
+      mark.waterTower = true;
+      const from = parts.length;
 
       for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         parts.push(box(0.13, LEG_H, 0.13, tx + lx * TANK_R * 0.62, deck, tz + lz * TANK_R * 0.62,
@@ -1161,6 +1165,8 @@ function roofFurniture(parts, cx, cz, cw, cd, deck, rng, keep = []) {
       const cap = new THREE.ConeGeometry(TANK_R * 1.1, CAP_H, 8);
       cap.translate(tx, deck + LEG_H + TANK_H + CAP_H / 2, tz);
       parts.push(bakeColor(cap, color('roof')));
+      // Its own pieces, for the one roof that has it taken down again (the pigeon loft's).
+      mark.parts = parts.slice(from);
       return;
     }
   }
@@ -2138,6 +2144,25 @@ export function createBuildings(rng, blocks) {
       z0: donut.roof.cz - donut.roof.cd / 2, z1: donut.roof.cz + donut.roof.cd / 2, top: donut.roof.deck + 6.3,
     }] : [],
   });
+  // The pigeon loft (city/pigeonloft.js): a low flat roof with somebody's shed of homing pigeons on
+  // it, chosen after the crane and the same way.
+  const craneDeck = crane ? towers.find((t) => t.cx === crane.anchor.x && t.cz === crane.anchor.z)?.deck : null;
+  const lLine = planLTrain();
+  const line = [];
+  if (lLine) for (let a = lLine.from; a <= lLine.to; a += 2) line.push(lLine.world(a));
+  const loft = chooseLoftSite(towers, {
+    taken: [site, vet?.roof, donut?.roof, craneDeck, ...boardDecks].filter(Boolean), pad, billboards, crane, line,
+  });
+  // That roof's water tower comes down: it stood between the camera and the keeper. Its draws are spent
+  // already, so nothing else in the city moves.
+  if (loft && !PIGEONS_CLASSIC) {
+    for (const p of loft.cleared) {
+      const at = parts.indexOf(p);
+      if (at < 0) throw new Error('pigeon loft: the water tower is not in the building parts');
+      parts.splice(at, 1);
+      p.dispose();
+    }
+  }
 
   const count = parts.length;
   const { solid: unframed, frames } = frameMesh(parts, 'buildings');
@@ -2177,6 +2202,8 @@ export function createBuildings(rng, blocks) {
     billboards,
     // The roof the construction crane stands on, or null — see `chooseCraneSite`. Built by main.js.
     crane,
+    // The roof with the pigeon loft on it, or null: see `chooseLoftSite`. Built by main.js.
+    loft,
     // Every flat roof that is still a roof — the helipad's deck is spoken for — with the footprint
     // of what stands on it. The flocks pick their rooftop roosts from these; see `chooseRoosts` in
     // game/birds.js.

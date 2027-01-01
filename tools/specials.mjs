@@ -21,9 +21,10 @@
 import * as THREE from 'three';
 import { glyphPartGeometries, GLYPH_KINDS } from '../src/geometry/riderglyph.js';
 import {
-  createSpecialRiders, perShift, SPECIAL_FROM_SHIFT, SPECIAL_AFTER, KINDS, THRILL_PATIENCE, THRILL_TIP,
+  createSpecialRiders, perShift, SPECIAL_FROM_SHIFT, SPECIAL_AFTER, KINDS, THRILL_PATIENCE, THRILL_TIP, THRILL_MOVES, THRILL_SMASHES,
   markOf, CELEB_TIP, PLAIN_MARK,
 } from '../src/game/specialriders.js';
+import { priceFor } from '../src/game/fares.js';
 import { createPaparazzi, PAP_CARS, LOSE_TIME, SHOOT_DIST } from '../src/game/paparazzi.js';
 import { createWaves, shiftClockFor } from '../src/game/waves.js';
 import { nativeLayout } from './nativelayout.mjs';
@@ -142,6 +143,14 @@ check('every special kind has a mark', KINDS.every((k) => markOf({ special: k, p
   check('never with no waves (Story, classic)', specials.draw({ wave: null, first: false, board: [] }) === null);
 }
 
+{
+  const specials = createSpecialRiders({ rng: makeRng(7), forced: null, off: false });
+  const asks = (chromies) => [...new Set(Array.from({ length: 60 }, () => specials.thrillMove({ chromies }).key))].sort().join(' ');
+  check('a thrill seeker asks for a Big Air or a smash', asks(false) === 'launch smash', asks(false));
+  check('and for a drift too once the taxi has the Chromies', asks(true) === 'drift launch smash', asks(true));
+  check('the smash takes several', THRILL_MOVES.find((m) => m.key === 'smash').need === THRILL_SMASHES && THRILL_SMASHES > 1, `${THRILL_SMASHES}`);
+}
+
 // --- Rides ------------------------------------------------------------------------------------
 // These are about the ride, so the shift never gets to 0:00 under one: the buzzer takes whoever is
 // aboard (game/fares.js), and a ride cut off there says nothing about its rider.
@@ -150,7 +159,7 @@ const holdClock = (waves) => {
 };
 function ride(kind, seed, { land = false } = {}) {
   const waves = createWaves({ timed: true });
-  const seen = { picked: [], delivered: [], gaveUp: 0, landed: 0, deliveredWhileVeiled: 0, quota: [], wore: new Set() };
+  const seen = { picked: [], delivered: [], gaveUp: 0, landed: 0, stops: 0, deliveredWhileVeiled: 0, quota: [], wore: new Set(), early: 0, asked: new Set() };
   let veiledSince = null;
   let landAt = null;
   play(900 + seed, 3000 + seed, {
@@ -167,6 +176,7 @@ function ride(kind, seed, { land = false } = {}) {
           if (fare.veiled) veiledSince = elapsed;
           if (land) landAt = elapsed + 5;
         }
+        if (type === 'delivered') seen.stops += 1;
         if (type === 'delivered' && fare.special) {
           if (fare.veiled) seen.deliveredWhileVeiled += 1;
           seen.delivered.push({ fare, before: seen.quota.at(-1) ?? null, after: waves.state.cleared });
@@ -177,7 +187,13 @@ function ride(kind, seed, { land = false } = {}) {
       if (events.length) seen.quota.push(waves.state.cleared);
       if (landAt !== null && elapsed >= landAt) {
         landAt = null;
-        fares.moveLanded(fares.carrying()?.thrill?.accepts[0] ?? 'none');
+        const fare = fares.carrying();
+        const move = fare?.thrill;
+        // One short of what they asked for is not it.
+        for (let k = 1; k < (move?.need ?? 1); k++) fares.moveLanded(move.accepts[0]);
+        if (move && !fare.veiled) seen.early += 1;
+        if (move) seen.asked.add(move.key);
+        fares.moveLanded(move?.accepts[0] ?? 'none');
       }
     },
   });
@@ -188,14 +204,18 @@ function ride(kind, seed, { land = false } = {}) {
   let counted = 0;
   let paid = 0;
   let groups = 0;
+  let stops = 0;
+  let quota = 0;
   const wore = new Set();
   for (let k = 0; k < 3; k++) {
     const seen = ride('group', k);
+    stops += seen.stops - 1;   // the tutorial fare starts the clock and counts for nothing
+    quota += seen.quota.at(-1);
     seen.wore.forEach((w) => wore.add(w));
     for (const { fare } of seen.delivered) {
       groups += 1;
       if (fare.party >= 2 && fare.party <= 3) counted += 1;
-      if (fare.basePay % fare.party === 0) paid += 1;
+      if (fare.basePay === Math.round(priceFor(fare.pickup, fare.dropoff) * { 2: 1.5, 3: 3 }[fare.party])) paid += 1;
     }
   }
   check('group fares get picked up and dropped off', groups > 0, `${groups} groups`);
@@ -203,14 +223,8 @@ function ride(kind, seed, { land = false } = {}) {
     wore.has('plain:group1') && [...wore].every((w) => ['plain:group1', 'group2:group2', 'group3:group3'].includes(w)),
     [...wore].join(' '));
   check('every group is 2 or 3 riders', counted === groups, `${counted}/${groups}`);
-  check('a group pays per seat', paid === groups, `${paid}/${groups}`);
-}
-{
-  // The quota side, without the drive: a group of three's drop-off is three toward the shift.
-  const waves = createWaves({ timed: true });
-  waves.delivered({ margin: 1, elapsed: 0 });   // the tutorial fare starts the clock
-  waves.delivered({ margin: 1, elapsed: 1, count: 3 });
-  check('a group of three counts three toward the quota', waves.state.cleared === 3, `${waves.state.cleared}`);
+  check('a group counts as one drop-off toward the quota', quota === stops && groups > 1, `${quota} counted over ${stops} stops, ${groups} of them groups`);
+  check('a pair pays 1.5x and a group of three 3x', paid === groups, `${paid}/${groups}`);
 }
 {
   let picked = 0;
@@ -232,13 +246,19 @@ function ride(kind, seed, { land = false } = {}) {
 {
   let landed = 0;
   let tipped = 0;
+  let short = 0;
+  const asked = new Set();
   for (let k = 0; k < 3; k++) {
     const seen = ride('thrill', k, { land: true });
     landed += seen.landed;
+    short += seen.early;
+    seen.asked.forEach((key) => asked.add(key));
     for (const { fare } of seen.delivered) {
       if (fare.tip && Math.abs(fare.tip - Math.round((fare.basePay - fare.tip) * THRILL_TIP)) <= 1) tipped += 1;
     }
   }
+  check('and not before they have all they asked for', short === 0, `${short}`);
+  check('nobody asks for a drift without the Chromies', asked.size > 0 && !asked.has('drift'), [...asked].join(' '));
   check('landing the move names the drop-off', landed > 0, `${landed}`);
   check('and the drop-off pays the tip', tipped > 0 && tipped <= landed, `${tipped}/${landed}`);
 }

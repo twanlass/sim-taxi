@@ -308,13 +308,14 @@ export function createWaves({ breather = BREAK_SECONDS, holdClocks = true, timed
 
     /**
      * A drop-off. `margin` is the share of the rider's clock left on arrival, `mult` the combo
-     * multiplier it paid at; `count` is how many riders got out (timed shifts only). Returns the new wave's number when this one cleared it, else null.
+     * multiplier it paid at. A group is one drop-off (Tyler, 2027-01-01: "groups still count as 1 dropoff, they just
+     * pay more"). Returns the new wave's number when this one cleared it, else null.
      */
-    delivered({ margin, mult = 1, elapsed, count = 1 }) {
+    delivered({ margin, mult = 1, elapsed }) {
       if (timed) {
         // A new player's untimed first ride: it starts shift 1's clock and counts for nothing.
         if (state.shiftLeft === null) { state.shiftLeft = shiftClockFor(state.wave); return null; }
-        state.cleared += count;
+        state.cleared += 1;
         return null;
       }
       state.heat = clamp(state.heat + HEAT_STEP + HEAT_PER_MARGIN * (clamp(margin, 0, 1) - TARGET_MARGIN)

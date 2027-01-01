@@ -468,12 +468,14 @@ final class TaxiFx {
         let hit = max(0, min(1, (v - SPEED) / max(1e-6, boostCruise() - SPEED)))
         if big {
             onEvent(.shake(1.6))
+            haptic("land-big")
             sfx("land", gain: 1)
             sfx("crash", gain: 0.35, rate: 0.7)
             dust.burst(x, z, yaw, 30, 1.2, ring: 2.2, linger: 1.3, y: DUST_ROAD_Y + deck)
             onEvent(.shock(x: x, z: z, y: deck, yaw: yaw, speed: v))
         } else {
             onEvent(.shake(0.7 + hit * 0.3))
+            haptic("land")
             sfx("land", gain: 0.7 + hit * 0.3)
         }
         dust.burst(x, z, yaw, 14 + Int(jsRound(hit * 6)), 0.7 + hit * 0.25, y: DUST_ROAD_Y + deck)

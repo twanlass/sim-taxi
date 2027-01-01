@@ -100,6 +100,11 @@ export const impactDamage = (impact) =>
 // glances in the table above all come in under it.
 const GLANCE_STALL = 8;          // u/s of impact
 
+// A robo-taxi costs the taxi next to nothing (Tyler, 2026-12-31: "taxi should take minimal damage from ramming
+// robos"): ramming them is how a shift with robo-taxis is won (game/shiftplan.js `streetFor`), and at 24 to 37 a hit
+// three of them were the run.
+export const ROBO_DAMAGE = 4;
+
 // What a survivable hit does to the two cars. The taxi keeps under half its speed — enough that it
 // visibly *hit* something, not so much that the pill is dead under the thumb.
 //
@@ -507,7 +512,9 @@ export function createCollisions(cars, taxi, {
       // a car even though I had monster tires"). A truck still does.
       const damage = taxi.god || (taxi.monster && !other.isTruck) ? 0 : lethalPolice && other.police ? taxi.hp
         // The ram bar (game/upgrades.js) takes its share here, so every hit on a car is priced by it.
-        : armored(hitType ? impactDamage(impact) : bumpDamage(closing), taxi.armor ?? 0);
+        
+        : armored(Math.min(other.robo ? ROBO_DAMAGE : Infinity, hitType ? impactDamage(impact) : bumpDamage(closing)),
+          taxi.armor ?? 0);
       taxi.hp = Math.max(0, taxi.hp - damage);
       if (taxi.hp > 0) {
         bump(other, closing, damage, pen.cx, pen.cz, pen, impact);

@@ -75,6 +75,7 @@ src/
     hydrants.js         the fire hydrants the taxi knocks off, and the water; city/hydrants.js places them
     boxspill.js         a rammed box truck's doors burst open and crates pour out, more for a harder hit
     birds.js            the flocks: walk the grass or a rooftop roost, startled up by the taxi, come back; two per city
+    pigeonkeeper.js     the rooftop pigeon keeper and the flock they send up; city/pigeonloft.js picks the roof
     neighbors.js        the people who are only passing: walkers, shop lines, park benches
     ducks.js            the birds on the pond: paddle, sit, dabble, never leave
     clouds.js           the weather ringing the island — placed on the screen, never over the city

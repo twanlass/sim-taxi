@@ -106,7 +106,7 @@ const SECOND_EVERY = 1;
  * Rammed (Tyler, 2026-11-29: "ramming one takes it offline for 10 seconds"): it stands where the
  * hit left it with its lamps blinking orange and a spark popping off it now and then, and lets go of
  * the rider it was after, so their clock runs again. A rider aboard (or climbing in) pops out onto
- * the nearest kerb for the taxi to take (`spill`, fares.js `robotSpill`; Tyler, 2026-12-24); with
+ * the pavement ahead for the taxi to take (`spill`, fares.js `robotSpill`; Tyler, 2026-12-24); with
  * `?robospill=classic` they stay aboard and the ride carries on when it comes back up.
  */
 export const DOWN_SECONDS = 10;
@@ -682,7 +682,7 @@ export function createRoboTaxis({
     robo.trip = null;
     if (!spill) return;
     robo.rides = robo.rides.filter((ride) => {
-      const out = fares.robotSpill(ride, car);
+      const out = fares.robotSpill(ride, car, traffic.taxi.yaw);
       if (out) state.spilled += 1;
       return !out;
     });

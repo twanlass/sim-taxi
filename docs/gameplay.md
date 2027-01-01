@@ -1269,7 +1269,8 @@ the picker and the rider-finder chip both call it, so the rule never looks condi
 control you used.
 
 The refusal is deliberately **silent on the hand** and **colourless on the crystal**. Every haptic
-in the game reports an *accepted* input ([ios.md](ios.md), `src/util/haptics.js`) — a confirming buzz
+a tap on the street gets reports an *accepted* input (the garage's `refuse`, a dull shake for a part you cannot pay
+for, is the one exception in the game) ([ios.md](ios.md), `src/util/haptics.js`) — a confirming buzz
 on a refusal would say the opposite of what the screen is saying — and the crystal's hue is the
 clock while its highlight channel belongs to the select pop, so a refusal that lit it up would read
 as the tap having worked.
@@ -3771,14 +3772,22 @@ cyan, which a claimed rider also turns under `?roboclaim=classic` (one head only
 
 - **Group fare** (two sea green heads or three blue ones, one per rider): 2 or 3 friends on one kerb (Tyler: "we'll have 2-3
   people on the curb waiting"), going to the same place. They board and get out together, the drop-off
-  counts once per rider toward the quota (`waves.delivered({ count })`), and each pays the trip's price (`partyPay`).
-- **Thrill seeker** (pink lightning bolt): gets in shouting a move ("Drift for me!", "Show me a Big
-  Air!", `THRILL_MOVES`) and keeps the drop-off to themselves until it lands (Tyler: "you have to
+  counts as one toward the quota, like anyone's (Tyler, 2027-01-01: "groups still count as 1 dropoff, they just pay more"). It pays 1.5x the trip's price for a pair and 3x
+  for three (`PARTY_MULT`).
+- **Thrill seeker** (pink lightning bolt): gets in shouting one of three things (`THRILL_MOVES`; Tyler,
+  2027-01-01: "Keep it simple, just those 3") and keeps the drop-off to themselves until it lands (Tyler: "you have to
   complete said combo before their dropoff location appears"). Until then there is no ring, no
   off-screen arrow and no arrival (`fare.veiled`). Landing it (main.js `landCombo` →
   `fares.moveLanded`) names the drop-off and adds a tip of twice the price (`THRILL_TIP`). After
   40 s aboard they give up and name it untipped (`THRILL_PATIENCE`), so a ride with no bridge in reach
-  cannot hold the seat for the rest of the shift.
+  cannot hold the seat for the rest of the shift. The three:
+  - **"Show me a Big Air!"** Off a ramp truck or an arched bridge; a Mega Air off the drawbridge counts.
+  - **"Smash 3 things!"** (`THRILL_SMASHES`) Anything that breaks (main.js `smashed`): post and news boxes,
+    hot dog carts, benches, café tables, hydrants, fences, gravestones and the graveyard wall, barricades, gate
+    arms, a flatbed's crates, and a car flattened or landed on. Bumping traffic does not count. Each one
+    says how many are left. A fence, a wall or a load of crates is one thing (`SMASH_RUN`), each café table is its own. Three because
+    the city is full of them: from a random spot the three nearest are about 30 units of driving away, 69 at worst.
+  - **"Drift for me!"** Only while the taxi wears the Chromies (`chromies`), the part a drift pays its boost on.
 
 - **Celebrity** (gold star): gets in with photographers on their tail (Tyler: "black cars chasing you
   and snapping pics (camera flashes)"). Two black cars (game/paparazzi.js) come on off screen a block
@@ -3865,15 +3874,23 @@ day and the mode.
 
 **Ram one with a rider in it and the rider pops out** (Tyler, 2026-12-24: "We should have the rider
 pop out so you can steal em"). The rider aboard, or one still climbing in, hops out of the stood-down
-robo-taxi: up through the roof, two somersaults in a ball, down on their feet and off at a sprint to
-the nearest free kerb corner (game/spillrun.js, `robotSpill` in game/fares.js; Tyler, 2026-12-28). The
-corner the taxi is standing at counts, never their own drop-off or a corner somebody is already on. A
-group comes out one after the next and stays a group, and two riders out of an Arrow go to a corner
-each. They join the board once they are there (one to two and a half seconds)
-as an ordinary waiting rider on the same trip, same drop-off and price. Whoever gets there first has
-them: the taxi, or another robo-taxi. Picking one up lands **Snatched!** (`fare.spilled`), a
+robo-taxi: up through the roof, two somersaults in a ball, and down on the pavement ahead, **thrown the way
+the taxi was driving** (Tyler, 2026-12-31: "have the rider go flying out of the robo in the taxis direction
+of travel would help with easier stealing"; game/spillrun.js, `robotSpill` and `landingAhead` in game/fares.js).
+They land about 17 units on, beside the road on the taxi's own side where there is room, so the taxi drives on
+and takes them without turning round. Never on a bridge, in a lane, out of sight, or within 11 units of
+somebody else or their own drop-off. On the real map 51 throws of 58 find such a spot, all of them 12 or more
+ahead; with no road left ahead (the map's edge) it is the nearest free street corner. A group comes out one
+after the next and stays a group, and two riders out of an Arrow get a spot each. They join the board once
+they are down, as an ordinary waiting rider on the same trip, same drop-off and price. They stand mid-block
+(`fare.stand`) and robo-taxis stop only at corners, so they are **the taxi's alone**, and they do not count
+against the riders the street may have out. Picking one up lands **Snatched!** (`fare.spilled`), a
 half step. Writing one off with a rider in it spills them the same way. With
 nowhere free to land them, the rider stays aboard as before. `?robospill=classic` keeps them aboard.
+
+**Ramming one costs the taxi next to nothing**: 4 HP at most (`ROBO_DAMAGE` in sim/collisions.js), whatever the
+speed, where the same hit on an ordinary car takes 24 to 37. It is the move the shift asks for (Tyler,
+2026-12-31: "taxi should take minimal damage from ramming robos").
 
 **What one is.** A guest car in traffic wearing one of three bodies (geometry/robofleet.js), picked
 by Tyler out of six rounds of mockups (2026-12-28: "Could we use all three to mix it up?"). They are
@@ -5391,18 +5408,23 @@ the corner it was standing on**. A parcel on the car's deck was about four pixel
 says *where* and not *what*.
 
 It is drawn as [the rider aboard](#what-the-taxi-is-carrying) is (Tyler, 2026-12-30: "we should render boxes and food like
-our rider avatars; create consistency"): the same 52px disc in the color its drop-off wears, the same black line round the
-disc and the load, the same light whatever the hour, a top that clears the disc's edge, and the same way in and out.
+our rider avatars; create consistency"): a frame in the color its drop-off wears, the same black line round the frame and
+the load, the same light whatever the hour, a top that clears the frame's edge, and the same way in and out.
 
-- **A disc is one thing to drop off.** A lunch rush has five in a row ("render 5 orders here"), each coming up as its order
+- **The frame is a hexagon**, as wide as the riders' disc and standing on a point: round is a person, six-sided is a
+  delivery. A round bun on a round disc had no outline of its own (Tyler, 2026-12-30: "maybe we need diff frame shapes to
+  make the burger and donuts standout nicely in silhouette"); he picked it from six drawn side by side.
+- **A frame is one thing to drop off.** A lunch rush has five in a row ("render 5 orders here"), each coming up as its order
   flies in at the window, and the last in the row goes with each one handed over, so the rest stand still. 8px apart, and
   closer where the phone is too narrow to keep the row off the brake: they touch on a 667px one.
 - **One slow turn, in step**: once round in 20 s, everything aboard facing the same way. Five burgers each turning their own
   way was noise (Tyler, 2026-12-30: "have them all animate slowly in the same direction", which he picked over standing
   still). In step they are one picture, so one small WebGL drawing (`createLoadDrawer`, from the real mesh) 30 times a second
   does for the row, and a hop only moves it. Under `prefers-reduced-motion` they are still.
-- **The burger breaks the circle**: 59 px wide with its middle 11 px over the disc's, and smooth (36 sides here, the
-  drive-through sign keeps its 12). Tyler, 2026-12-30: "burger isn't breaking the silhouette of the circle frame enough".
+- **The burger is centered and tipped**, so its turn goes from its layers to its top and back (Tyler, 2026-12-31: "center the
+  burger in the hex and give it more 3d rotation like our donut"). It is 55 px wide, a little over
+  the frame, and smooth (36 sides here, the drive-through sign keeps its 12). Its edges cross the line wherever they reach
+  it, and only the hop in and out is cropped to the hexagon.
 - **The burger or the donut alone.** The order on the corner has a drink beside it; at 52px the two were one busy shape.
 - **It slides in the way the box left** (`flyIn`); a load with nothing to come from pops up as a rider does. Taps go through
   it to the city.

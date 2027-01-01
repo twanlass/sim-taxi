@@ -84,6 +84,8 @@ final class GarageDeck: GarageMenu {
     /// Who answers: the room.
     var onWear: ([String]) -> Void = { _ in }, onRoll: () -> Void = {}, onPay: () -> Void = {}, onExit: () -> Void = {}
     var onDrag: (Double, Bool) -> Void = { _, _ in }
+    /// `haptic(name)`.
+    var onFeel: (String) -> Void = { _ in }
     /// The view's: draw what is here, the notch in screen points, and how wide the Buy button came out in stage units.
     var onFrame: () -> Void = {}
     var insets: () -> (top: Double, right: Double, bottom: Double, left: Double) = { (0, 0, 0, 0) }
@@ -257,6 +259,7 @@ final class GarageDeck: GarageMenu {
     /// Not enough money: the card and the counter shake, and the counter goes red for a moment. With nothing to put on, the card alone.
     private func refuse(_ c: DeckCard) {
         refused = c
+        onFeel("refuse")
         if !idleCard(c) { shook.cash = clock }
         if c.pack { shook.pack = clock } else { shook.card = clock }
     }
@@ -269,6 +272,7 @@ final class GarageDeck: GarageMenu {
     }
     func next() {
         guard let c = deck.first else { return }
+        onFeel("card")
         deck.append(deck.removeFirst())
         c.out = true
         c.under = false
@@ -276,6 +280,7 @@ final class GarageDeck: GarageMenu {
     /// The one `next` last sent away, back on top: a swipe right, or a controller's left.
     func previous() {
         guard deck.count > 1 else { return }
+        onFeel("card")
         let c = deck.removeLast()
         deck.insert(c, at: 0)
         c.out = false
@@ -286,6 +291,7 @@ final class GarageDeck: GarageMenu {
         guard let c = deck.first, !c.out, !c.under, !isAway, show == nil else { return }
         if missing(c) > 0 || idleCard(c) { refuse(c); return }
         learned = true
+        onFeel("card")
         if c.pack { unwrap(c); return }
         for o in picks where clash(o.id, c.id) {
             picks.removeAll { $0 === o }
@@ -302,7 +308,7 @@ final class GarageDeck: GarageMenu {
     }
     func pay() {
         guard !picks.isEmpty, !paidNow, show == nil, !isAway else { return }
-        if short { shook.pay = clock; return }
+        if short { onFeel("refuse"); shook.pay = clock; return }
         onPay()
     }
     func exit() { if !isAway && show?.busy != true { onExit() } }
@@ -310,7 +316,7 @@ final class GarageDeck: GarageMenu {
         if paidNow { return }
         deck.removeAll { $0 === c }
         wear()
-        show = PackOpening(width: plan.W, height: plan.H, pack: c, calm: calm(), rand: rand,
+        show = PackOpening(width: plan.W, height: plan.H, pack: c, calm: calm(), rand: rand, onFeel: { [unowned self] in self.onFeel($0) },
                            onPaid: { [unowned self] in self.onRoll() },
                            onDone: { [unowned self] cards in
                                for o in cards { o.k = 150; o.from = 0 }
@@ -368,6 +374,7 @@ final class GarageDeck: GarageMenu {
         if over == c.trying { return }
         c.trying = over
         near = over
+        onFeel("snap")
         if !c.pack { wear(over ? c.id : nil) }
     }
     /// `lifted` is false for a touch the system took away.

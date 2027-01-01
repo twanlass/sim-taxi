@@ -86,7 +86,7 @@ final class GameSound {
         switch c {
         case .haptic(let name): sound.haptic(name)
         case .horn: sound.event(.horn)
-        case .loco(let crashed): sound.event(.loco(crashed: crashed))
+        case .loco(let crashed, let jet): sound.event(.loco(crashed: crashed, jet: jet))
         case .brakePedal(let v): sound.event(.brakePedal(v: v))
         case .kick: sound.event(.kick)
         case .copSpotted(let x, let z): sound.event(.copSpotted(x: x, z: z))
@@ -98,9 +98,7 @@ final class GameSound {
         case .play(let name, let x, let z, let gain):
             if let x, let z { sound.sfx.play(name, SfxPlayOptions(gain: gain, at: sound.audio.placeAt(x, z))) } else { sound.play(name, gain: gain) }
         case .raceSkid(let x, let z): sound.event(.raceSkid(x: x, z: z))
-        case .roadworkSmash(let stunt):
-            if stunt { sound.haptic("drift-kick") }
-            sound.event(.roadworkSmash)
+        case .roadworkSmash: sound.event(.roadworkSmash)
         case .roadworkBump(let amp): sound.event(.roadworkBump(amp: amp))
         case .propSmash(let cart): sound.event(.propSmash(cart: cart))
         case .propLand(let k): sound.event(.propLand(k))
@@ -247,6 +245,8 @@ final class GameSound {
             let m = f.centre()
             return (f.state.flights, f.state.landings, (f.state.launch.x, f.state.launch.z), (m.x, m.z))
         }
+        // The rooftop's, in the same two recordings.
+        if let p = game.pigeons { c.flocks.append((p.state.flights, p.state.landings, (p.anchor.x, p.anchor.z), (p.anchor.x, p.anchor.z))) }
         if let b = game.drawbridge { c.bridge = (b.state.phase, b.span.cx, (b.span.z0 + b.span.z1) / 2) }
         if let fx = game.fx {
             let p = fx.flyover
@@ -262,8 +262,13 @@ final class GameSound {
     func fareEvent(_ e: FareEvent) {
         guard let game else { return }
         switch e.type {
-        case "pickup": sound.event(.board)
-        case "delivered": sound.event(.delivered)
+        case "pickup":
+            sound.event(.board)
+            sound.haptic("fare-in")
+        case "delivered":
+            sound.event(.delivered)
+            // With a combo on it the tally has the buzz (`comboPayout`).
+            if (e.fare?.runs ?? []).isEmpty { sound.haptic("fare-out") }
         case "checkpoint": sound.haptic("pick")
         case "vip-missed", "robber-missed", "missed", "walked":
             guard let fare = e.fare else { break }

@@ -1423,6 +1423,36 @@ The moving parts use `propMaterial({ ao: false })` and stay out of the AO prepas
 cast no shadow (`?crane=shadow` turns that on). The two red aircraft lamps bloom as `window` and blink (0.6s lit in every 1.5s) by dimming their colour, which the bloom copy follows. Shots
 `crane`/`crane-far` frame it, and `window.__craneStep(dt)` steps it for filming.
 
+## The pigeon keeper
+
+One flat roof a city holds a weathered shed of racing pigeons and the person who looks after them
+(`city/pigeonloft.js` for the roof and the shed, `game/pigeonkeeper.js` for everything that moves).
+It is scenery: nothing about it can be tapped, hit or scored. `?pigeons=classic` leaves it out.
+
+**The roof is picked after the city is built**, by rule and `hash01` like the crane's, so no
+generator's draws move. The deck has to hold the shed, the keeper and the birds clear of whatever the
+building already put up there, and it can't be the helipad's, the crane's or a billboard's. About
+nine cities in ten have one, the app's included. A water tower on the chosen roof comes down (`cleared`,
+split out of the building's parts before they are merged): the app's city had one right beside the keeper, and the two
+read as one clump. The whole deck then goes in `deck.keep`, so the
+park flocks don't roost on it.
+
+**The loop is about a minute.** Eleven mostly white birds strut and peck while the keeper scatters
+seed. Then the long pole with the rag goes up, the birds burst off the roof, and they fly three or
+four banked laps over the block, all wheeling the same way. The pole comes down and they land in ones and
+twos. The flight is closed form (a blend from the roof to a point on a turning ring and back), so a
+bird can't get lost and every one is home before the next flight.
+
+Two things in the flight are there because their absence showed. A bird's take-off point is read on
+the frame it leaves, because it keeps walking after the pole goes up. And a path that crosses the
+keeper is lifted over them instead of pushed aside: a push has to choose a side, and a path straight
+over the middle changed its mind in one frame.
+
+The flock casts a shadow only while it is on the roof, as the park's birds do. It is heard in the same two
+recordings, `birdsUp` as the first bird leaves and `birdsDown` when the last is down.
+`tools/pigeons.mjs` checks the roofs and the flights; shots 84 and 85 (`pigeons`, `pigeons-far`)
+frame it close and at play zoom.
+
 ## The roadside lot, and its tube man
 
 The fourth block taken from the tower generator (`city/roadside.js`, `?roadside=classic` to give it

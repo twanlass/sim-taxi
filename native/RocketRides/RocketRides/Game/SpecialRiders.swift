@@ -3,7 +3,7 @@ import Foundation
 // game/specialriders.js: the special riders, who ask for a different way of driving and wear a glyph
 // (Game/RiderGlyph.swift) where an ordinary rider wears the pie.
 //
-//   group   2 or 3 friends on one kerb. One stop, each pays, each counts toward the shift's quota.
+//   group   2 or 3 friends on one kerb. One stop pays 1.5x or 3x (`PARTY_MULT`), and counts as one drop-off.
 //   thrill  shouts a move and keeps the drop-off to themselves until it lands, then tips double.
 //   celeb   two black cars of photographers come after the taxi (Game/Paparazzi.swift); lose them
 //           and they tip half as much again on top of the fare.
@@ -46,13 +46,19 @@ func markOf(_ fare: Fare) -> SpecialMark? {
 let PARTY_SIZES = [2, 3]
 /// How far a friend stands from the leader, along one of the corner's two kerbs.
 let PARTY_SPACING = 1.8
-func partyPay(_ value: Double, _ party: Int) -> Double { value * Double(party) }
+/// What a group's stop pays as a multiple of the trip's price (specialriders.js `PARTY_MULT`).
+private let PARTY_MULT = [2: 1.5, 3: 3]
+func partyPay(_ value: Double, _ party: Int) -> Double { (value * PARTY_MULT[party]!).rounded() }
 
-/// A move a thrill seeker asks for: the combo keys that satisfy it, and what they shout.
-struct ThrillMove { let key: String; let ask: String; let accepts: [String] }
+/// A move a thrill seeker asks for: the keys that satisfy it, what they shout, how many it takes, and
+/// whether it is only asked for while the taxi wears the Chromies.
+struct ThrillMove { let key: String; let ask: String; let accepts: [String]; var need = 1; var chromies = false }
+/// How many things a thrill seeker wants smashed (ShellWire `smashed` says what counts).
+let THRILL_SMASHES = 3
 let THRILL_MOVES = [
-    ThrillMove(key: "drift", ask: "Drift for me!", accepts: ["drift"]),
+    ThrillMove(key: "drift", ask: "Drift for me!", accepts: ["drift"], chromies: true),
     ThrillMove(key: "launch", ask: "Show me a Big Air!", accepts: ["launch", "megaair"]),
+    ThrillMove(key: "smash", ask: "Smash \(THRILL_SMASHES) things!", accepts: ["smash"], need: THRILL_SMASHES),
 ]
 /// The tip for landing it, as a multiple of the trip's price.
 let THRILL_TIP = 2.0
@@ -95,7 +101,7 @@ final class SpecialRiders {
         return kind
     }
     func partySize() -> Int { rng.pick(PARTY_SIZES) }
-    func thrillMove() -> ThrillMove { rng.pick(THRILL_MOVES) }
+    func thrillMove(chromies: Bool) -> ThrillMove { rng.pick(THRILL_MOVES.filter { chromies || !$0.chromies }) }
     func reset() { state = State() }
 }
 

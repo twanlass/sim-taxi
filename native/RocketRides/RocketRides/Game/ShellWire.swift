@@ -206,6 +206,8 @@ final class ShellWire {
 
     // MARK: The combo meter
 
+    private var smashedAt: [String: Double] = [:]
+
     /// main.js `landCombo` (L5941): only on a job; a step that added something says so off the roof.
     @discardableResult
     func landCombo(_ key: String, _ tier: Int = 1) -> ComboLanded? {
@@ -216,6 +218,17 @@ final class ShellWire {
         let landed = game.combo.land(key, tier)
         if let l = landed, l.added > 0 { onCue?(.comboLanded(label: l.label, mult: l.mult)) }
         return landed
+    }
+    /// main.js `smashed`: the taxi broke something, for a thrill seeker who asked for it. Everything that
+    /// breaks counts, combo or not; bumping traffic does not. `gap`: hits of one `kind` closer together
+    /// than that are one thing (a fence, the graveyard wall, a flatbed's crates).
+    func smashed(_ kind: String, gap: Double = 0) {
+        guard let fares = game.fares, !fares.state.gameOver else { return }
+        let now = fares.state.elapsed
+        // Either way round: `elapsed` starts again with a new run.
+        let again = abs(now - (smashedAt[kind] ?? -Double.infinity)) < gap
+        smashedAt[kind] = now
+        if !again { fares.moveLanded("smash") }
     }
     /// A hit emptied the meter (`onBump` L4150).
     func comboLost() { onCue?(.comboLost) }
@@ -229,6 +242,7 @@ final class ShellWire {
             let broke = game.combo.walkout(stage: fare.stage, directed: fare.directed)
             if broke { comboLost() }
             if broke || e.type == "stolen" { game.onSound?(.haptic("perfect-lost")) }
+            else if fare.stage == "riding" || fare.directed { game.onSound?(.haptic("fare-lost")) }
         default: break
         }
     }

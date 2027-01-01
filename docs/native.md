@@ -993,7 +993,22 @@ through the same scripted run (`native/RocketRides/tools/audiotrace/`, Foundatio
 
 - the schedule: **206,302 lines, 771,446 numbers, worst difference 2.4e-15**;
 - the governor over eight scripted cases: **4,437 lines, 13,199 numbers, difference 0**;
-- haptics: all **17 events** resolve to the same knock or pattern as the web's tables.
+- haptics: the **46 events** the web names are the 46 `HapticPatterns.swift` answers.
+
+#### The haptics
+
+Every event is a name, and `HapticPatterns.swift` holds what each one feels like: a knock, or a Core Haptics
+pattern. The 2027-01-01 pass gave everything added since the combos an event of its own (the fare, landings,
+smashes, the wreck, the shop parts, the garage); before it a mailbox, a fence and a hydrant all borrowed
+`drift-kick`, the shop parts borrowed `bump`, and the wreck, the landings and the garage had nothing.
+
+- **Told apart by rhythm and sharpness**, never by strength alone: the player is mid-drive.
+- **A burst is not a buzz.** `HAPTIC_GAPS` is the least time between two of the same event, for the ones that
+  come several at a time (fence boards, boxes, rubble).
+- **A warning is felt once.** `heart` plays when a red band comes on and not for as long as it lasts, and `tick`
+  only counts the last ten seconds of a shift that is still short of its money.
+- **One moment, one event.** A delivery with a combo plays `perfect` and not `fare-out`; a hit that wrecks the
+  taxi plays `wreck` over whatever it hit.
 
 `GameAudio`'s event glue is a transcription of main.js, checked by reading against its line
 references rather than traced: it is the *calls* main.js makes, and the trace covers what each call
@@ -2844,6 +2859,7 @@ clone could not resolve the older commits.
 | `Game/TaxiFx.swift` | `src/main.js`: `layRubber`, `stampRearRubber`, `stampAllRubber`, `freeWallSparks`, `wetTyres`, `pondSplash`, `kickDust`, `traffic.onTaxiLand` (effects); `src/city/pond.js` (`pondDist`) | f18cf74e |
 | `Game/Clouds.swift`, `Flyover.swift`, `Chopper.swift`, `TubeMan.swift`, `ManholeSteam.swift`, `Leaves.swift`, `TreeSway.swift` | `src/game/` files of the same names | 8f2ea6a5 |
 | `Game/Crane.swift` | `src/city/crane.js` (`update`) | 8f2ea6a5 |
+| `Game/PigeonKeeper.swift`, `tools/ambienttrace/PigeonsTrace.swift` | `src/game/pigeonkeeper.js`, `src/city/pigeonloft.js` (`loftPerches`, by way of `tools/ambientstate/pigeons.mjs`) | 508b1ca5 |
 | `Game/Signs.swift` | the `update`s of `src/city/burgerjoint.js`, `vetclinic.js`, `garage.js`, `graveyard.js`, `roadside.js` | 8f2ea6a5 |
 | `Game/Foliage.swift` | `src/main.js`: `foliageHits`, `driveThroughFoliage` | f18cf74e |
 | `Game/Route.swift`, `Difficulty.swift`, `ComboMeter.swift`, `Waves.swift`, `Sightline.swift`, `Urgency.swift`, `BoostMeter.swift`, `SelectPop.swift` | `src/game/route.js` (+ `routeline.js`'s path helpers), `difficulty.js`, `combometer.js`, `waves.js`, `sightline.js`, `urgency.js`, `boostmeter.js`, `selectpop.js` | f18cf74e |
@@ -3500,7 +3516,7 @@ in Game/Waves.swift, `shiftRobos`), from shift 4 on quicker and shorter at the k
 claims them, boards, drives them to their drop-off and pays nobody. Nobody is taken off duty.
 
 - **The ram**: `CrashWire` calls `disable` on a robo-taxi the taxi hits: it stands down ten seconds with
-  its lamps blinking orange, and a rider aboard pops out onto the nearest free kerb
+  its lamps blinking orange, and a rider aboard is thrown onto the pavement ahead of the taxi
   (`FareSystem.robotSpill`, `Fare.spilled`). A wreck spills them too. Picking that rider up is the
   `snatch` combo (one it had only claimed is not, as the web's default).
 - **Drawn**: the body, the cyan pie over an occupied
@@ -3708,7 +3724,7 @@ ejector seat, as on the web. The goose is silent on both until there are recordi
   one the player taps has a case in `tapItem` ([gameplay.md](gameplay.md#the-item-slot)). `-uipreview item` and `itemused` show it. It is drawn by `ItemPage`, the
   web's front page in the same hundredths, with `UI/Fonts/Anton.ttf`; `-itempage classic` is the round button.
 
-- **What is in the back** is `LoadDiscsView` (`UI/LoadDiscs.swift`), beside the rider: a disc for each thing to drop off, as
+- **What is in the back** is `LoadDiscsView` (`UI/LoadDiscs.swift`), beside the rider: a hexagon for each thing to drop off, as
   the web's `game/loaddiscs.js`, whose numbers it repeats: change both. The load itself is the web's picture,
   72 frames of its turn to a sheet per kind (`load-disc*`, `node tools/uiassets.mjs --only discs` with a dev server up; bake again after any change to
   the meshes, `POSE` or the light), and the hop and the crop are SwiftUI's. `-uipreview cargo`,
@@ -3732,7 +3748,7 @@ says which shifts have a group fare, a thrill seeker or a celebrity.
 
 - **`Game/SpecialRiders.swift`** is game/specialriders.js: who turns up when, off a stream of its own
   (`runSeed + 59`), what each pays, and a group's friends (`FareParty`). `Fares.swift` and
-  `FareSystem.swift` carry the fare's side: seats counted toward the quota, the veiled drop-off, the
+  `FareSystem.swift` carry the fare's side: the veiled drop-off, the
   move asked for, the tips.
 - **`Game/RiderGlyph.swift`** builds the five icons over the head in code (one head is an ordinary rider's
   in a timed shift, `PLAIN_MARK`; `-riderpin classic` keeps the pie). **Nothing new needs baking**:
@@ -3748,6 +3764,8 @@ says which shifts have a group fare, a thrill seeker or a celebrity.
   glint's quad with a fatter core, which `Shaders.metal` reads from the node's second parameter.
 - **The band wears their hue** at pickup: a special rider is marked directed as they get in, as the web's
   `dispatchToDropoff` does for every rider. The app does not do that for ordinary riders (it never has).
+- **The thrill seeker's three asks**: `THRILL_MOVES`, with main.js's `smashed` as `ShellWire.smashed` (through
+  `SmashPay`, `GraveSmash`, `CrashWire` and the gate arms). `Options.chromies` lets a drift be asked for.
 - **Debug**: `-special group|thrill|celeb` forces one kind from shift 1, `-specialriders classic` (or
   `-special off`) turns them off, and `-crashguest paparazzi` stages a wreck with one.
 
@@ -3951,7 +3969,7 @@ Blade, Arrow and Prism ([gameplay.md](gameplay.md#robo-taxis)) are the app's rob
 
 - **`Game/RoboTaxis.swift`** has the driving styles, the Arrow's two seats, the Prism's groups, the sign on its spring and
   what a ram does (the pulse, the arcs, the static). `Game/SpillRun.swift` is game/spillrun.js, the somersault and the
-  run for the nearest corner.
+  last steps to where they stand.
 - **Baked**: `robofleet-blade`, `-arrow` and `-prism` in the kit, one hidden body a look, copied for each car out. The web
   swaps one mesh's geometry where the kit can only show and hide, so the other head counts, arcs and frames of static
   stand beside the first (`standRoboFleet`, tools/rrsc.mjs).
@@ -4053,3 +4071,18 @@ station) went in as grafts. `kit.mjs --nostill` skips the picture at the end of 
 **Proof**: `freetrace` 4158 probes of the collider within 5e-13; `trace` 90 s of traffic exact, and one car one frame apart after five
 minutes (it lands on its hold line to the last bit); `worldtrace` the boats round the bend within 4e-6. Drawn on a Mac, never on a phone.
 `Shaders.metal` changed, so the 2017 Apple TV's packed pipelines want `tools/a10x.sh` run again.
+
+## The pigeon keeper (port of #1205)
+
+The roof with the shed, the keeper and the eleven birds ([city.md](city.md#the-pigeon-keeper)). `-pigeons classic` leaves the
+shed empty and the roof without its water tower, since both are baked into `city.bin`.
+
+- **The roof** is `ambient.json`'s `pigeons`. Who stands where and when they fly is the run's own, `Rng(runSeed + 971)`.
+- **The birds** are three pools, and the pole and the rag two meshes, grafted into the kit as `pigeon-keeper`. Everything
+  is placed in the world, so nothing about it needs carrying over when the map moves.
+- **The keeper** is a mesh the app rewrites, as the neighbors are, and is posed only while the roof is in view. With
+  `-people classic` there is no keeper and no flight: the old figure has no hands to hold a pole.
+- **Graft it with `--still`.** The pools are written every frame, and a dump with the game running lost all three.
+
+**Proof**: `tools/ambienttrace.mjs pigeons`, six minutes of every bird, the pole, the rag and the keeper's hands, within 2e-13.
+Never drawn on a Mac or a phone.

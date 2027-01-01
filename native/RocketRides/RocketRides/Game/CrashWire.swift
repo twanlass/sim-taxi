@@ -313,7 +313,7 @@ final class CrashWire {
             let taxi = game.traffic.taxi
             game.fx?.dust.burst(taxi.x, taxi.z, taxi.yaw + Double.pi, 10, 0.55)
             game.camera.kickShake(ROLL_SHAKE * 1.3)
-            game.onSound?(.haptic("bump"))
+            game.onSound?(.haptic("land"))
         }, revive: { [unowned self] car in
             if car.police || car.guest || !game.traffic.cars.contains(where: { $0 === car }) { return true }
             guard game.traffic.reviveCar(car) else { return false }
@@ -322,6 +322,7 @@ final class CrashWire {
             return true
         })
         collisions.onImpact { [unowned self] e in self.impact(e) }
+        taxiDamage.onHeart = { [unowned self] in game.onSound?(.haptic("heart")) }
         extraLife.onRespawn = { [unowned self] in self.newTaxi() }
         // L3438-3457: a Big Air that came down on a car pays Crushin' It on landing.
         traffic.onTaxiLand { [unowned self] e in
@@ -537,7 +538,6 @@ final class CrashWire {
         taxi.untouchable = true
         game.boost.release()
         game.holdFareClocks()
-        game.onSound?(.haptic("perfect-lost"))
         return true
     }
     /// main.js `newTaxi`: another taxi where that one was, whole, stopped, and pointing the same way.
@@ -582,6 +582,7 @@ final class CrashWire {
 
     /// `crushLanding` (L4222-4255): Big Air came down on a car.
     private func crushLanding(_ e: CrushEvent) {
+        game.shell?.smashed("car")
         if e.airborne { crushOwed = true } else if !gameOver { landCombo("crush") }
         crushSlowMo.start(nowMs)
         reels?.spotter.crushed(simClock, 1 + e.splash.count)
@@ -621,6 +622,7 @@ final class CrashWire {
         // The crash's crunch, short of a wreck's, with the crush's own haptic.
         game.onCrashCue?(.crushBang(gain: 0.4, rate: 1.25))
         if !gameOver { landCombo("flat") }
+        game.shell?.smashed("car")
     }
 
     /// `crushBang` (L4208-4221).

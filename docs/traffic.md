@@ -1830,7 +1830,8 @@ closing speed (`hitImpact` / `impactDamage` in `sim/collisions.js`). The impact 
 where `f` is the share of the relative velocity along the contact normal, and it costs
 `10 · min(1, impact / 6) + 1.3 × impact`, clamped 4–60. Square hits price as they always did:
 rear-ending a car at boost cruise is 24, T-boning cross traffic 32–37, a head-on in the overdrive band
-49–55. Glances are what changed. Clipping an oncoming car's corner at boost cruise closes at 30 u/s,
+49–55. A robo-taxi is the exception: 4 at most (`ROBO_DAMAGE`), because ramming one is how a rider is
+stolen ([gameplay.md](gameplay.md)). Glances are what changed. Clipping an oncoming car's corner at boost cruise closes at 30 u/s,
 the same as a head-on, and used to cost the same 49; it is now 19 for a mirror clip and 30 for half a
 car of overlap. A clip while overtaking is 7 rather than 24, and a 2 u/s nudge is 6 rather than 12 —
 the old flat floor was felt only in Joystick mode, where the gas pill is Loco and every nudge on the
