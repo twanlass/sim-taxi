@@ -3672,12 +3672,38 @@ or the taxi close by (only a taxi level with the steps holds them back), or one 
   The edge arrow points at the nearest one.
   `?letterhunt=classic` leaves it out.
 
+Winning any of them also gives the player a shop card ([below](#a-won-events-card)).
+
 The prices and clocks of all three are untuned first guesses. The order is shuffled once a run and cycled,
 so no event repeats before every other has had a break. The countdown stops while the garage, a race or a
 getaway has the taxi (`errand` in fares.js, `holdBreak` in waves.js), so neither eats
 the next shift's clock. An event nobody took leaves
 as the shift starts, at no cost. A getaway keeps its own clock and does not count toward the quota. Every other time in
 Arcade both stay shut (`eventShut` in main.js). `?breakevents=classic` leaves the breaks empty.
+
+#### A won event's card
+
+**An event that is won pays its cash and a random shop part, free, put on the taxi where it stands**
+(game/eventprize.js; Tyler, 2027-01-01: "instead of just cash, doing an event might also unlock a random card for
+you"). Taking an event costs the visit to the garage, since it ends the break, and this is the other side of that.
+Won means first over the line, the robber dropped off, every order delivered, every present handed back, or the whole
+word. Anything less pays what it did and keeps its own paper.
+
+- **What is seen.** The city stops as it does under the newspapers. A green Daily Fare strip says what was won, a second
+  one the cash. The Mystery Card comes up out of the taxi, turns over and wears a FREE tag. One tap: the papers go, the
+  camera closes in, the card dives into the taxi, and the taxi hops, turns once in the air and lands with the
+  part on, over a yellow strip with its name. **The hop is the lift**: the garage has one to put a part on with and the
+  street does not. The page on what the part does follows where there is one (`shopLesson`), then the next shift.
+- **What can be won** (`drawPrize` in upgrades.js). The garage's own tickets, so Chromies come up most, but never one of
+  the $8 jokes, never a part that would take another off the taxi, and never one whose `needs` is missing. With nothing
+  left to win there is no card.
+- **When.** 1.5 s before the break's end (`PRIZE_AT` in main.js), once the taxi is on its wheels and the arrest
+  has been watched. The break is held there until it is up (`prizeHolds`).
+- **The balance is open.** An event pays roughly $40 (the race) to $140, and the average part won is worth about $60
+  more, so against a garage visit it is ahead on paper. What is left on the garage's side is the choice of part and the
+  repair. If events still always win, the next thing to try is a won part that lasts one shift.
+
+`?eventcard=classic` pays the cash alone. The iPhone app does not have it yet.
 
 **Under `?timedshift=classic` riders carry the clocks instead**, as follows:
 

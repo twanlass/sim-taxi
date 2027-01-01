@@ -4774,6 +4774,38 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     const third = createTaxiParts(store, { pack: false });
     third.load(true);
     check('garage: Arcade starts stock and saves nothing', later.level('bar') === 0 && later.level('tyres') === 1 && third.level('tyres') === 0);
+    // A won event's card (game/eventprize.js).
+    {
+      const { STARTER } = await import('../src/game/upgrades.js');
+      const { prizeHop, prizeScale, PRIZE_BEATS: B } = await import('../src/game/eventprize.js');
+      const bad = [];
+      const seen = new Map();
+      for (const worn of [[], ['monster'], ['oil'], ['spoiler', 'tyres'], ['engine', 'goose']]) {
+        const run = createTaxiParts(null, { pack: false });
+        run.load(false);
+        run.fit(worn);
+        for (let k = 0; k < 400; k++) {
+          const id = run.prize(dice);
+          const part = partOf(id);
+          if (!worn.length) seen.set(id, (seen.get(id) ?? 0) + 1);
+          if (!part?.built || part.cost <= STARTER || run.level(id) || (part.needs && !run.level(part.needs))
+            || PARTS.some((p) => p.id !== id && run.level(p.id) && p.spot && p.spot === part.spot)) bad.push(`${id} on ${worn}`);
+        }
+      }
+      check('event card: a part worth having that fits what the taxi wears, and takes nothing off it',
+        bad.length === 0 && seen.size > 6, [...new Set(bad)].join() || `${seen.size} parts, Chromies ${seen.get('tyres')} of 400`);
+      const all = createTaxiParts(null, { pack: false });
+      all.load(false);
+      for (let k = 0; k < 60; k++) { const id = all.prize(dice); if (!id) break; all.fit([id]); }
+      check('event card: nothing left to win is no card', all.prize(dice) === null);
+      const top = prizeHop((B.hop + B.land) / 2);
+      check('event card: the hop leaves the road and comes back to it the way it stood, with the part on in the air',
+        prizeHop(0).up === 0 && prizeHop(B.land).up === 0 && prizeHop(B.end).up === 0 && top.up === 1
+        && prizeHop(0).turn === 0 && prizeHop(B.end).turn === 1 && Math.abs(prizeHop(B.end).squash) < 0.001
+        && B.hit > B.hop && B.hit < B.land);
+      check('event card: the city stops, and starts again when it is let go',
+        prizeScale(0) === 1 && prizeScale(B.down) === 0 && prizeScale(60000) === 0 && prizeScale(9000, 9000) === 0 && prizeScale(9000 + B.up, 9000) === 1);
+    }
     for (const p of PARTS) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
     // Everything there is room for: the back of the roof holds one of three, and the trunk one of four (Tyler, 2026-12-25).

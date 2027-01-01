@@ -207,6 +207,16 @@ export function drawParts(rng, parts, count, not = []) {
   while (spare-- > 0 && pool.length) ids.push(take(pool));
   return ids;
 }
+/**
+ * The part an off-duty event is won for (game/eventprize.js), or null with nothing left to win: any the garage could
+ * deal, by the same tickets, but for three things. It is never one of the $8 jokes, which is no pay for outrunning the
+ * police. It never takes another part off the taxi, since the player has not asked for it. And a part it `needs` is as
+ * needed here.
+ */
+export function drawPrize(rng, parts, owned = parts) {
+  const drum = tickets(PARTS.filter((p) => sells(p, owned) && p.cost > STARTER && !replaces(parts, p.id)));
+  return drum.length ? drum[rng.int(0, drum.length - 1)].id : null;
+}
 /** Whether a pack could hold anything beside the cards dealt. */
 export const canOpen = (parts, ids) => undealt(parts, ids).length > 0;
 /** Whether a roll could show anything that is not on the invoice already. */
@@ -317,6 +327,8 @@ export function createTaxiParts(store, { pack = true } = {}) {
       for (const id of ids) this.lose(id);
       return ids;
     },
+    /** What an event won right now would put on it (`drawPrize`). */
+    prize: (rng) => drawPrize(rng, parts, owned()),
     /** Any set of parts, for the tools: on the car, never in the store. */
     put(next) { for (const id of Object.keys(next)) if (partOf(id)) { if (next[id] > 0) bolt(id); else { parts = { ...parts, [id]: 0 }; delete under[id]; } } },
     /** What `ids` cost right now. */

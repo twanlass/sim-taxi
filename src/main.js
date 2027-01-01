@@ -195,6 +195,7 @@ import { SHOP_PAGES, showShopPage, warmShopPage } from './game/shoppage.js';
 import { headlineFor, CLOSE as CLOSE_MISS } from './game/headlines.js';
 import { createPrinter, loadPressFonts } from './game/newsprint.js';
 import { createShiftStrips, freshFor } from './game/shiftstrips.js';
+import { createEventPrize, prizeHop } from './game/eventprize.js';
 import { initGameCenter, submitArcadeScore } from './util/gamecenter.js';
 import { createSnapshot, PHOTO, STILL_ASPECT } from './game/polaroid.js';
 import { createSpotter, createShelf, createReel, wreckMoment, END_HOLD } from './game/highlights.js';
@@ -244,7 +245,7 @@ import { createLetterHunt, letterBridges, letterStreets, HUNT_WORD, BUZZ_SECS } 
 import { createLetterWord } from './game/letterword.js';
 import { PARCEL_COLOR } from './game/urgency.js';
 import { DAYS, dayByKey, loadWeek, clearDay, resetWeek, spendBank, modeAtBoot, storyKept } from './game/days.js';
-import { wallArmored, createTaxiParts, itemOn, REPAIR_ID } from './game/upgrades.js';
+import { wallArmored, createTaxiParts, itemOn, partOf, REPAIR_ID } from './game/upgrades.js';
 import { partsFromUrl, createGlove, landingKick } from './game/streetparts.js';
 import { createMagnet } from './game/magnet.js';
 import { createGoose } from './game/goose.js';
@@ -2010,6 +2011,9 @@ const arrestInShot = () => {
 /** Every live frame, after the events have had theirs: one that has just ended ends the break. */
 function endBreakAfterEvent(dt) {
   const on = offDutyEventOn();
+  // From the frame before it: the letter hunt pays for its first letter on the frame that starts it.
+  if (on && !eventWasOn) { eventCashFrom = eventCashLast; eventWon = null; }
+  eventCashLast = fares.state.money + fares.state.invested;
   if (eventWasOn && !on && callBreak(eventPaper ? PAPER_BEAT : EVENT_BEAT)) arrestWatch = ARREST_WATCH;
   eventWasOn = on;
   const late = arrestWatch < ARREST_WATCH - ARREST_START && robbery?.arrest.state.phase === 'converge';
@@ -2099,7 +2103,7 @@ const fares = tagFx(scene, () => createFareSystem(makeRng(runSeed + 55), scene, 
   santaOn: () => holiday,
   breakBank: () => breakEvents.open('bank'),
   // The race from the tap to the line, the getaway to its drop-off (and the arrest there), the garage from the door in.
-  errand: () => offDutyEventOn() || arrestWatch > 0 || Boolean(opening?.visiting()),
+  errand: () => offDutyEventOn() || arrestWatch > 0 || prizeHolds() || Boolean(opening?.visiting()),
   bankOpen: () => !eventShut('bank') && (today === null || today.bank !== 'off'),
   // The bank rider's coin loads with every one who rides — BANK_ROBBER_STEP in game/fares.js.
   risingOdds: new URLSearchParams(window.location.search).get('robberyodds') !== 'classic',
@@ -3156,7 +3160,7 @@ const pan = shot
 
 // The shift strips are up, or a run's first are on their way, and the stick and pedals hidden: see
 // `followControlsHidden`.
-const controlsHidden = () => Boolean(shiftStrips?.hidesControls()) || firstShiftComing();
+const controlsHidden = () => Boolean(shiftStrips?.hidesControls()) || Boolean(eventPrize?.hidesControls()) || firstShiftComing();
 // Pac-Man steering (game/steer.js): a swipe on the map queues the taxi's next turn, and the map
 // stops panning so the same thumb can do it — the camera follows the car. Live only while the car
 // is the player's to drive: not held at the street race's line (`holdsTaxi` in game/race.js), and with
@@ -4934,7 +4938,8 @@ function updateLunchRush(dt) {
         popEarning(e.bonus);
       }
       const of = e.delivered + (e.cold ?? 0);
-      eventPaper = { title: e.cleared ? 'LUNCH IS SERVED!' : 'LUNCH WENT COLD!', line: `${e.delivered} of ${of} delivered`, good: e.cleared, of: lunchRush, age: 0 };
+      if (e.cleared) winEvent('LUNCH IS SERVED!');
+      if (!eventWon) eventPaper = { title: e.cleared ? 'LUNCH IS SERVED!' : 'LUNCH WENT COLD!', line: `${e.delivered} of ${of} delivered`, good: e.cleared, of: lunchRush, age: 0 };
       haptic(e.cleared ? 'perfect' : 'perfect-lost');
       lunchChipOff();
     } else if (e.type === 'withdrawn') lunchChipOff();
@@ -4968,7 +4973,8 @@ function updateSantaRun(dt) {
       haptic('perfect');
     } else if (e.type === 'finished') {
       const good = e.lost === 0;
-      eventPaper = { title: good ? 'PRESENTS SAVED!' : "SANTA'S GONE!", line: `${e.returned} of ${e.thrown} returned`, good, of: santaRun, age: 0 };
+      if (good) winEvent('PRESENTS SAVED!');
+      if (!eventWon) eventPaper = { title: good ? 'PRESENTS SAVED!' : "SANTA'S GONE!", line: `${e.returned} of ${e.thrown} returned`, good, of: santaRun, age: 0 };
       haptic(e.lost === 0 ? 'perfect' : 'perfect-lost');
     }
   }
@@ -4985,6 +4991,117 @@ function updateEventPaper(dt) {
   if (fares.state.gameOver) return;
   if (shiftStrips) shiftStrips.show({ kind: 'event', title, line, good });
   else shiftCard(title.charAt(0) + title.slice(1).toLowerCase(), line);
+}
+/**
+ * A won event's card (game/eventprize.js): a part off the garage's shelf, free, put on where the taxi stands. It is
+ * the break's own, so an event in the middle of a shift (`?getaway=now`) pays its cash and no more, unless a part is
+ * asked for. `?eventcard=classic` is cash alone, `?eventcard=tyres` is always that part, and `?eventwon` ends a
+ * robbery two seconds into the run, to look at it.
+ */
+const EVENT_CARD = new URLSearchParams(window.location.search).get('eventcard');
+const EVENT_CARD_PINNED = EVENT_CARD && partOf(EVENT_CARD) ? EVENT_CARD : null;
+const EVENT_WON_NOW = new URLSearchParams(window.location.search).has('eventwon');
+// Seconds of the break still to go as it comes up: EVENT_BEAT less the money's flight to the counter. The break is
+// held from here (`prizeHolds`), and a held one reads up to a frame over it, hence the 0.1 in `updateEventPrize`.
+const PRIZE_AT = 1.5;
+// ...and as it lets go: the next shift's strips come down on a street that has just started moving again.
+const PRIZE_AFTER = 0.6;
+// The camera on the taxi while the part goes on: about 130 px of car on a phone held sideways, a little under the
+// middle (PRIZE_LEAD, world units up the screen on each axis) so the top of the hop stays in the frame.
+const PRIZE_ZOOM = 16;
+const PRIZE_LEAD = 1.5;
+const PRIZE_HOP = 1.9;
+// A hit's flash is a whiteout, and here the thing to look at is what has just changed on the car.
+const PRIZE_FLASH = 0.35;
+const PRIZE_AXIS = new THREE.Vector3(0, 1, 0);
+const prizeRng = makeRng(runSeed + 7441);
+/** The headline of the event just won, until its card is up. */
+let eventWon = null;
+/** What had been earned when the event started. */
+let eventCashFrom = 0;
+let eventCashLast = 0;
+let eventWonIn = null;
+function winEvent(title) {
+  if (!eventPrize || !(EVENT_CARD_PINNED || waves.breakLeft(fares.state.elapsed) > 0)) return;
+  eventWon = title;
+}
+/** The break waits for a card that is due: a taxi still in the air, or an arrest being watched. */
+const prizeHolds = () => Boolean(eventWon) && waves.breakLeft(fares.state.elapsed) <= PRIZE_AT;
+/** The taxi as it stood at the tap, and how far into the hop it is. */
+let prizePose = null;
+const eventPrize = garageShopOn && !shot && EVENT_CARD !== 'classic' ? createEventPrize({
+  taxiAt: () => projectToScreen(traffic.taxiGroup.position.x, 1.2, traffic.taxiGroup.position.z),
+  onTap: () => {
+    const { position, quaternion, scale } = traffic.taxiGroup;
+    prizePose = { at: position.clone(), turn: quaternion.clone(), scale: scale.clone(), ride: traffic.taxiRideHeight(), ms: 0 };
+    raceZoomHome ??= controller.state.zoom;
+    haptic('pick');
+  },
+  onHit: (id) => {
+    garageParts.fit([id]);
+    wearParts();
+    const { x, y, z } = traffic.taxiGroup.position;
+    dust.burst(x, z, traffic.taxi.yaw, 16, 0.5, { ring: 1.1, y: y + 0.3, startSize: 0.5 });
+    flashTaxi();
+    haptic('fit');
+  },
+  onLand: () => {
+    const { x, y, z } = prizePose.at;
+    dust.burst(x, z, traffic.taxi.yaw, 20, 0.6, { ring: 1.5, y: y + 0.12 });
+    glint?.fire();
+    haptic('smash');
+  },
+  onDone: (id) => {
+    traffic.taxiGroup.scale.copy(prizePose.scale);
+    prizePose = null;
+    const [lesson] = shopLesson([id]);
+    if (lesson) prizeLesson = lesson(document.body, { onClose: () => { prizeLesson = null; } });
+    waves.endBreak(fares.state.elapsed, PRIZE_AFTER);
+  },
+}) : null;
+// The page on what the part does (game/shoppage.js), for the ones that have one: the same as after buying it.
+let prizeLesson = null;
+/** Every live frame: the card, once its event is quite over and the taxi is on the road. */
+function updateEventPrize() {
+  if (EVENT_WON_NOW && eventPrize && runBegun && !fareLoopHeld() && !firstShiftComing() && !shiftStrips?.isUp()) {
+    eventWonIn ??= simClock + 2;
+    if (eventWonIn > 0 && simClock >= eventWonIn) { eventWonIn = -1; eventCashFrom = fares.state.money + fares.state.invested; fares.credit(140); eventWon = 'CLEAN GETAWAY!'; }
+  }
+  if (!eventWon) return;
+  const { taxi } = traffic;
+  if (fares.state.gameOver) { eventWon = null; return; }
+  if (offDutyEventOn() || arrestWatch > 0 || waves.breakLeft(fares.state.elapsed) > PRIZE_AT + 0.1) return;
+  if (taxi.staged || taxi.crashed || taxi.hopFrom != null || airborneHeight(taxi) > 0 || wipe?.covering()) return;
+  const title = eventWon;
+  eventWon = null;
+  const id = EVENT_CARD_PINNED ?? garageParts.prize(prizeRng);
+  if (!id) return;
+  if (lessonDue(id)) warmShopPage(id);
+  haptic('perfect');
+  eventPrize.show({ id, title, earned: Math.max(0, fares.state.money + fares.state.invested - eventCashFrom) });
+}
+/** A frame of it going on, with the city stood still: only the taxi, the camera and what flies off it move. */
+function prizeFrame() {
+  const ms = eventPrize.since();
+  if (ms === null || !prizePose) return false;
+  const dt = (ms - prizePose.ms) / 1000;
+  prizePose.ms = ms;
+  const { taxi, taxiGroup } = traffic;
+  const { up, turn, squash } = prizeHop(ms);
+  const { at, scale } = prizePose;
+  taxiGroup.position.set(at.x, at.y + up * PRIZE_HOP + traffic.taxiRideHeight() - prizePose.ride, at.z);
+  taxiGroup.quaternion.setFromAxisAngle(PRIZE_AXIS, turn * Math.PI * 2).multiply(prizePose.turn);
+  taxiGroup.scale.set(scale.x * (1 + squash * 0.5), scale.y * (1 - squash), scale.z * (1 + squash * 0.5));
+  controller.focusOn(taxi.x - PRIZE_LEAD, taxi.z - PRIZE_LEAD, PRIZE_ZOOM, dt, aspect(), 6);
+  taxiMarker?.update(false);
+  dust.update(dt);
+  sparks.update(dt);
+  glint?.update(dt);
+  if (taxiFlashAge !== null) {
+    traffic.setTaxiHighlight(taxiFlashAge >= POP_TIME ? 0 : popHighlight(taxiFlashAge) * PRIZE_FLASH);
+    taxiFlashAge = taxiFlashAge >= POP_TIME ? null : taxiFlashAge + dt;
+  }
+  return true;
 }
 /** The letter hunt's frame: a dollar pop and a letter of the word on screen for each. */
 function updateLetterHunt(dt) {
@@ -5008,6 +5125,7 @@ function updateLetterHunt(dt) {
         fares.credit(e.bonus);
         popEarning(e.bonus);
         popLabel(`${letterHunt.word}!`);
+        winEvent('WORD PERFECT!');
       } else eventPaper = { title: 'OUT OF TIME!', line: `${e.got} of ${e.of} letters`, good: false, of: letterHunt, age: 0 };
       letterWord?.finish(e.whole);
       haptic(e.whole ? 'perfect' : 'perfect-lost');
@@ -5164,6 +5282,7 @@ function onRaceEvent(type, detail) {
   } else if (type === 'won') {
     fares.credit(WIN_PAY);
     popEarning(WIN_PAY);
+    winEvent('FIRST PLACE!');
     haptic('pick');
     settleRaceWatch();
   } else if (type === 'lost') {
@@ -11541,6 +11660,13 @@ function resetRun({ toTitle = false } = {}) {
   santaRun?.reset();
   letterHunt?.reset();
   eventPaper = null;
+  eventPrize?.reset();
+  prizeLesson?.close();
+  prizeLesson = null;
+  prizePose = null;
+  eventWon = null;
+  eventWonIn = null;
+  eventCashLast = 0;
   letterWord?.hide();
   cargoChip?.setCarrying(false);
   fences.restore();
@@ -12011,6 +12137,14 @@ function tick() {
     stillDrawn = true;
     return;
   }
+  // A won event's card, and the page after it: still again, but for the taxi once the part is going on.
+  if (((eventPrize?.isUp() && eventPrize.scale() === 0) || prizeLesson) && !fares.state.gameOver) {
+    sfx?.still();
+    if (prizeFrame()) renderFrame();
+    else if (!stillDrawn) renderFrame();
+    stillDrawn = true;
+    return;
+  }
   stillDrawn = false;
   // `?debug`'s inspect mode: the same freeze as the pause with nothing drawn over the city, and the
   // camera handed to game/inspect.js — which moves it from input events, so all this has to do is
@@ -12179,6 +12313,10 @@ function tick() {
   if (shiftStrips?.isUp('event')) {
     if (fares.state.gameOver || (traffic.taxi.crashed && !extraLife.waiting())) shiftStrips.reset();
     dt *= shiftStrips.scale();
+  }
+  if (eventPrize?.isUp()) {
+    if (fares.state.gameOver || (traffic.taxi.crashed && !extraLife.waiting())) eventPrize.reset();
+    dt *= eventPrize.scale();
   }
   updateShiftDone();
   beginFirstShift();
@@ -12656,6 +12794,7 @@ function tick() {
   updateLetterHunt(dt);
   updateEventPaper(dt);
   endBreakAfterEvent(dt);
+  updateEventPrize();
   updateEventMark(dt);
   if (eventShut('race')) race?.withdraw();
   race?.update(dt);
@@ -12972,6 +13111,7 @@ function tick() {
     } else if (type === 'delivered') {
       // The bank rider who was only a rider is the break's event too.
       if (fare.offDuty) callBreak(EVENT_BEAT);
+      if (fare.robber) winEvent('CLEAN GETAWAY!');
       // The shift's clock only when this one counted toward its quota (game/highlights.js `dropped`).
       spotter?.dropped(simClock, fare.value, wavesOn() && waves.timed && !(waves.breakLeft(fares.state.elapsed) > 0)
         && waves.state.cleared <= waves.quota() ? waves.state.shiftLeft : null);
@@ -14878,6 +15018,7 @@ window.__taxi = {
     });
   },
   shiftStrips,
+  eventPrize,
   /** The polaroid's print as it stands, for tools/smoke.mjs: which grab it came from, or -1. */
   photoRank: () => snapshot?.rank() ?? -1,
   /** The closing iris: ms into its beat, or -1 when it is not up (`?iris=classic`, or no ending yet). */

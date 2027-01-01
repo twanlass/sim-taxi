@@ -30,15 +30,15 @@ import { tap as haptic } from '../util/haptics.js';
 
 const PACK = 'pack';
 
-const COLORS = {
+export const CARD_COLORS = {
   paper: '#f3e4bd', card: '#fbf7ee', ink: '#1d2f57', soft: '#3b4f7c', red: '#d92d20', redInk: '#b3200f',
   useful: '#3b6fcc', fun: '#9156cc', repair: '#e5a03a', taxi: '#f7bd1c',
 };
 /** Everything is laid out on a stage this many px along its short side, and scaled to the screen. */
 const STAGE = 390;
 /** A card as laid out, twice the size it is ever shown at on the stage, so that it is never blown up. */
-const CARD = { w: 258, h: 334 };
-const DOTS = new URL('../../assets/garage/card-dots.png', import.meta.url).href;
+export const CARD = { w: 258, h: 334 };
+export const CARD_DOTS = new URL('../../assets/garage/card-dots.png', import.meta.url).href;
 const TOP = 0.75;         // the scale of the one on top
 const PACK_TOP = 0.572;   // and of the pack, which is laid out taller
 const PICK = 0.21;        // and of one that is on the taxi
@@ -91,11 +91,11 @@ const SEAL = `polygon(${Array.from({ length: 72 }, (_, i) => {
   return `${(50 + r * Math.cos(a)).toFixed(1)}% ${(50 + r * Math.sin(a)).toFixed(1)}%`;
 }).join(',')})`;
 
-const CHECKS = `repeating-conic-gradient(${COLORS.ink} 0 25%, ${COLORS.taxi} 0 50%) 50% 50% / 28px 28px`;
+const CHECKS = `repeating-conic-gradient(${CARD_COLORS.ink} 0 25%, ${CARD_COLORS.taxi} 0 50%) 50% 50% / 28px 28px`;
 
 const CSS = `
 #garage-ui { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 4000; touch-action: none; overflow: hidden;
-  font-family: var(--game-font, 'Space Grotesk', sans-serif); color: ${COLORS.ink}; cursor: grab;
+  font-family: var(--game-font, 'Space Grotesk', sans-serif); color: ${CARD_COLORS.ink}; cursor: grab;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #garage-ui[hidden] { display: none; }
 #garage-ui .gc-top { position: absolute; z-index: 1; top: var(--hud-top, 13px); left: calc(var(--hud-side, 26px) + var(--safe-left, 0px)); right: calc(var(--hud-side, 26px) + var(--safe-right, 0px));
@@ -109,10 +109,10 @@ const CSS = `
 #garage-ui.away .gc-top, #garage-ui.away .gc-pay, #garage-ui.opening .gc-top, #garage-ui.opening .gc-pay { opacity: 0; pointer-events: none; }
 #garage-ui .gc-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
 #garage-ui .gc-ring { position: absolute; box-sizing: border-box; border: 5px dashed #fff; border-radius: 50%; opacity: 0; pointer-events: none; }
-#garage-ui .gc-ring.near { border-style: solid; border-color: ${COLORS.taxi}; background: rgba(247, 189, 28, .16); }
-#garage-ui button.gc-pay { position: absolute; right: 14px; bottom: 14px; z-index: 500; min-width: 146px; height: 72px; padding: 0 16px; border-radius: 14px; box-sizing: border-box; border: 2.5px solid ${COLORS.ink};
-  background: ${COLORS.taxi}; color: ${COLORS.ink}; font-size: 24px; font-weight: 700; box-shadow: 0 4px 0 rgba(10, 21, 38, .35); transition: opacity .25s; }
-#garage-ui button.gc-pay.short { background: ${COLORS.paper}; color: ${COLORS.redInk}; }
+#garage-ui .gc-ring.near { border-style: solid; border-color: ${CARD_COLORS.taxi}; background: rgba(247, 189, 28, .16); }
+#garage-ui button.gc-pay { position: absolute; right: 14px; bottom: 14px; z-index: 500; min-width: 146px; height: 72px; padding: 0 16px; border-radius: 14px; box-sizing: border-box; border: 2.5px solid ${CARD_COLORS.ink};
+  background: ${CARD_COLORS.taxi}; color: ${CARD_COLORS.ink}; font-size: 24px; font-weight: 700; box-shadow: 0 4px 0 rgba(10, 21, 38, .35); transition: opacity .25s; }
+#garage-ui button.gc-pay.short { background: ${CARD_COLORS.paper}; color: ${CARD_COLORS.redInk}; }
 #garage-ui button.gc-pay.is-paper { min-width: 0; width: ${SCRAP.w}px; height: ${SCRAP.h}px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
   color: ${PALETTE.pressInk}; font: 400 35px/53px 'Anton', Impact, sans-serif; letter-spacing: 1px; text-transform: uppercase; white-space: nowrap;
   rotate: -2deg; transition: opacity .25s, scale .1s; animation: shop-paper-in .24s cubic-bezier(.3, 1.5, .5, 1); }
@@ -124,22 +124,22 @@ const CSS = `
 #garage-ui button.gc-pay[hidden] { display: none; }
 #garage-ui .gc-card { position: absolute; left: 0; top: 0; width: ${CARD.w}px; height: ${CARD.h}px; outline: 0; }
 @media (pointer: coarse) { #garage-ui .gc-card { will-change: transform; } }
-#garage-ui .gc-front, #garage-ui .gc-rear { position: absolute; inset: 0; box-sizing: border-box; border-radius: 21px; background: ${COLORS.card}; text-align: center; }
+#garage-ui .gc-front, #garage-ui .gc-rear { position: absolute; inset: 0; box-sizing: border-box; border-radius: 21px; background: ${CARD_COLORS.card}; text-align: center; }
 /* With no edge, the ones further down the stack are told apart by a little shade. */
-#garage-ui .gc-front::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: ${COLORS.ink}; opacity: var(--under, 0); transition: opacity .2s; pointer-events: none; }
-#garage-ui .gc-art { position: absolute; left: 9px; top: 9px; width: 240px; height: 240px; border-radius: 15px; background-image: url("${DOTS}"); background-size: 100% 100%; overflow: hidden; }
+#garage-ui .gc-front::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: ${CARD_COLORS.ink}; opacity: var(--under, 0); transition: opacity .2s; pointer-events: none; }
+#garage-ui .gc-art { position: absolute; left: 9px; top: 9px; width: 240px; height: 240px; border-radius: 15px; background-image: url("${CARD_DOTS}"); background-size: 100% 100%; overflow: hidden; }
 #garage-ui .gc-art img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #garage-ui .gc-name { position: absolute; left: 0; right: 0; top: 257px; font-size: 30px; line-height: 34px; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; }
-#garage-ui .gc-does { position: absolute; left: 0; right: 0; top: 293px; font-size: 20px; line-height: 26px; font-weight: 500; color: ${COLORS.soft}; white-space: nowrap; }
-#garage-ui .gc-warn { position: absolute; left: 50%; bottom: 8px; translate: -50% 0; padding: 0 12px; border-radius: 8px; background: ${COLORS.paper}; color: ${COLORS.redInk}; font-size: 21px; line-height: 32px; font-weight: 700; white-space: nowrap; }
+#garage-ui .gc-does { position: absolute; left: 0; right: 0; top: 293px; font-size: 20px; line-height: 26px; font-weight: 500; color: ${CARD_COLORS.soft}; white-space: nowrap; }
+#garage-ui .gc-warn { position: absolute; left: 50%; bottom: 8px; translate: -50% 0; padding: 0 12px; border-radius: 8px; background: ${CARD_COLORS.paper}; color: ${CARD_COLORS.redInk}; font-size: 21px; line-height: 32px; font-weight: 700; white-space: nowrap; }
 #garage-ui .gc-warn:empty { display: none; }
 #garage-ui .gc-tag { position: absolute; right: -15px; top: 18px; width: 132px; height: 62px; transform: rotate(4deg); }
-#garage-ui .gc-tag svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #fff; stroke: ${COLORS.ink}; stroke-width: 2; filter: drop-shadow(0 3px 1px rgba(10, 21, 38, .3)); }
-#garage-ui .gc-tag circle { fill: ${COLORS.ink}; stroke: none; }
+#garage-ui .gc-tag svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #fff; stroke: ${CARD_COLORS.ink}; stroke-width: 2; filter: drop-shadow(0 3px 1px rgba(10, 21, 38, .3)); }
+#garage-ui .gc-tag circle { fill: ${CARD_COLORS.ink}; stroke: none; }
 #garage-ui .gc-tag b { position: absolute; left: 32px; right: 8px; top: 0; text-align: center; font-size: 36px; line-height: 61px; font-weight: 700; letter-spacing: -1px; }
-#garage-ui .gc-poor .gc-price { color: ${COLORS.red}; }
+#garage-ui .gc-poor .gc-price { color: ${CARD_COLORS.red}; }
 #garage-ui .gc-rear { visibility: hidden; }
-#garage-ui .gc-rear::after { content: '?'; position: absolute; inset: 9px; display: grid; place-items: center; border-radius: 15px; background: ${COLORS.ink}; color: ${COLORS.taxi}; font-size: 150px; font-weight: 700; }
+#garage-ui .gc-rear::after { content: '?'; position: absolute; inset: 9px; display: grid; place-items: center; border-radius: 15px; background: ${CARD_COLORS.ink}; color: ${CARD_COLORS.taxi}; font-size: 150px; font-weight: 700; }
 #garage-ui .gc-pack { width: 300px; height: 438px; filter: drop-shadow(0 6px 0 rgba(10, 21, 38, .3)); }
 #garage-ui .gc-pack img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #garage-ui .gc-seal { position: absolute; right: 10px; bottom: 66px; width: 124px; height: 124px; transform: rotate(-9deg); filter: drop-shadow(0 2px 1px rgba(10, 21, 38, .5)); }
@@ -150,7 +150,7 @@ const CSS = `
     repeating-radial-gradient(circle at 70% 80%, rgba(255, 255, 255, .22) 0 1px, transparent 2px 6px),
     conic-gradient(from var(--turn, 20deg) at 45% 55%, #ff2f9e, #ffb400, #c6f500, #00d98b, #00b4ff, #7a4dff, #ff2f9e, #ffb400, #2be88f, #00b4ff, #a63dff, #ff2f9e); }
 #garage-ui .gc-holo::after { content: ''; position: absolute; inset: 9px; border-radius: 50%; border: 3px solid #fff; }
-#garage-ui .gc-seal b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 50px; font-weight: 700; letter-spacing: -2px; color: ${COLORS.ink};
+#garage-ui .gc-seal b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 50px; font-weight: 700; letter-spacing: -2px; color: ${CARD_COLORS.ink};
   -webkit-text-stroke: 8px #fff; paint-order: stroke fill; }
 #garage-ui .gc-shake { animation: gc-shake .32s ease-out; }
 @keyframes gc-shake { 20% { translate: 9px 0; } 45% { translate: -7px 0; } 70% { translate: 4px 0; } }
@@ -159,7 +159,7 @@ ${BACK_CSS}
 @media (prefers-reduced-motion: reduce) { #garage-ui *, #garage-ui { animation: none !important; transition: none !important; } }
 body.in-garage > :not(#garage-ui, canvas, #wipe, script, style) { visibility: hidden; }
 `;
-const TAG = '<svg viewBox="0 0 66 31"><path d="M15 2H61a2.500 2.500 0 0 1 2.500 2.500V26a2.500 2.500 0 0 1-2.500 2.500H15L3 15.250Z"/><circle cx="12.500" cy="15.250" r="2.600"/></svg>';
+export const CARD_TAG = '<svg viewBox="0 0 66 31"><path d="M15 2H61a2.500 2.500 0 0 1 2.500 2.500V26a2.500 2.500 0 0 1-2.500 2.500H15L3 15.250Z"/><circle cx="12.500" cy="15.250" r="2.600"/></svg>';
 
 const clash = (a, b) => a !== b && Boolean(partOf(a)?.spot) && partOf(a).spot === partOf(b)?.spot;
 
@@ -258,8 +258,8 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     el.setAttribute('role', 'button');
     el.innerHTML = pack
       ? packHtml(picture(id), '<div class="gc-seal"><div class="gc-holo"></div><b class="gc-price"></b></div>')
-      : `<div class="gc-front"><div class="gc-art" style="background-color:${COLORS[partOf(id)?.kind ?? id]}"><img alt="" draggable="false" src="${picture(id)}"><div class="gc-warn"></div></div>
-          <div class="gc-tag">${TAG}<b class="gc-price"></b></div><div class="gc-name"></div><div class="gc-does"></div></div><div class="gc-rear"></div>`;
+      : `<div class="gc-front"><div class="gc-art" style="background-color:${CARD_COLORS[partOf(id)?.kind ?? id]}"><img alt="" draggable="false" src="${picture(id)}"><div class="gc-warn"></div></div>
+          <div class="gc-tag">${CARD_TAG}<b class="gc-price"></b></div><div class="gc-name"></div><div class="gc-does"></div></div><div class="gc-rear"></div>`;
     stage.append(el);
     const c = {
       id, el, row: null, full: pack ? PACK_TOP : TOP, x: plan.deck.x, y: plan.H + 200, r: 0, s: pack ? PACK_TOP : TOP,
