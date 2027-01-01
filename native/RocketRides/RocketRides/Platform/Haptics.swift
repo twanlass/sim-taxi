@@ -1,5 +1,6 @@
 #if os(iOS)
 import CoreHaptics
+import QuartzCore
 import UIKit
 
 // util/haptics.js's `tap` and `setHapticPrefs`, on the Taptic Engine directly: what
@@ -20,6 +21,8 @@ final class Haptics {
 
     /// The player's switch, pushed in from Settings (`setHapticPrefs`).
     private var haptics = true
+    /// When each of `HAPTIC_GAPS` was last felt.
+    private var last: [String: Double] = [:]
 
     /// **Held for the app's lifetime rather than made per-event.** A freshly constructed generator
     /// has to spin the Taptic Engine up before it can play anything, and the first
@@ -70,7 +73,12 @@ final class Haptics {
         precondition(HAPTIC_EVENTS.contains(event), "unknown haptic event: \(event)")
         if Haptics.log { print("[haptic] t=\(String(format: "%.2f", Haptics.clock())) \(event)\(haptics ? "" : " (off)")") }
         if !haptics { return }
-        if COMBO_HAPTIC_EVENTS.contains(event) {
+        if let gap = HAPTIC_GAPS[event] {
+            let now = CACurrentMediaTime()
+            if now - (last[event] ?? -1) < gap { return }
+            last[event] = now
+        }
+        if COMBO_HAPTICS[event] != nil {
             if playCombo(event) { return }
             // No Core Haptics on this phone: the nearest knock, so the combo is still felt.
             knock(comboFallback(event), prepare: false)

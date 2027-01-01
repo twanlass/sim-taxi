@@ -5,6 +5,7 @@ import { PACK_CSS, createOpening, packHtml } from './packopening.js';
 import { BACK_CSS, aimBack, foilBack, peelBack } from './cardback.js';
 import { tornSheet } from './newsprint.js';
 import { PALETTE } from '../palette.js';
+import { tap as haptic } from '../util/haptics.js';
 
 /**
  * The garage's menu as a deck of cards (Tyler, 2026-12-25, picked from nine prototypes): a stack on the left
@@ -360,6 +361,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   let told = 0;
   /** Not enough money (Tyler, 2026-12-29): the card and the counter shake, and the counter goes red for a moment. No sum: "too much info". */
   function refuse(c) {
+    haptic('refuse');
     shake(c.id === PACK ? c.el.querySelector('.gp-pack') : c.el.querySelector('.gc-front'));
     if (idleCard(c)) return;
     shake(cash);
@@ -404,6 +406,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   function next() {
     const c = deck[0];
     if (!c) return;
+    haptic('card');
     deck.push(deck.shift());
     c.out = true;
     words();
@@ -411,6 +414,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   /** The one that went under last comes back round the same side onto the top. */
   function prev() {
     if (deck.length < 2 || deck[0].out) return;
+    haptic('card');
     const c = deck.pop();
     deck.unshift(c);
     c.out = true;
@@ -422,6 +426,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
     if (!c?.row || c.out || away() || show) return;
     if (missing(c) || idleCard(c)) { refuse(c); return; }
     learned = true;
+    haptic('card');
     if (c.id === PACK) { unwrap(c); return; }
     for (const o of picks.filter((p) => clash(p.id, c.id))) { picks = picks.filter((p) => p !== o); deck.push(o); }
     deck = deck.filter((o) => o !== c);
@@ -437,7 +442,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
   }
   function pay() {
     if (!picks.length || paidNow || show || away()) return;
-    if (total() > have) { shake(payEl); return; }
+    if (total() > have) { haptic('refuse'); shake(payEl); return; }
     onPay();
   }
   function unwrap(c) {
@@ -507,6 +512,7 @@ export function createGarageCards({ onWear, onRoll, onPay, onExit, onDrag }) {
       c.go(p.x + drag.gx, p.y + drag.gy, -2 + dx * 0.06, c.full * (near ? 1.06 : 1));
       if (near === drag.near) return;
       drag.near = near;
+      haptic('snap');
       ring.classList.toggle('near', near);
       if (c.id !== PACK) wear(near ? c.id : null);
     }

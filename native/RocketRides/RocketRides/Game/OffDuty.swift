@@ -236,7 +236,7 @@ final class OffDuty {
         case .finished(let cleared, let bonus, let delivered, let cold):
             if bonus > 0 { pay(bonus, fares) }
             eventPaper = EventPaper(title: cleared ? "LUNCH IS SERVED!" : "LUNCH WENT COLD!", line: "\(delivered) of \(delivered + cold) delivered", good: cleared)
-            haptic(cleared ? "perfect" : "snap")
+            haptic(cleared ? "perfect" : "perfect-lost")
             chipOff()
         case .withdrawn: chipOff()
         }
@@ -261,7 +261,7 @@ final class OffDuty {
             haptic("perfect")
         case .finished(let returned, let lost, let thrown):
             eventPaper = EventPaper(title: lost == 0 ? "PRESENTS SAVED!" : "SANTA'S GONE!", line: "\(returned) of \(thrown) returned", good: lost == 0)
-            haptic(lost == 0 ? "perfect" : "snap")
+            haptic(lost == 0 ? "perfect" : "perfect-lost")
         case .withdrawn, .thrown: break
         }
     }
@@ -285,7 +285,7 @@ final class OffDuty {
             } else { eventPaper = EventPaper(title: "OUT OF TIME!", line: "\(got) of \(of) letters", good: false) }
             letterRow?.whole = whole
             letterRowLeft = whole ? OffDuty.ROW_WHOLE : OffDuty.ROW_SHORT
-            haptic(whole ? "perfect" : "snap")
+            haptic(whole ? "perfect" : "perfect-lost")
         case .withdrawn: letterRow = nil
         }
     }

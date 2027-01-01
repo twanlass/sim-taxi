@@ -226,7 +226,7 @@ export const looseLamp = (end, side, rng = Math.random) =>
 
 export function createTaxiDamage({
   damage, group, taxi, maxHp, sparks, dust, roadY, rng = Math.random, classic = false, tint = false,
-  pulse = !classic,
+  pulse = !classic, onHeart = () => {},
 }) {
   const smokeLight = color('damageSmokeLight');
   const smokeDark = color('damageSmokeDark');
@@ -253,6 +253,9 @@ export function createTaxiDamage({
   const hood = { angle: 0, v: 0, roadIn: 0.1, rest: HOOD_REST, open: false };
   let lastV = 0;
   let flashT = Infinity;
+  // Which red pulse the hand has been told of: 1 the slow one, 2 the last hit's. One beat as each comes on and
+  // no more: a car is red for a minute at a time, and a buzz that never stops is one nobody feels.
+  let felt = 0;
   let pulseT = -1;              // s into the repair-me pulse, −1 while the car does not need it
   let mended = false;           // shown as good as new without being it (`preview`), so nothing beats
   let grime = 0;
@@ -395,10 +398,14 @@ export function createTaxiDamage({
     } else if (pulse && hits && !mended && fraction() <= PULSE_FROM) {
       pulseT = pulseT < 0 ? 0 : pulseT + dt;
       damage.setFlash?.(criticalPulse(pulseT, lastHit()));
+      const band = lastHit() ? 2 : 1;
+      if (band > felt) onHeart();
+      felt = band;
     } else if (pulseT >= 0) {
       pulseT = -1;
       damage.setFlash?.(0);
     }
+    if (fraction() > PULSE_FROM) felt = 0;
   }
 
   /**
@@ -497,6 +504,7 @@ export function createTaxiDamage({
 
   function reset() {
     hits = 0;
+    felt = 0;
     mended = false;
     lamps.clear();
     mirrorsOff.clear();

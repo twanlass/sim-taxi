@@ -365,8 +365,8 @@ final class Gamepad {
     /// the controller's motors, harder for the knocks that are hits.
     func rumble(_ event: String) {
         guard let engine else { return }
-        let hard = event.contains("crash") || event.contains("bump") || event.contains("hit") || event.contains("smash")
-        let soft = event == "pick" || event == "grab" || event.hasPrefix("ui")
+        let hard = ["bump", "smash", "wreck", "bust", "crush", "punch", "eject", "land-big", "hydrant"].contains(event)
+        let soft = ["pick", "grab", "card", "tear", "tick", "knock", "fit-light", "fare-lost"].contains(event)
         let intensity: Float = hard ? 1 : soft ? 0.3 : 0.6
         let e = CHHapticEvent(eventType: .hapticTransient, parameters: [
             CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),

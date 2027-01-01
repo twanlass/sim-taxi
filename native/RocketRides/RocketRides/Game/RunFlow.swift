@@ -471,6 +471,8 @@ final class RunFlow {
     }
 
     // main.js L5742: Arcade's counters, and the "Shift N" card the frame a break runs out.
+    /// The second of a timed shift the hand was last told.
+    private var clockFelt: Int?
     private func showWaveHud() {
         let on = wavesOn() && runBegun
         hud.wavesOn = on
@@ -490,6 +492,11 @@ final class RunFlow {
         shiftBarArgs = breakLeft > 0 ? (wave, waves.quotaOf(prev), waves.quotaOf(prev), Int(breakLeft.rounded(.up)), nil, h.offDutyLabel(), h.offDutyClock())
             : (wave, cleared, waves.quota(), 0, clock, nil, nil)
         if let a = shiftBarArgs { shiftBar.set(shift: a.shift, done: a.done, quota: a.quota, breakSecs: a.breakSecs, clock: a.clock, event: a.event, eventClock: a.eventClock) }
+        // The alarm clock's seconds, in the hand as well, while the shift is still short: the clock's own red.
+        if clock != clockFelt {
+            clockFelt = clock
+            if let clock, clock >= 1, Double(clock) <= Double(RunFlow.SHIFT_TICK), breakLeft <= 0, cleared < waves.quota(), !fares.gameOver { emit(.haptic("tick")) }
+        }
         if breakLeft > 0 {
             waveOnBreak = true
             let secs = Int(breakLeft.rounded(.up))

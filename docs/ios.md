@@ -174,6 +174,8 @@ particular, because the default insets by the safe area and would double up on t
   capability here the web build cannot fake even badly: `navigator.vibrate` has never shipped in
   Safari on any platform, so on the open web this game has no route to the Taptic Engine — see
   [`src/util/haptics.js`](../src/util/haptics.js) for why there is no Android fallback either.
+  The 29 events added on 2027-01-01 (the fare, landings, smashes, the wreck, the shop parts, the garage)
+  are patterns in the native app and plain knocks here ([native.md](native.md#the-haptics)).
 
   The page posts an event *name*, not a duration or an intensity. Feedback styles are calibrated
   per device generation by Apple, so naming the event lets the native side pick the transient that
@@ -515,13 +517,6 @@ On a real device, additionally:
 
 Not built yet, roughly in value-for-effort order:
 
-- **More haptics.** The bridge is in (see above) and carries eight events. What is left is the
-  *fare* loop — a rider's pickup and drop-off — plus the two failures, the bust and a collision.
-  The fare pair is the interesting one: it wants to feel like `parcel-in`/`parcel-out` without
-  feeling identical to them, since a fare is the main loop and a package is an errand, so they
-  should not simply reuse those two names. Each is a `haptic()` call at the site that already
-  knows it happened plus a case in `HapticsBridge.swift`; the thinking is in which transient
-  belongs to which, not in the plumbing.
 - **More Game Center.** Arcade's all-time board is in ([Game Center](#game-center)). Not yet: a
   recurring (weekly) board, achievements, a way to the board from the run-end card, and any score
   sanity checks.

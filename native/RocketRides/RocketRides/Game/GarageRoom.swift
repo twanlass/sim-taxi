@@ -203,6 +203,8 @@ final class GarageRoom {
     private(set) var visit: ShopVisit?
     private var till: ShopTill?
     private var sold: [String] = []
+    /// `haptic(name)`.
+    var onFeel: (String) -> Void = { _ in }
     /// What is being tried on, in the order it went on, and when each part that was paid for lands on the car.
     private(set) var on: [String] = []
     private var lands: [Double] = []
@@ -313,6 +315,7 @@ final class GarageRoom {
         ride = 0
         body.airV = min(body.airV, 0)
         bump(1.2)
+        onFeel("fit")
     }
     /// The pages about what was just bought, one after another, and then `after`.
     private func teach(_ after: @escaping () -> Void = {}) {
@@ -418,6 +421,7 @@ final class GarageRoom {
         visit!.cash -= sum
         draw()
         menu?.spend(now.cash, now.cash - sum)
+        onFeel("buy")
     }
     /// Pay for the pack, with what is being tried on left where it is.
     func reroll() {
@@ -655,6 +659,7 @@ final class GarageRoom {
         plate.spinV = 0
         storm?.show(a.t, whirl.speed * (a.turn / (RepairStorm.UP / 2 + RepairStorm.HOLD + RepairStorm.DOWN / 3)))
         if hit.at(0) { bump(2.6) }
+        if a.t < RepairStorm.UP + RepairStorm.HOLD && hit.every(0.2) { onFeel("rattle") }
         if a.t < RepairStorm.UP + RepairStorm.HOLD && hit.every(0.05) { body.susV += (rand() - 0.5) * 2.2; body.pitchV += rand() - 0.5 }
         if hit.at(RepairStorm.MEND) { hooks.mended(true); settle() }
         if hit.at(RepairStorm.TIME) { bump(-2.4); shine() }
@@ -680,7 +685,12 @@ final class GarageRoom {
     }
     private func spark(_ x: Double, _ y: Double, _ z: Double, _ count: Int, _ speed: Double, _ tint: V3? = nil) { hooks.sparks(world(x, y, z), rand() * 7, count, speed, tint) }
     private func puff(_ x: Double, _ y: Double, _ z: Double, _ scale: Double) { hooks.puff(world(x, y, z), rand() * 7, scale) }
-    private func bump(_ v: Double) { plate.v += v; body.susV += v * 0.5 }
+    /// The car taking a weight: down on its springs, and in the hand by how hard.
+    private func bump(_ v: Double) {
+        plate.v += v
+        body.susV += v * 0.5
+        if v <= -1.6 { onFeel("fit") } else if v <= -0.8 { onFeel("fit-light") }
+    }
 
     // MARK: The frame
 

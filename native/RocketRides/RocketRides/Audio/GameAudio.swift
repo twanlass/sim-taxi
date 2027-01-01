@@ -71,7 +71,8 @@ final class GameAudio {
         /// The taxi tapped (L4949).
         case horn
         /// Loco Mode pressed (`kickLocoMode`, L6832). Haptic `loco`; the sound unless the taxi is wrecked.
-        case loco(crashed: Bool)
+        /// `jet` with the rocket engine on.
+        case loco(crashed: Bool, jet: Bool = false)
         /// A drift paid, a spin's kick, the race's rocket start (L9549, L9582, L3772). Haptic `drift-kick`.
         case kick
         /// The brake pedal going down at speed `v` (L7027). Haptic `brake`.
@@ -97,7 +98,7 @@ final class GameAudio {
         case bustRam
         /// The wreck (`collisions.onImpact`, L4295).
         case wreck
-        /// A car flattened or popped in a pile-up (`crushBang`, L4214). Haptic `perfect`.
+        /// A car flattened or popped in a pile-up (`crushBang`, L4214). Haptic `crush`.
         case crushBang(gain: Double = 0.8, rate: Double = 1)
         /// The crash replay reaching the impact (L3080).
         case replayImpact
@@ -107,11 +108,11 @@ final class GameAudio {
         case ejectionLand(hard: Double)
         /// Through the roadworks' barriers (L3389), over its ramp (L3398).
         case roadworkSmash, roadworkBump(amp: Double)
-        /// A hot-dog cart or a mailbox (L3408). Haptic `drift-kick`.
+        /// A hot-dog cart or a mailbox (L3408). Haptic `smash`.
         case propSmash(cart: Bool)
         case propLand(Double)
         case hydrantSmash
-        /// Boards going (main.js `fences.onSmash`), haptic `drift-kick`; a cone going (`rampTrucks.onKnock`).
+        /// Boards going (main.js `fences.onSmash`), haptic `smash`; a cone going (`rampTrucks.onKnock`).
         case fenceSmash(boards: Int), coneKnock(v: Double)
         /// The flatbed's load, hit by the taxi (L3519); a spilled box punted by it (L3537).
         case flatbedSmash, boxPunt
@@ -140,8 +141,8 @@ final class GameAudio {
             sfx.play("doorClose", SfxPlayOptions(delay: 0.7))
         case .riderAngry(let x, let z): sfx.play("angry", SfxPlayOptions(at: placeAt(x, z)))
         case .horn: sfx.play("horn")
-        case .loco(let crashed):
-            haptic("loco")
+        case .loco(let crashed, let jet):
+            haptic(jet ? "jet" : "loco")
             if !crashed { sfx.locoOn() }
         case .kick:
             haptic("drift-kick")
@@ -170,13 +171,16 @@ final class GameAudio {
             if hit >= GameAudio.FREE_BUMP_V { sfx.play("bump", SfxPlayOptions(gain: min(1, 0.3 + hit * 0.04))) }
         case .wallFeel(let hit):
             if hit >= GameAudio.FREE_BUMP_V { haptic("bump") } else if hit >= GameAudio.FREE_SCRAPE_V { haptic("scrape") }
-        case .bustRam: sfx.play("bump", SfxPlayOptions(gain: 1))
+        case .bustRam:
+            haptic("bust")
+            sfx.play("bump", SfxPlayOptions(gain: 1))
         case .wreck:
+            haptic("wreck")
             sfx.play("crash")
             sfx.locoOff()
         case .crushBang(let gain, let rate):
             sfx.play("crash", SfxPlayOptions(gain: gain, rate: rate))
-            haptic("perfect")
+            haptic("crush")
         case .replayImpact: sfx.play("crash", SfxPlayOptions(gain: 0.75))
         case .land(let big, let hit):
             if big {
@@ -186,29 +190,41 @@ final class GameAudio {
                 sfx.play("land", SfxPlayOptions(gain: 0.7 + hit * 0.3))
             }
         case .ejectionLand(let hard): sfx.play("land", SfxPlayOptions(gain: 0.25 + hard * 0.45))
-        case .roadworkSmash: sfx.play("crash", SfxPlayOptions(gain: 0.5, rate: 1.25))
-        case .roadworkBump(let amp): sfx.play("bump", SfxPlayOptions(gain: 0.35 + 0.25 * amp, rate: 0.9 + random() * 0.2))
+        case .roadworkSmash:
+            haptic("smash")
+            sfx.play("crash", SfxPlayOptions(gain: 0.5, rate: 1.25))
+        case .roadworkBump(let amp):
+            haptic("scrape")
+            sfx.play("bump", SfxPlayOptions(gain: 0.35 + 0.25 * amp, rate: 0.9 + random() * 0.2))
         case .propSmash(let cart):
-            haptic("drift-kick")
+            haptic("smash")
             sfx.play("crash", SfxPlayOptions(gain: 0.42, rate: cart ? 1.35 : 1.6))
         case .propLand(let k): sfx.play("bump", SfxPlayOptions(gain: 0.3 * k, rate: 1.3))
         case .hydrantSmash:
-            haptic("drift-kick")
+            haptic("hydrant")
             // The water has no sound: there is no recording of one yet.
             sfx.play("crash", SfxPlayOptions(gain: 0.42, rate: 1.3))
         case .fenceSmash(let boards):
-            haptic("drift-kick")
+            haptic("smash")
             sfx.play("crash", SfxPlayOptions(gain: 0.2 + 0.2 * min(1, Double(boards) / 4), rate: 1.45))
-        case .coneKnock(let v): sfx.play("bump", SfxPlayOptions(gain: min(0.35, 0.12 + v * 0.008), rate: 1.25 + random() * 0.2))
-        case .flatbedSmash: sfx.play("crash", SfxPlayOptions(gain: 0.3, rate: 1.6))
-        case .boxPunt: sfx.play("bump", SfxPlayOptions(gain: 0.18))
-        case .armSnap: sfx.play("crash", SfxPlayOptions(gain: 0.35, rate: 1.45))
+        case .coneKnock(let v):
+            haptic("knock")
+            sfx.play("bump", SfxPlayOptions(gain: min(0.35, 0.12 + v * 0.008), rate: 1.25 + random() * 0.2))
+        case .flatbedSmash:
+            haptic("knock")
+            sfx.play("crash", SfxPlayOptions(gain: 0.3, rate: 1.6))
+        case .boxPunt:
+            haptic("knock")
+            sfx.play("bump", SfxPlayOptions(gain: 0.18))
+        case .armSnap:
+            haptic("smash")
+            sfx.play("crash", SfxPlayOptions(gain: 0.35, rate: 1.45))
         case .graveSmash(let into):
             haptic("bump")
             sfx.play("crash", SfxPlayOptions(gain: min(0.8, 0.35 + into * 0.02), rate: 0.85))
             sfx.play("bump", SfxPlayOptions(gain: min(1, 0.3 + into * 0.04)))
         case .graveKnock(let statue):
-            haptic("drift-kick")
+            haptic("smash")
             sfx.play("crash", SfxPlayOptions(gain: statue ? 0.45 : 0.3, rate: statue ? 0.9 : 1.2))
         case .copSpotted(let x, let z):
             haptic("pick")
