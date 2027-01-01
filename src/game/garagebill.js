@@ -102,7 +102,9 @@ export function billRows({ offer, own, health, on = null, sold = [], flat = null
     const part = id === REPAIR_ID ? null : partOf(id);
     const list = part ? partPrice(id) : repairPrice(health) || null;
     const has = Boolean(part && own[id]);
-    const price = has || list === null ? null : flat ?? list;
+    // Won, and kept for now (`keep`, game/upgrades.js).
+    const free = Boolean(offer.free?.includes(id));
+    const price = has || list === null ? null : free ? 0 : flat ?? list;
     // One that wears out only covers what is there, which comes back (`under`, game/upgrades.js).
     const old = price === null || !part || wearsOut(id) ? null : replaces(own, id);
     return {
@@ -111,7 +113,7 @@ export function billRows({ offer, own, health, on = null, sold = [], flat = null
       does: part ? part.does : [health < 1 ? 'Good as new' : WHOLE],
       about: part ? part.about : 'Knocks out every dent and fills your HP back up.',
       warn: old ? `Replaces ${partOf(old).short}` : null,
-      text: sold.includes(id) ? 'Paid' : price === null ? 'OK' : usd(price),
+      text: sold.includes(id) ? 'Paid' : price === null ? 'OK' : free ? 'Yours' : usd(price),
     };
   });
 }
