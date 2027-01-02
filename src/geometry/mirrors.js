@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { bakeColor, setFinish, FINISH } from '../util/geo.js';
 import { color } from '../palette.js';
-import { CHASSIS_LIFT } from './wheels.js';
+import { CAR_LOOK_CLASSIC, CHASSIS_LIFT } from './wheels.js';
 
 // Wing mirrors: a black housing on a short stalk off the foot of each A-pillar, with a dark glass
 // face on its back. Shared by the taxi (geometry/taxi.js), the fleet (`carGeometry` in
@@ -52,9 +52,9 @@ const STALK_LIFT = 0.01;
  * housing, so its inner end is buried in the glass and never shows as an end face. `paint` is
  * accepted and ignored: the housing is black on every car.
  */
-export function mirrorParts({ x, top, flank, glass, side }) {
+export function mirrorParts({ x, top, flank, glass, side, chrome = false }) {
   const parts = [];
-  const black = color('mirrorBlack');
+  const shell = (g) => setFinish(bakeColor(g, color(chrome ? 'bumperChrome' : 'mirrorBlack')), chrome ? FINISH.METAL : FINISH.PAINT);
   const outer = flank + MIRROR_OUT;
   const mid = outer - (HOUSING_W / 2) * Math.cos(MIRROR_SWEEP) - (HOUSING_LEN / 2) * Math.sin(MIRROR_SWEEP);
   const y = top + HOUSING_LIFT + HOUSING_H / 2;
@@ -64,7 +64,7 @@ export function mirrorParts({ x, top, flank, glass, side }) {
   const place = (g) => g.applyMatrix4(sweep).translate(x, y, side * mid);
 
   const housing = new RoundedBoxGeometry(HOUSING_LEN, HOUSING_H, HOUSING_W, 1, CHAMFER);
-  parts.push(setFinish(bakeColor(place(housing), black), FINISH.PAINT));
+  parts.push(shell(place(housing)));
 
   // From 0.04 inside the cabin's glass to the housing's centre, so its end stays buried in the
   // housing whichever way that is turned.
@@ -72,7 +72,7 @@ export function mirrorParts({ x, top, flank, glass, side }) {
   const stalkTo = mid;
   const stalk = new THREE.BoxGeometry(STALK_LEN, STALK_H, stalkTo - stalkFrom);
   stalk.translate(x - 0.02, top + STALK_LIFT + STALK_H / 2, side * (stalkFrom + stalkTo) / 2);
-  parts.push(setFinish(bakeColor(stalk, black), FINISH.PAINT));
+  parts.push(shell(stalk));
 
   // The glass on the housing's back, GLASS_T proud of it. Its front face sits on the housing's back
   // face facing into it — buried, so it cannot fight it.
@@ -85,7 +85,7 @@ export function mirrorParts({ x, top, flank, glass, side }) {
 /** Both sides' parts, for a body that merges them in. Empty under `?mirrors=classic`. */
 export function mirrorGeometries(opts) {
   if (!MIRRORS) return [];
-  return [-1, 1].flatMap((side) => mirrorParts({ ...opts, side }));
+  return [-1, 1].flatMap((side) => mirrorParts({ chrome: !CAR_LOOK_CLASSIC, ...opts, side }));
 }
 
 /** The fleet car's body top, as carGeometry() builds it: archedBodyGeometries at 0.78 ± 0.4. */

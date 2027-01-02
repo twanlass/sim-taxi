@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { propMaterial, BODY_EULER_ORDER, FINISH, countInEveryPass } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
-import { CAR_SCALE, SILL_Y } from '../geometry/wheels.js';
+import { CAR_LOOK_CLASSIC, CAR_SCALE, SILL_Y } from '../geometry/wheels.js';
 import { inkAs } from '../game/inkclass.js';
 import { copCarGeometry, copWheelGeometry, copCarGloss, COP_CLASSIC } from '../geometry/copcar.js';
 import { outlineVehicle, VEHICLE_RIM, WHEEL_RIM } from '../geometry/ghostoutline.js';
@@ -85,23 +85,25 @@ function policeGeometry() {
   const colors = car.attributes.color;
   const finish = car.attributes.aFinish;
   for (let i = 0; i < colors.count; i++) {
-    if (finish.getX(i) === FINISH.METAL) continue;
+    if (finish.getX(i) === FINISH.METAL || finish.getX(i) === FINISH.MATTE) continue;
     colors.setXYZ(i, colors.getX(i) * tint.r, colors.getY(i) * tint.g, colors.getZ(i) * tint.b);
   }
   const cab = policeCabGeometry();
   // Rake the windscreen: the cabin's front half leans back with height, its foot staying put on the
   // bonnet. Done here, on the cruiser's own copy, because `carGeometry()` is the whole fleet's cabin.
   // The white roof cap is moved by the full slant so it still caps the raked glass.
+  // The fleet's has a rake of its own now, so this is for `?carlook=classic`.
+  const rake = CAR_LOOK_CLASSIC ? WINDSCREEN_RAKE : 0;
   const pos = car.attributes.position;
   const cabBottom = CABIN_TOP - 0.6;
   for (let i = 0; i < pos.count; i++) {
     if (finish.getX(i) !== FINISH.GLASS || pos.getX(i) <= CABIN_X || pos.getY(i) < cabBottom - 0.01) continue;
     const t = Math.min(1, Math.max(0, (pos.getY(i) - cabBottom) / 0.6));
-    pos.setX(i, pos.getX(i) - WINDSCREEN_RAKE * t);
+    pos.setX(i, pos.getX(i) - rake * t);
   }
   const capPos = cab.attributes.position;
   for (let i = 0; i < capPos.count; i++) {
-    if (capPos.getX(i) > CABIN_X) capPos.setX(i, capPos.getX(i) - WINDSCREEN_RAKE);
+    if (capPos.getX(i) > CABIN_X) capPos.setX(i, capPos.getX(i) - rake);
   }
   const merged = mergeGeometries([car, cab], false);
   car.dispose();

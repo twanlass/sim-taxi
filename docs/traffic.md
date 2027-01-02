@@ -654,6 +654,17 @@ them, and two red tail lamps. They are baked into the body, so they are no draw 
 that lights over it. A sedan went from 1,336 triangles to 1,964 with all of it. The lenses are
 `METAL` and `MATTE`, [the two finishes the fleet's paint is kept off](rendering.md#car-finishes--propmaterial-gloss--in-utilgeojs).
 `LIGHT_Y` moved up with them, 0.55 to 0.88: every lit lamp had its lower half behind the chrome bumper.
+They stand at the corners, 1.2 apart, so the front indicator is under the headlight rather than beside it
+(`SIGNAL_UNDER`), and each pod is cut to its lens by a scale (`brakeLightShapes`, `turnSignalShapes`).
+
+The body is rounded (`softPanel`, `geometry/wheels.js`): the deck rolls over into the flanks and the ends in two
+facets a curve, under soft normals. Only the edges the camera sees have any, so it is about 50 triangles on a car
+(Tyler, 2027-01-02: "a little bit of roundness"). The traffic car, the box truck and the convertible ask for it (`soft`);
+the service trucks do not, since their bands and doors lie flat on the plain slab.
+`EDGE_R` has to stay under the 0.13 the arches leave below the deck.
+
+The cabin (`cabinLoft`, `sim/traffic.js`) leans in at both ends and has a painted roof on four pillars, so a car is
+its own color on top. All glass until then. A car comes to 2,222 triangles. The wing mirrors are chrome, as the taxi's are.
 `?carlook=classic` has the flat hubcaps and the bare ends back.
 
 The wheels don't **roll**, on purpose. At cruise a 0.32-radius wheel turns 0.44 rad per frame at

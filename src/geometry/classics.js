@@ -63,7 +63,7 @@ function merge(parts) {
  */
 export function convertibleGeometry(len, width) {
   const white = new THREE.Color(1, 1, 1);
-  const parts = [...archedBodyGeometries(len, width, BODY_CENTRE, BODY_H, white)];
+  const parts = [...archedBodyGeometries(len, width, BODY_CENTRE, BODY_H, white, { soft: true })];
 
   // The cockpit runs from just behind the windscreen to just ahead of the folded hood.
   const cockpitFront = len * 0.1;

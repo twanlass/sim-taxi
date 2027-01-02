@@ -16084,7 +16084,9 @@ function rideToPickup() {
       const headBox = headlightGeometry();
       headBox.computeBoundingBox();
       const headHalf = headBox.boundingBox.max.z;
-      worstGap = Math.min(worstGap, (front.z - frontHalf) - (head.z + headHalf));
+      // Beside it, or under it: whichever way they are apart.
+      const frontTall = (LIGHT_H * turnSignalShapes()[0].y) / 2;
+      worstGap = Math.min(worstGap, Math.max((front.z - frontHalf) - (head.z + headHalf), (head.y - headHalf) - (front.y + frontTall)));
       pairGap = Math.min(pairGap, 2 * (head.z - headHalf));
     }
     check('the headlight clears the front indicator, and the pair clears each other',
@@ -28470,8 +28472,21 @@ let chopperOrder; // likewise
         && [...finish].every((f) => f === FINISH.METAL || f === FINISH.MATTE),
       `${discs.length} discs, ${reversed} reversed, ${proud} proud of a pod, finishes ${[...finish]}`);
   }
+  {
+    // The rounded panel: nothing outside the box it was cut from, its skin facing out, its lamps on the flat of it.
+    const [panel] = archedBodyGeometries(CAR_LEN, CAR_W, 1.1, 0.8, new THREE.Color(1, 1, 1), { soft: true });
+    panel.computeBoundingBox();
+    const { min, max } = panel.boundingBox;
+    const boxed = Math.abs(max.x - CAR_LEN / 2) < 1e-6 && Math.abs(max.z - CAR_W / 2) < 1e-6 && Math.abs(max.y - 1.5) < 1e-6 && Math.abs(min.y - 0.7) < 1e-6;
+    const inward = faces(panel).filter(({ mid, normal }) => mid.y > 1.395 && normal.y < -0.01).length;
+    const edge = CAR_W / 2 - 0.05;
+    const wide = [...headlightAnchors(CAR_LEN, CAR_W), ...brakeLightAnchors(CAR_LEN, CAR_W)].filter((a) => Math.abs(a.z) + 0.15 > edge).length;
+    check('a rounded body keeps the plain one\'s size, faces out, and has its lamps on the flat of its ends',
+      boxed && inward === 0 && wide === 0, `${inward} faces down into the deck, ${wide} lamps over the edge`);
+  }
   check('...and a lit lamp clears the chrome bumper under it',
-    LIGHT_Y - LIGHT_H / 2 > BUMPER_Y + BUMPER_H_PROBE / 2 - 0.05,
+    LIGHT_Y - LIGHT_H / 2 > BUMPER_Y + BUMPER_H_PROBE / 2 - 0.05
+      && turnSignalAnchors(CAR_LEN, CAR_W, 1)[0].y - (turnSignalShapes()[0].y * LIGHT_H) / 2 > BUMPER_Y + BUMPER_H_PROBE / 2 - 0.01,
     `lamp from ${(LIGHT_Y - LIGHT_H / 2).toFixed(2)}, bumper to ${(BUMPER_Y + BUMPER_H_PROBE / 2).toFixed(2)}`);
 }
 

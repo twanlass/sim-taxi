@@ -355,21 +355,86 @@ export function extrudeOutlines(outlines, z0, z1, { round = 0 } = {}) {
   return merged;
 }
 
+// A traffic car's body has its edges rounded over (Tyler, 2027-01-02: "give the body just a little bit of
+// roundness"): the deck into the flanks and the ends by EDGE_R, and the deck into the nose by NOSE_R. Two
+// facets a curve under soft normals. EDGE_R stays under the 0.13 the arches leave below the body's top.
+const EDGE_R = 0.11;
+const NOSE_R = 0.2;
+const CURVE = 2;
+
+/** The triangles of a grid of points, wound to face away from `centre`: the shape is convex. Non-indexed. */
+export function convexGrid(rows, centre) {
+  const out = [];
+  const [e1, e2, mid] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const tri = (a, b, c) => {
+    const n = e1.subVectors(b, a).cross(e2.subVectors(c, a));
+    if (n.lengthSq() < 1e-12) return;
+    mid.copy(a).add(b).add(c).divideScalar(3).sub(centre);
+    for (const p of n.dot(mid) > 0 ? [a, b, c] : [a, c, b]) out.push(p.x, p.y, p.z);
+  };
+  for (let i = 0; i < rows.length - 1; i++) {
+    for (let j = 0; j < rows[i].length - 1; j++) {
+      tri(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1]);
+      tri(rows[i][j], rows[i + 1][j + 1], rows[i + 1][j]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+/** The body panel with its edges rounded: the flanks with their arches, and one skin over the ends and the deck. */
+function softPanel(len, width, y0, y1) {
+  // Up the tail, over the deck and down the nose, `inset` inside the body's own outline.
+  const over = (inset) => {
+    const arc = Array.from({ length: CURVE + 1 }, (_, k) => {
+      const a = (Math.PI / 2) * (k / CURVE);
+      return [len / 2 - NOSE_R + (NOSE_R - inset) * Math.cos(a), y1 - NOSE_R + (NOSE_R - inset) * Math.sin(a)];
+    });
+    // An arch that runs out through the end takes the foot of it too: the liner closes that.
+    const end = (s) => [[len / 2 - inset, Math.max(y0, archCeiling(len, (s * len) / 2))], ...arc].map(([x, y]) => [s * x, y]);
+    return [...end(1), ...end(-1).reverse()];
+  };
+  const flank = over(EDGE_R).map(([x, y]) => new THREE.Vector2(x, y));
+  const inner = len / 2 - EDGE_R;
+  const outlines = archOutlines(len, -inner, inner, y0, y1 - EDGE_R).map((outline) => outline.flatMap((p) => {
+    if (p.y < y1 - EDGE_R - 1e-6 || Math.abs(Math.abs(p.x) - inner) > 1e-6) return [p];
+    return p.x > 0 ? flank.slice(1, CURVE + 2) : flank.slice(CURVE + 2, -1);
+  }));
+  const sides = extrudeOutlines(outlines, -width / 2, width / 2);
+  const rows = [];
+  for (const s of [1, -1]) {
+    const half = Array.from({ length: CURVE + 1 }, (_, k) => {
+      const a = (Math.PI / 2) * (k / CURVE);
+      const z = s * (width / 2 - EDGE_R * (1 - Math.cos(a)));
+      return over(EDGE_R * (1 - Math.sin(a))).map(([x, y]) => new THREE.Vector3(x, y, z));
+    });
+    rows.push(...(s > 0 ? half : half.reverse()));
+  }
+  const skin = convexGrid(rows, new THREE.Vector3(0, (y0 + y1) / 2, 0));
+  const merged = mergeGeometries([sides, skin], false);
+  sides.dispose();
+  skin.dispose();
+  return merged;
+}
+
 /**
  * A vehicle's lower body — the slab every car, truck chassis and the taxi rides on — `len` × `width`,
  * centred at `centreY` and `height` tall, with a wheel arch cut over each axle and the well's liner
  * behind it. Baked: the panel in `paint` on the paint finish, the liner `wheelWell` on the tyre's
  * matte one, which is dark enough that the fleet's instance tint leaves it dark.
  */
-export function archedBodyGeometries(len, width, centreY, height, paint) {
+export function archedBodyGeometries(len, width, centreY, height, paint, { soft = false } = {}) {
   const y0 = centreY - height / 2;
   const y1 = centreY + height / 2;
-  const panel = extrudeOutlines(archOutlines(len, -len / 2, len / 2, y0, y1), -width / 2, width / 2,
+  const panel = soft && !CAR_LOOK_CLASSIC ? softPanel(len, width, y0, y1) : extrudeOutlines(archOutlines(len, -len / 2, len / 2, y0, y1), -width / 2, width / 2,
     { round: SMOOTH_BODY ? BODY_ROUND : 0 });
   const back = Math.abs(wheelAnchors(len, width)[0].z) - WHEEL_W / 2 - WELL_BACK;
   const liner = extrudeOutlines(archOutlines(len, -len / 2, len / 2, y0, y1, { below: true }), -back, back);
   return [
-    setFinish(SMOOTH_BODY ? softenNormals(bakeColor(panel, paint)) : bakeColor(panel, paint), FINISH.PAINT),
+    setFinish(soft && !CAR_LOOK_CLASSIC ? softenNormals(bakeColor(panel, paint), 50)
+      : SMOOTH_BODY ? softenNormals(bakeColor(panel, paint)) : bakeColor(panel, paint), FINISH.PAINT),
     setFinish(bakeColor(liner, color('wheelWell')), FINISH.TYRE),
   ];
 }

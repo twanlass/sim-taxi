@@ -5,7 +5,7 @@ import { GRID_I, GRID_J, lineZ, riverBanks, rightOf, nodeX, nodeZ } from '../cit
 import { cityNetwork } from '../city/roadnet.js';
 import {
   carGeometry, setClosedLanes, isLaneClosed, isRigLane, stageCar, releaseCar, STOP_SETBACK, CAR_LEN, CAR_W,
-  CABIN_X, CABIN_TOP, SPAWN_CLEARANCE, ROAD_Y, stopDistance, launchKick, launchFishtail,
+  CABIN_X, CABIN_TOP, SCREEN_RAKE as CAR_SCREEN_RAKE, REAR_RAKE, SPAWN_CLEARANCE, ROAD_Y, stopDistance, launchKick, launchFishtail,
 } from '../sim/traffic.js';
 import { findRoute, planOrigin, estimateSeconds, laneCost } from './route.js';
 import { BILLBOARD, VIEW_UP } from './camera.js';
@@ -14,7 +14,7 @@ import { ARRIVE_RADIUS, blockDistance } from './fares.js';
 import { paintGeometry, propMaterial, unlitMaterial, cloneProp, bakeColor, setFinish, FINISH, BODY_EULER_ORDER } from '../util/geo.js';
 import { warmWreckOf } from './vanish.js';
 import { color } from '../palette.js';
-import { CAR_SCALE, wheelAnchors, wheelGeometry, SILL_Y, CHASSIS_LIFT } from '../geometry/wheels.js';
+import { CAR_LOOK_CLASSIC, CAR_SCALE, wheelAnchors, wheelGeometry, SILL_Y, CHASSIS_LIFT } from '../geometry/wheels.js';
 import { createTargetRing, RING_Y } from '../geometry/targetring.js';
 import { createRaceFlag } from '../geometry/raceflag.js';
 import { outlineVehicle, stripGhostOutlines, VEHICLE_RIM, WHEEL_RIM } from '../geometry/ghostoutline.js';
@@ -329,7 +329,7 @@ const GLOW_RINGS = 1;
 // How far the windscreen's top edge sits behind its foot. The shared cabin is a plain box, so the
 // racer's is raked by shearing the front half of it: the foot stays on the bonnet line and the roof
 // pulls back, which is what makes it read as a low fast car rather than a van.
-const SCREEN_RAKE = 0.36;
+const SCREEN_RAKE = CAR_LOOK_CLASSIC ? 0.36 : CAR_SCREEN_RAKE;
 
 /** Pull the cabin's front face back as it rises, normals sheared with it. */
 function rakeWindscreen(geo) {
@@ -357,7 +357,7 @@ function rakeWindscreen(geo) {
 /** The rival's body: an ordinary car's, in its own paint, with a wing on the boot. */
 function rivalBodyGeometry() {
   const parts = [
-    rakeWindscreen(carGeometry({ wheels: false })),
+    CAR_LOOK_CLASSIC ? rakeWindscreen(carGeometry({ wheels: false })) : carGeometry({ wheels: false }),
     ...racerWingParts({ x: WING_X, y: WING_Y, span: WING_SPAN, foot: DECK_TOP }),
   ];
   const merged = mergeGeometries(parts, false);
@@ -379,7 +379,7 @@ function stripeGeometry() {
   };
   const parts = [
     strip(CABIN_FRONT, CAR_LEN / 2 - EDGE_IN, DECK_TOP),
-    strip(CABIN_BACK + EDGE_IN, CABIN_FRONT - EDGE_IN - SCREEN_RAKE, CABIN_TOP),
+    strip(CABIN_BACK + EDGE_IN + REAR_RAKE, CABIN_FRONT - EDGE_IN - SCREEN_RAKE, CABIN_TOP),
     strip(-CAR_LEN / 2 + EDGE_IN, CABIN_BACK, DECK_TOP),
   ];
   const merged = mergeGeometries(parts, false);
