@@ -36,7 +36,7 @@ func bumperHinge(_ len: Double, _ width: Double, _ side: Double, _ end: Double, 
 // geometry/lights.js
 private let LIGHT_D = 0.272
 private let LIGHT_W = 0.544
-private let LIGHT_Y = 0.55 + CHASSIS_LIFT
+private let LIGHT_Y = 0.88 + CHASSIS_LIFT
 private let LIGHT_PROUD = 0.03
 func crashLightPodAnchor(_ sx: Double, _ sz: Double, _ len: Double, _ width: Double) -> CV3 {
     CV3(sx * (len / 2 + LIGHT_PROUD - LIGHT_D / 2), LIGHT_Y, sz * (width / 2 + LIGHT_PROUD - LIGHT_W / 2))

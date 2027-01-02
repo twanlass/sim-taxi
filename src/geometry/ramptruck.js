@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeColor, setFinish, propMaterial, FINISH, srcTag } from '../util/geo.js';
+import { bakeColor, paintGeometry, setFinish, propMaterial, FINISH, srcTag } from '../util/geo.js';
 import { PALETTE, color } from '../palette.js';
 import { hazardPlate } from './bridge.js';
 import { beaconHousing, beaconLamp } from './garbage.js';
@@ -133,9 +133,8 @@ export function createRampTruckMesh(lean = 1) {
     group.add(mesh);
     return mesh;
   };
-  const cab = truckCabGeometry();
-  const body = propMaterial({ gloss: { geometry: cab, floor: 0.4 } });
-  body.color.set(PALETTE.rampTruck);
+  const cab = paintGeometry(truckCabGeometry(), new THREE.Color(PALETTE.rampTruck));
+  const body = propMaterial({ gloss: { geometry: cab, floor: 0.4 }, smooth: true });
   add(cab, body, TRUCK_X);
   for (const a of wheelAnchors(TRUCK_LEN, TRUCK_W).filter((w) => w.front)) {
     add(wheelGeometry(), body, TRUCK_X + a.x, a.y, a.z);

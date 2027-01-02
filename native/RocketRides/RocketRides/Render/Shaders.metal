@@ -228,10 +228,11 @@ vertex VOut vs_main(VIn in [[stage_in]],
     float3 c = ((d.flags & 8192) ? float3(1.0) : in.col) * d.color.rgb;
     // A geometry with no aFinish is tyre (WebGL reads a missing attribute as 0).
     float finish = (useGloss && d.glossK.y > 0.5) ? finishes[vid] : 0.0;
-    // The paint keeps the instance tint off metal (PaintNodeMaterial.setupDiffuseColor: k == 3), so
-    // a chrome bumper on a red car stays steel.
-    bool metal = useGloss && int(clamp(finish + 0.5, 0.0, 7.4)) == 3;
-    if ((d.flags & 8) && !metal) c *= float3(icol[iid]);
+    // The paint keeps the instance tint off metal and matte (PaintNodeMaterial.setupDiffuseColor: k == 3
+    // or 4), so a chrome bumper on a red car stays steel and a tail lamp on a green one stays red.
+    int kind = useGloss ? int(clamp(finish + 0.5, 0.0, 7.4)) : 0;
+    bool bare = kind == 3 || kind == 4;
+    if ((d.flags & 8) && !bare) c *= float3(icol[iid]);
     // The sway moves the vertex before anything else does (`positionNode` over positionLocal); the
     // meshes it is on stand at the identity. An instanced one bends after its instance (see treeSwayed).
     bool sway = (d.flags & 2147483648u) != 0, swayInst = sway && (d.flags & 4);

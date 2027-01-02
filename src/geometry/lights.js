@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { color } from '../palette.js';
-import { bakeColor, lampStrength, unlitMaterial, srcTag } from '../util/geo.js';
-import { CHASSIS_LIFT } from './wheels.js';
+import { bakeColor, lampStrength, setFinish, unlitMaterial, srcTag, FINISH } from '../util/geo.js';
+import { CAR_LOOK_CLASSIC, CHASSIS_LIFT } from './wheels.js';
 import { gpuMaterials } from '../util/gpu.js';
 import { unlitTwin } from '../util/gpunodes.js';
 import { abs, attribute, float, max, normalView, pow, smoothstep, varying } from 'three/tsl';
@@ -31,7 +31,9 @@ import { abs, attribute, float, max, normalView, pow, smoothstep, varying } from
 export const LIGHT_D = 0.272;                // fore-aft
 export const LIGHT_H = 0.544;
 export const LIGHT_W = 0.544;                // across the car
-export const LIGHT_Y = 0.55 + CHASSIS_LIFT;  // bumper height
+// Over the bumper, whose top is at 0.91, and under the body's at 1.50. It was 0.55, which put the lower half
+// of every lit lamp behind the chrome.
+export const LIGHT_Y = (CAR_LOOK_CLASSIC ? 0.55 : 0.88) + CHASSIS_LIFT;
 
 // How far a pod's outer faces stand proud of the body's own — the same fix `WHEEL_PROUD`
 // (geometry/wheels.js) already applies to a wheel against the flank. Flush (proud = 0) put a pod's
@@ -192,9 +194,51 @@ export function headlightGeometry() {
 export function headlightAnchors(len, width) {
   return [-1, 1].map((sz) => new THREE.Vector3(
     len / 2 + LIGHT_PROUD - LIGHT_D / 2,
-    LIGHT_Y + 0.05,
+    LIGHT_Y + (CAR_LOOK_CLASSIC ? 0.05 : 0),
     sz * (width / 2 - HEADLIGHT_INSET),
   ));
+}
+
+// --- The lamps a car wears unlit -------------------------------------------------------------
+//
+// Glass baked into the body, where the pods above will light: a pair of headlights, a grille
+// between them, and a pair of red tail lamps (Tyler, 2027-01-02: "some headlights / tail lights"). Without
+// them a car was a plain box at both ends until it braked. Each is inside its own lit pod and behind its
+// face, so a lit lamp covers the glass it belongs to.
+//
+// MATTE and METAL, because those are the two finishes the fleet's paint is kept off (`GLOSS_COLOR_VERTEX`,
+// util/geo.js): on any other, a red lens on a blue car comes out black. No draw call, and the discs are
+// flat: 108 triangles a car.
+const LAMP_SIDES = 12;
+const LENS_OUT = 0.022;
+const BEZEL_OUT = 0.011;
+const TAIL_K = 1.5;                  // over 1, so it is red on a tail in the shade too
+
+/** @param {{ grille?: boolean }} [opts]  `grille: false` for a nose with something of its own there. */
+export function carLampGeometries(len, width, { grille = true } = {}) {
+  if (CAR_LOOK_CLASSIC) return [];
+  const disc = (end, out, r, z, name, k = 1, finish = FINISH.MATTE) => {
+    const g = new THREE.CircleGeometry(r, LAMP_SIDES);
+    g.rotateY((end * Math.PI) / 2);
+    g.translate(end * (len / 2 + out), LIGHT_Y, z);
+    g.deleteAttribute('uv');
+    return setFinish(bakeColor(g, color(name).clone().multiplyScalar(k)), finish);
+  };
+  const parts = [];
+  for (const { z } of headlightAnchors(len, width)) {
+    parts.push(disc(1, BEZEL_OUT, HEADLIGHT_W / 2 + 0.045, z, 'taxiTrim'), disc(1, LENS_OUT, HEADLIGHT_W / 2, z, 'headlightLens', 1.5, FINISH.METAL));
+  }
+  for (const { z } of brakeLightAnchors(len, width)) {
+    parts.push(disc(-1, BEZEL_OUT, LIGHT_H / 2 - 0.02, z, 'taxiTrim'), disc(-1, LENS_OUT, LIGHT_H / 2 - 0.065, z, 'partTail', TAIL_K));
+  }
+  if (grille) {
+    const half = width / 2 - HEADLIGHT_INSET - HEADLIGHT_W / 2 - 0.08;
+    const g = new THREE.BoxGeometry(0.04, 0.2, 2 * half);
+    g.translate(len / 2, LIGHT_Y, 0);
+    g.deleteAttribute('uv');
+    parts.push(setFinish(bakeColor(g, color('taxiTrim')), FINISH.TYRE));
+  }
+  return parts;
 }
 
 export function headlightMaterial() {

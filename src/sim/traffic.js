@@ -8,10 +8,10 @@ import { FADED_SHELL } from '../game/vanish.js';
 import { PALETTE, color } from '../palette.js';
 import { KERB_H, roundedRectShape } from '../city/ground.js';
 import {
-  CAR_SCALE, WHEEL_R, CHASSIS_LIFT, SILL_Y, wheelAnchors, wheelGeometry, wheelGeometries, archedBodyGeometries,
+  CAR_LOOK_CLASSIC, CAR_SCALE, WHEEL_R, CHASSIS_LIFT, SILL_Y, wheelAnchors, wheelGeometry, wheelGeometries, archedBodyGeometries,
 } from '../geometry/wheels.js';
 import {
-  lightPodGeometry, brakeLightAnchors, turnSignalAnchors, turnSignalShapes, LIGHT_PODS,
+  lightPodGeometry, carLampGeometries, brakeLightAnchors, turnSignalAnchors, turnSignalShapes, LIGHT_PODS,
   brakeLightMaterial, turnSignalMaterial,
   sirenPodGeometry, sirenRedAnchor, sirenBlueAnchor, sirenRedMaterial, sirenBlueMaterial, sirenOn,
   sirenBaseGeometry, sirenBaseAnchor,
@@ -3778,6 +3778,7 @@ export function carGeometry({ bumpers = true, wheels = true } = {}) {
     paint: new THREE.Color(1, 1, 1),
   }));
 
+  parts.push(...carLampGeometries(CAR_LEN, CAR_W));
   if (wheels) parts.push(...wheelGeometries(CAR_LEN, CAR_W));
   if (bumpers) parts.push(...bumperGeometries(CAR_LEN, CAR_W));
 
@@ -3890,6 +3891,7 @@ export function truckCabGeometry({ bumpers = true } = {}) {
     top: mirrorTop, flank: TRUCK_W / 2, glass: cabW / 2, paint: white,
   }));
 
+  parts.push(...carLampGeometries(TRUCK_LEN, TRUCK_W));
   parts.push(...wheelGeometries(TRUCK_LEN, TRUCK_W));
   if (bumpers) parts.push(...bumperGeometries(TRUCK_LEN, TRUCK_W));
 
@@ -5012,9 +5014,11 @@ export function createTraffic(
   // tighter there, but the cars shrink with it). A third of those pixels change, by 12/255 on
   // average and 75/255 at the deepest.
   // Glossy paint: the sun glints off it and the city slides across it (`propMaterial({ gloss })`).
+  // Smooth for the round of the wheels; every other face has a flat normal of its own.
+  const SMOOTH = !CAR_LOOK_CLASSIC;
   const bodyGeometry = carGeometry({ bumpers: false });
   const mesh = neverCull(new THREE.InstancedMesh(
-    bodyGeometry, propMaterial({ gloss: { geometry: bodyGeometry, floor: SILL_Y } }), MAX_AMBIENT,
+    bodyGeometry, propMaterial({ gloss: { geometry: bodyGeometry, floor: SILL_Y }, smooth: SMOOTH }), MAX_AMBIENT,
   ));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.castShadow = true;
@@ -5031,7 +5035,7 @@ export function createTraffic(
   // metal numbers on all four wheels rather than only the two baked into the body.
   const frontWheelGeometry = wheelGeometry();
   const wheelMesh = neverCull(new THREE.InstancedMesh(
-    frontWheelGeometry, propMaterial({ gloss: { geometry: frontWheelGeometry } }), MAX_AMBIENT * FRONT.length,
+    frontWheelGeometry, propMaterial({ gloss: { geometry: frontWheelGeometry }, smooth: SMOOTH }), MAX_AMBIENT * FRONT.length,
   ));
   wheelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   wheelMesh.castShadow = true;
@@ -5044,7 +5048,7 @@ export function createTraffic(
   // same PALETTE.carBody a car is (see paintTruck below).
   const cabGeometry = truckCabGeometry({ bumpers: false });
   const truckMesh = neverCull(
-    new THREE.InstancedMesh(cabGeometry, propMaterial({ gloss: { geometry: cabGeometry, floor: SILL_Y } }), MAX_AMBIENT),
+    new THREE.InstancedMesh(cabGeometry, propMaterial({ gloss: { geometry: cabGeometry, floor: SILL_Y }, smooth: SMOOTH }), MAX_AMBIENT),
   );
   truckMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   truckMesh.castShadow = true;
@@ -5055,7 +5059,7 @@ export function createTraffic(
   const TRUCK_FRONT = wheelAnchors(TRUCK_LEN, TRUCK_W).filter((a) => a.front);
   const truckWheelGeometry = wheelGeometry();
   const truckWheelMesh = neverCull(new THREE.InstancedMesh(
-    truckWheelGeometry, propMaterial({ gloss: { geometry: truckWheelGeometry } }), MAX_AMBIENT * TRUCK_FRONT.length,
+    truckWheelGeometry, propMaterial({ gloss: { geometry: truckWheelGeometry }, smooth: SMOOTH }), MAX_AMBIENT * TRUCK_FRONT.length,
   ));
   truckWheelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   truckWheelMesh.castShadow = true;
@@ -5244,8 +5248,8 @@ export function createTraffic(
   for (const [model, build] of [['convertible', convertibleGeometry], ['westfalia', westfaliaGeometry]]) {
     const geometry = build(CAR_LEN, CAR_W);
     const classic = neverCull(new THREE.InstancedMesh(
-      // Smooth for the curl of the Westfalia's skis; every other face there has a flat normal of its own.
-      geometry, propMaterial({ gloss: { geometry, floor: SILL_Y }, smooth: model === 'westfalia' }), MAX_AMBIENT,
+      // Smooth for the wheels and the curl of the Westfalia's skis; every other face has a flat normal of its own.
+      geometry, propMaterial({ gloss: { geometry, floor: SILL_Y }, smooth: SMOOTH || model === 'westfalia' }), MAX_AMBIENT,
     ));
     classic.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     classic.castShadow = true;

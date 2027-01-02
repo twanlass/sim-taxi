@@ -3,7 +3,7 @@ import { color } from '../palette.js';
 import { CABIN_TOP, CABIN_X, CAR_LEN, CAR_W, carGeometry } from '../sim/traffic.js';
 import { CAR_SCALE, SILL_Y, wheelAnchors, wheelGeometry } from '../geometry/wheels.js';
 import { shooterGeometry, SHOOTER_EYE } from '../geometry/shooter.js';
-import { cloneProp, propMaterial } from '../util/geo.js';
+import { cloneProp, paintGeometry, propMaterial } from '../util/geo.js';
 import { alsoWarm } from '../util/warmvariants.js';
 import { findRoute, junctionAhead, planOrigin, serviceLaneCost } from './route.js';
 import { markOccluder } from './ssao.js';
@@ -123,13 +123,7 @@ const SIDE_GIVE = 2;
 
 /** The photographers' car: an ordinary car body in black, gloss and all. */
 function paparazziGeometry() {
-  const geometry = carGeometry();
-  const tint = color('paparazziBody');
-  const paint = geometry.getAttribute('color');
-  for (let i = 0; i < paint.count; i++) {
-    paint.setXYZ(i, paint.getX(i) * tint.r, paint.getY(i) * tint.g, paint.getZ(i) * tint.b);
-  }
-  return geometry;
+  return paintGeometry(carGeometry(), color('paparazziBody'));
 }
 
 /**
@@ -142,11 +136,11 @@ function paparazziGeometry() {
 export function createPaparazzi({ scene, traffic, rng, seen = () => true, onLost = () => {} }) {
   const taxi = traffic.taxi;
   const geometry = paparazziGeometry();
-  const material = propMaterial({ gloss: { geometry, floor: SILL_Y } });
+  const material = propMaterial({ gloss: { geometry, floor: SILL_Y }, smooth: true });
 
   // The body carries its rear wheels only: on every car the front pair steers, so it is meshes of its own.
   const wheelGeo = wheelGeometry();
-  const wheelMaterial = propMaterial({ gloss: { geometry: wheelGeo } });
+  const wheelMaterial = propMaterial({ gloss: { geometry: wheelGeo }, smooth: true });
   const fronts = wheelAnchors(CAR_LEN, CAR_W).filter((a) => a.front);
 
   const shooterGeo = PAP_CLASSIC ? null : shooterGeometry();

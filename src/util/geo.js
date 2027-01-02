@@ -1532,6 +1532,20 @@ export function bodyBox(w, h, d, radius = BODY_ROUND) {
   return box;
 }
 
+/**
+ * Bake a car's paint into it, for one drawn on its own rather than off the fleet's instances: every vertex
+ * the instance tint would have reached, so not the metal and not the matte (`GLOSS_COLOR_VERTEX`).
+ */
+export function paintGeometry(geometry, tint) {
+  const { color: paint, aFinish } = geometry.attributes;
+  for (let i = 0; i < paint.count; i++) {
+    const finish = Math.round(aFinish.getX(i));
+    if (finish === FINISH.METAL || finish === FINISH.MATTE) continue;
+    paint.setXYZ(i, paint.getX(i) * tint.r, paint.getY(i) * tint.g, paint.getZ(i) * tint.b);
+  }
+  return geometry;
+}
+
 /** Tag every vertex of a geometry with one finish. Returns the geometry, like `bakeColor`. */
 export function setFinish(geometry, finish) {
   const count = geometry.attributes.position.count;
@@ -1852,12 +1866,13 @@ const GLOSS_VERTEX = /* glsl */ `
 // Three's own colour chunk, with the instance tint kept off metal. The fleet is one InstancedMesh
 // painted per car through `instanceColor`, which multiplies every vertex — so a chrome bumper
 // (geometry/bumpers.js) came out red on a red car, and the hubcaps had always been steel dipped in
-// the car's paint. Metal is the one finish that is never paint. `> 2.5` rather than `== 3.0` for
-// the same rounding reason GLOSS_COLOR uses `int(x + 0.5)`; the upper bound keeps MATTE, the one
-// finish above it, taking a tint like any other.
+// the car's paint. Metal is never paint, and nor is MATTE: a red tail lens under a green car's tint came
+// out black, and on METAL it came out lilac, because the mirror in it is all sky on a car in the shade.
+// `> 2.5` rather than `== 3.0` for the same rounding reason GLOSS_COLOR uses `int(x + 0.5)`.
+// util/gpupaint.js and the native Shaders.metal keep the same two off.
 const GLOSS_COLOR_VERTEX = THREE.ShaderChunk.color_vertex.replace(
   'vColor.xyz *= instanceColor.xyz;',
-  'vColor.xyz *= aFinish > 2.5 && aFinish < 3.5 ? vec3(1.0) : instanceColor.xyz;',
+  'vColor.xyz *= aFinish > 2.5 && aFinish < 4.5 ? vec3(1.0) : instanceColor.xyz;',
 );
 if (GLOSS_COLOR_VERTEX === THREE.ShaderChunk.color_vertex) throw new Error('gloss: color_vertex hook missed');
 
@@ -2549,7 +2564,7 @@ ${glossFragment(classicPaint || paintLook === 'toon' || paintLook === 'rim')
   .replace('WINDOW_REFLECT', gloss.room ? f1(ROOM_REFLECT) : '1.0')}`);
       if (gloss.room && !shader.fragmentShader.includes('windowRoom(vGlossPane')) throw new Error('gloss: room hook missed');
       // Never a blind replace (CLAUDE.md): a hook that matched nothing is a matte car and no error.
-      for (const marker of ['attribute float aFinish', 'vGlossFinish = aFinish', 'aFinish > 2.5 && aFinish < 3.5']) {
+      for (const marker of ['attribute float aFinish', 'vGlossFinish = aFinish', 'aFinish > 2.5 && aFinish < 4.5']) {
         if (!shader.vertexShader.includes(marker)) throw new Error(`gloss: vertex hook missed (${marker})`);
       }
       for (const marker of ['uniform float uGloss;', 'gFinA = uFinishA', 'gSpecN = normalize',

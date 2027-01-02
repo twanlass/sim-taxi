@@ -135,7 +135,7 @@ export function createPlowMesh() {
   group.add(shell);
 
   const bodyGeo = bodyGeometry();
-  const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y } }));
+  const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y }, smooth: true }));
   body.name = 'snowplow-body';
   body.castShadow = true;
   body.receiveShadow = true;
@@ -149,8 +149,7 @@ export function createPlowMesh() {
   shell.add(blade);
 
   const wheelGeo = wheelGeometry();
-  const wheelMat = propMaterial({ gloss: { geometry: wheelGeo } });
-  wheelMat.color.set(color('plowBody'));
+  const wheelMat = propMaterial({ gloss: { geometry: wheelGeo }, smooth: true });
   const wheels = wheelAnchors(PLOW_LEN, PLOW_W)
     .filter((anchor) => anchor.front)
     .map((anchor, i) => {

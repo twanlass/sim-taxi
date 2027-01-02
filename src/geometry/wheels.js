@@ -95,7 +95,66 @@ export function wheelGeometry() {
   return srcTag(tyreWithHubs(), 'src/geometry/wheels.js · wheelGeometry (the steered front wheel, shared by every car)');
 }
 
-// The hubcap: a steel disc on each face of the tyre, the metal finish (`FINISH.METAL`). Both faces,
+/**
+ * `?carlook=classic`: the traffic as it was before 2027-01-02, flat hubcaps on square-shouldered tyres, no
+ * headlights or tail lights on a car until they were lit, and the lit ones low behind the bumpers. Read at
+ * import, because sim/traffic.js builds its meshes before main.js has run a line.
+ */
+export const CAR_LOOK_CLASSIC = typeof location !== 'undefined'
+  && new URLSearchParams(location.search).get('carlook') === 'classic';
+
+// The wheel every car wears: the taxi's stock one (`streetWheel` at level 0, geometry/streettaxi.js) cut
+// down to what shows at play zoom. A tyre with a broken shoulder, a steel lip, a dished face and a domed
+// cap. Tyler, 2027-01-02: "better wheels (like the basic taxi ones)". The finishes are METAL and MATTE,
+// which keep the car's paint off the steel (`GLOSS_COLOR_VERTEX`, util/geo.js).
+//
+// 14 sides, and every strip nobody can see left out: 392 triangles for the steered wheel, which has a face
+// both ways round, and 252 for a fixed one, against 192 for the plain disc it replaced.
+const RIM_SIDES = 14;
+const RIM_R = WHEEL_R * 0.64;
+const SHOULDER = 0.08;
+
+/** A profile of [radius, out] turned about z, the strips' corners kept hard, no zero-area triangles. */
+function turned(profile, paint, finish) {
+  const lathe = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), RIM_SIDES);
+  lathe.rotateX(Math.PI / 2);
+  lathe.deleteAttribute('uv');
+  const { index } = lathe;
+  const p = lathe.attributes.position;
+  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const keep = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const t = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    a.fromBufferAttribute(p, t[0]); b.fromBufferAttribute(p, t[1]); c.fromBufferAttribute(p, t[2]);
+    if (b.sub(a).cross(c.sub(a)).lengthSq() > 1e-12) keep.push(...t);
+  }
+  lathe.setIndex(keep);
+  return setFinish(softenNormals(bakeColor(lathe, paint), 35), finish);
+}
+
+/** The wheel, axle along z, its face on `sides` (+1, -1). A side without one is closed in plain rubber. */
+function dishedWheel(sides) {
+  const h = WHEEL_W / 2;
+  const end = (s) => (sides.includes(s) ? RIM_R - 0.01 : 0);
+  const parts = [turned([
+    [end(-1), -h], [WHEEL_R - SHOULDER, -h], [WHEEL_R, SHOULDER - h],
+    [WHEEL_R, h - SHOULDER], [WHEEL_R - SHOULDER, h], [end(1), h],
+  ], TYRE, FINISH.TYRE)];
+  for (const s of sides) {
+    const face = [
+      turned([[RIM_R, h + 0.012], [RIM_R - 0.05, h + 0.012]], color('hubcap'), FINISH.METAL),
+      turned([[RIM_R - 0.05, h + 0.012], [RIM_R - 0.08, h - 0.06], [0.15, h - 0.06]], color('partBlock'), FINISH.MATTE),
+      turned([[0.17, h - 0.06], [0.14, h + 0.03], [0, h + 0.05]], color('bumperChrome'), FINISH.METAL),
+    ];
+    if (s < 0) face.forEach((g) => g.rotateY(Math.PI));
+    parts.push(...face);
+  }
+  const wheel = mergeGeometries(parts, false);
+  parts.forEach((p) => p.dispose());
+  return wheel;
+}
+
+// The classic hubcap: a steel disc on each face of the tyre, the metal finish (`FINISH.METAL`). Both faces,
 // because the steered pair is one geometry used on both sides of the car; the inboard one is behind
 // the body. Stands HUB_PROUD clear of the sidewall rather than on it — two flat surfaces at the
 // same depth is a shimmer (CLAUDE.md) — and its inner face is buried against the sidewall facing
@@ -103,8 +162,12 @@ export function wheelGeometry() {
 const HUB_R = WHEEL_R * 0.44;
 const HUB_PROUD = 0.04;
 
-/** A tyre with a hubcap either side, centred on its own hub with the axle along z. */
-function tyreWithHubs() {
+/**
+ * A wheel centred on its own hub with the axle along z, its face showing on `sides`: both for the steered
+ * pair, which is one geometry on either side of the car, and the outer one for a wheel that is fixed.
+ */
+function tyreWithHubs(sides = [1, -1]) {
+  if (!CAR_LOOK_CLASSIC) return dishedWheel(sides);
   // `bakeColor` hands back a new, de-indexed geometry, so it is the return value that goes in.
   const tyre = setFinish(bakeColor(
     new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, WHEEL_W, WHEEL_SEGMENTS), TYRE), FINISH.TYRE);
@@ -128,7 +191,7 @@ export function wheelGeometries(len, width) {
   return wheelAnchors(len, width)
     .filter((a) => !a.front)
     .map((a) => {
-      const wheel = tyreWithHubs();
+      const wheel = tyreWithHubs([Math.sign(a.z)]);
       wheel.translate(a.x, a.y, a.z);
       return wheel;
     });

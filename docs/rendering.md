@@ -506,7 +506,9 @@ ignores them.
   cover, the gulls riding the barge and a ship's deck and containers share their vehicle's mesh and
   material but are not paint. Every number is zero and the diffuse is 1, so they draw exactly as a
   plain prop does. `TYRE` is no answer to "not shiny": its diffuse of 0.64 turned the barge's green
-  wheelhouse black when it was tried as one.
+  wheelhouse black when it was tried as one. It keeps an instance's paint off, as `METAL` does: a traffic
+  car's tail lenses and its rims' dish are `MATTE`, and a red lens under a green tint came out black.
+  A car drawn on its own bakes its paint in by the same rule (`paintGeometry`, util/geo.js).
 - **The aircraft keep their AO off** (`propMaterial({ ao: false, gloss })`): they are transparent
   for their fade, so they cannot be in the AO prepass, and a receiver outside it wears the occlusion
   of whatever is behind it. That is one more program than the fleet's, shared by the plane and both

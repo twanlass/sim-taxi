@@ -5,7 +5,7 @@ import { PALETTE, color } from '../palette.js';
 import {
   CHASSIS_LIFT, archedBodyGeometries, wheelGeometries, extrudeOutlines,
 } from './wheels.js';
-import { LIGHT_Y } from './lights.js';
+import { carLampGeometries } from './lights.js';
 import { skiRackParts } from './skirack.js';
 
 // The two rare classics in the ambient fleet: an open-top convertible and a 1980s VW T3 Westfalia
@@ -124,6 +124,7 @@ export function convertibleGeometry(len, width) {
     parts.push(g.userData.part ? g : paint(g, 'hubcap', FINISH.METAL));
   }
 
+  parts.push(...carLampGeometries(len, width));
   parts.push(...wheelGeometries(len, width));
   return merge(parts);
 }
@@ -275,7 +276,7 @@ export function westfaliaGeometry(len, width) {
   // sticking out of the face.
   const roundel = new THREE.CylinderGeometry(0.15, 0.15, 4 * PROUD, 16);
   roundel.rotateZ(Math.PI / 2);
-  roundel.translate(nose, LIGHT_Y + 0.4, 0);
+  roundel.translate(nose, 0.95 + CHASSIS_LIFT, 0);
   parts.push(named('front roundel', paint(roundel, 'hubcap', FINISH.METAL)));
   // The same roundel on the tail, below the back window. Cloned: `paint` bakes colour into the geometry.
   const tailRoundel = roundel.clone();
@@ -293,6 +294,7 @@ export function westfaliaGeometry(len, width) {
   ];
   const capW = width * 0.86;
   parts.push(named('pop-top', paint(extrudeOutlines([cap], -capW / 2, capW / 2), 'westfaliaRoof')));
+  parts.push(...carLampGeometries(len, width, { grille: false }).map((g) => named('lamp', g)));
   parts.push(...skiRackParts({ top: ROOF + CAP_H, wide: capW }));
 
   parts.push(...wheelGeometries(len, width));

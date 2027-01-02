@@ -333,7 +333,7 @@ export class PaintNodeMaterial extends PropPhongNodeMaterial {
     const finD = row(U.uFinishD, 'paintFinishD');
     const is = (n) => select(k.equal(n), 1.0, 0.0).toVar();
     if (tinted) {
-      diffuseColor.rgb.mulAssign(select(k.equal(3), vec3(1), varyingProperty('vec3', 'vInstanceColor')));
+      diffuseColor.rgb.mulAssign(select(k.equal(3).or(k.equal(4)), vec3(1), varyingProperty('vec3', 'vInstanceColor')));
     }
     diffuseColor.rgb.mulAssign(finC.y);
     const isPaint = is(1);

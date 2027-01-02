@@ -11,7 +11,7 @@ import { findRoute, planOrigin, estimateSeconds, laneCost } from './route.js';
 import { BILLBOARD, VIEW_UP } from './camera.js';
 import { sightlineClear } from './sightline.js';
 import { ARRIVE_RADIUS, blockDistance } from './fares.js';
-import { propMaterial, unlitMaterial, cloneProp, bakeColor, setFinish, FINISH, BODY_EULER_ORDER } from '../util/geo.js';
+import { paintGeometry, propMaterial, unlitMaterial, cloneProp, bakeColor, setFinish, FINISH, BODY_EULER_ORDER } from '../util/geo.js';
 import { warmWreckOf } from './vanish.js';
 import { color } from '../palette.js';
 import { CAR_SCALE, wheelAnchors, wheelGeometry, SILL_Y, CHASSIS_LIFT } from '../geometry/wheels.js';
@@ -362,7 +362,9 @@ function rivalBodyGeometry() {
   ];
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());
-  return merged;
+  // The body is baked white (see `carGeometry`) and the wing and the glass dark, so one multiply paints
+  // the car and leaves them dark; the lamps and the chrome are left out of it.
+  return paintGeometry(merged, color('racerBody'));
 }
 
 /**
@@ -466,10 +468,7 @@ export function createRivalMesh() {
   const rig = new THREE.Group();
   rig.name = 'race-rival-rig';
   lift.add(rig);
-  const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y } }));
-  // The body is baked white under the paint (see `carGeometry`), and the wing baked dark, so one
-  // multiply paints the car and leaves the wing and the glass dark.
-  body.material.color.set(color('racerBody'));
+  const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y }, smooth: true }));
   body.name = 'race-rival-body';
   body.castShadow = true;
   body.receiveShadow = true;
@@ -496,7 +495,7 @@ export function createRivalMesh() {
   shell.add(glow);
 
   const wheelGeo = wheelGeometry();
-  const wheelMat = propMaterial({ gloss: { geometry: wheelGeo } });
+  const wheelMat = propMaterial({ gloss: { geometry: wheelGeo }, smooth: true });
   // All four are their own meshes rather than the rear pair baked into the body as on every other
   // car: a body that bounces on its rams has to leave its wheels behind on the road.
   const allWheels = wheelAnchors(CAR_LEN, CAR_W).map((anchor, k) => {

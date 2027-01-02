@@ -230,7 +230,7 @@ export function createGarbageTruckMesh() {
   group.add(shell);
 
   const bodyGeo = bodyGeometry();
-  const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y } }));
+  const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y }, smooth: true }));
   body.name = 'garbage-truck-body';
   body.castShadow = true;
   body.receiveShadow = true;
@@ -244,8 +244,7 @@ export function createGarbageTruckMesh() {
   shell.add(stack);
 
   const wheelGeo = wheelGeometry();
-  const wheelMat = propMaterial({ gloss: { geometry: wheelGeo } });
-  wheelMat.color.set(PALETTE.garbageHopper);
+  const wheelMat = propMaterial({ gloss: { geometry: wheelGeo }, smooth: true });
   const wheels = wheelAnchors(GARBAGE_LEN, GARBAGE_W)
     .filter((anchor) => anchor.front)
     .map((anchor, n) => {

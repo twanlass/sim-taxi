@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, propMaterial, setFinish, FINISH, BODY_EULER_ORDER } from '../util/geo.js';
-import { PALETTE, color } from '../palette.js';
+import { color } from '../palette.js';
 import {
   SILL_Y, CHASSIS_LIFT, wheelAnchors, wheelGeometry, wheelGeometries, archedBodyGeometries, archOutlines,
   extrudeOutlines,
@@ -145,16 +145,15 @@ export function createFireTruckMesh() {
   group.add(shell);
 
   const bodyGeo = bodyGeometry();
-  const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y } }));
+  const body = new THREE.Mesh(bodyGeo, propMaterial({ gloss: { geometry: bodyGeo, floor: SILL_Y }, smooth: true }));
   body.name = 'fire-engine-body';
   body.castShadow = true;
   body.receiveShadow = true;
   shell.add(body);
 
-  // Front wheels, steered by the skin. Tinted like the fleet's: `wheelGeometry()` is baked neutral.
+  // Front wheels, steered by the skin.
   const wheelGeo = wheelGeometry();
-  const wheelMat = propMaterial({ gloss: { geometry: wheelGeo } });
-  wheelMat.color.set(PALETTE.fireTruckBody);
+  const wheelMat = propMaterial({ gloss: { geometry: wheelGeo }, smooth: true });
   const wheels = wheelAnchors(ENGINE_LEN, ENGINE_W)
     .filter((anchor) => anchor.front)
     .map((anchor) => {

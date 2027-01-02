@@ -641,6 +641,21 @@ designed at, plus `CHASSIS_LIFT`, which is derived from `WHEEL_R` so the two can
 The result reads as a chunky toy car up close and as an ordinary car at play zoom, which is the
 zoom that matters.
 
+#### Wheels and lamps
+
+Every car wears the taxi's stock wheel, cut down to what shows at play zoom (`dishedWheel`): a tyre with a
+broken shoulder, a steel lip, a dished grey face, a domed chrome cap. Traffic, trucks, the camper, the racer, the paparazzi, the
+ramp truck, the fire engine, the ambulance, the garbage truck and the plow all take it from
+`geometry/wheels.js`. The taxi, the police car and the robo-taxis have wheels of their own. It costs 392
+triangles a steered wheel and 252 a fixed one, which has a face on the outside only.
+
+Both ends of a car carry glass (`carLampGeometries`, `geometry/lights.js`): two headlights with a grille between
+them, and two red tail lamps. They are baked into the body, so they are no draw call, and each sits inside the pod
+that lights over it. A sedan went from 1,336 triangles to 1,964 with all of it. The lenses are
+`METAL` and `MATTE`, [the two finishes the fleet's paint is kept off](rendering.md#car-finishes--propmaterial-gloss--in-utilgeojs).
+`LIGHT_Y` moved up with them, 0.55 to 0.88: every lit lamp had its lower half behind the chrome bumper.
+`?carlook=classic` has the flat hubcaps and the bare ends back.
+
 The wheels don't **roll**, on purpose. At cruise a 0.32-radius wheel turns 0.44 rad per frame at
 60fps against a facet every 0.79 rad on an 8-sided cylinder — past the half-facet point, so it
 would strobe backwards. A 5px wheel spinning the wrong way is worse than one that doesn't spin.
