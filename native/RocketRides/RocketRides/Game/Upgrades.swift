@@ -21,6 +21,8 @@ struct Part {
     /// Tickets in the draw of its kind: `odds` in game/upgrades.js.
     var odds = 1
     var built = true
+    /// Never for sale: the burger drive-through hands it over (BurgerHat.swift).
+    var found = false
 }
 let PARTS: [Part] = [
     Part(id: "bar", name: "Ram bar", kind: "useful", cost: 40, does: ["Cruisin’ for a bruisin’"], shift: true),
@@ -46,6 +48,7 @@ let PARTS: [Part] = [
     Part(id: "dog", name: "Good boy", kind: "fun", cost: 8, does: ["Watch the tongue"], spot: "hat", short: "dog ears"),
     Part(id: "mohawk", name: "Mohawk", kind: "fun", cost: 8, does: ["Punk rocket"], spot: "hat", short: "mohawk"),
     Part(id: "fez", name: "Fez", kind: "fun", cost: 8, does: ["Free tassel"], spot: "hat", short: "fez"),
+    Part(id: "burger", name: "Burger hat", kind: "fun", cost: 0, does: ["Hold the pickles"], spot: "hat", short: "burger hat", found: true),
 ]
 /// What the hats, the disco ball and the ski rack cost: the pay for the shortest ride. The first deck of a run deals one
 /// of them as its fun card, so there is always a card the player can pay for.
@@ -85,7 +88,7 @@ func packPrice() -> Double { dollarStore() ? 1 : PACK_PRICE }
 
 /// Whether a taxi with `parts` can be sold `p`: built, not on it already, and with what it `needs` under it.
 private func sells(_ p: Part, _ parts: PartLevels) -> Bool {
-    p.built && (parts[p.id] ?? 0) == 0 && (p.needs.map { (parts[$0] ?? 0) > 0 } ?? true)
+    p.built && !p.found && (parts[p.id] ?? 0) == 0 && (p.needs.map { (parts[$0] ?? 0) > 0 } ?? true)
 }
 private func isHat(_ id: String) -> Bool { partOf(id)?.spot == "hat" }
 /// What is left to deal beside the cards in `not`: a second hat never is.

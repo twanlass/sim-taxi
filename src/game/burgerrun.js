@@ -84,7 +84,7 @@ const MAX_TRIES = 1;
  *                  again. `handBack` is whatever the taxi was aimed at when this took the wheel, or
  *                  null when the trip ended because the player aimed it somewhere else themselves.
  */
-export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {}, onFinish = () => {} }) {
+export function createBurgerRun({ site, lot, taxi, routeTo, willing = null, onServed = () => {}, onFinish = () => {} }) {
   const { approach } = site;
 
   // One object for the life of the module, and its *identity* is what two separate things key off:
@@ -203,7 +203,7 @@ export function createBurgerRun({ site, lot, taxi, routeTo, onServed = () => {},
       state.stage = 'free';
     }
     if (state.stage === 'free' && (!state.ticket || state.ticket.stage === 'out' || state.ticket.missed)) {
-      state.ticket = lot.inviteTaxi(taxi, { free: true });
+      state.ticket = lot.inviteTaxi(taxi, { free: true, willing });
     }
   }
 

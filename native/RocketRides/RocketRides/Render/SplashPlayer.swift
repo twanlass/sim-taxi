@@ -26,7 +26,7 @@ final class SplashPlayer {
     /// last launch's, and only for show. `-splashpart <id>` picks one, `-splashpart classic` is the bare taxi.
     static let LAST_PART = "simTaxi.splashPart"
     static func pickPart(_ store: UserDefaults = .standard) -> String? {
-        let ids = PARTS.filter { $0.built }.map { $0.id }
+        let ids = PARTS.filter { $0.built && !$0.found }.map { $0.id }
         let asked = store.string(forKey: "splashpart")
         if asked == "classic" { return nil }
         if let asked, ids.contains(asked) { return asked }

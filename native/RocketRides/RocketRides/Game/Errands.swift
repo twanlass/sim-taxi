@@ -56,6 +56,11 @@ final class Errands {
     struct Hooks {
         /// `freeDrive.active()`: the stick has the car.
         var freeActive: () -> Bool = { false }
+        /// Either pedal is down.
+        var onGas: () -> Bool = { false }
+        /// The burger hat is on the taxi, and the drive-through has just sold one.
+        var burgerHat: () -> Bool = { false }
+        var burgerHatBought: () -> Void = {}
         var getaway: () -> Bool = { false }
         var raceBusy: () -> Bool = { false }
         /// The opening, which the run flow builds again for every run.
@@ -118,6 +123,8 @@ final class Errands {
     private(set) var depotRun: DepotRun?
     let parcels: ParcelSystem
     let burgerSite: LotSite?
+    /// game/burgerhat.js; `-burgerhat classic` is the stop that sold fuel.
+    static let BURGER_HATS = UserDefaults.standard.string(forKey: "burgerhat") != "classic"
     let gasSite: LotSite?
     let garageSite: GarageSite?
     /// main.js `shopRng` (run + 751).
@@ -161,7 +168,9 @@ final class Errands {
                 let paid = self.board.charge(BURGER_PRICE)
                 if paid > 0 { self.onCue(.earning(-paid)) }
                 self.onCue(.haptic("burger"))
+                if Errands.BURGER_HATS && !self.hooks.burgerHat() { self.hooks.burgerHatBought() }
             }, onFinish: { [unowned self] back in self.resumeJob(back) })
+            if Errands.BURGER_HATS { burgerRun!.willing = { [unowned self] in !self.hooks.onGas() } }
         }
         if let gas, let lot = gasLot {
             gasRun = BurgerRun(site: gas, lot: lot, taxi: taxi, routeTo: routed, onServed: { [unowned self] in
@@ -276,8 +285,8 @@ final class Errands {
         let free = hooks.freeActive() && !t.staged && !t.crashed && !board.over()
         func near(_ site: LotSite) -> Bool { jsHypot(t.x - site.entry.x, t.z - site.entry.z) < Errands.FREE_LOT_NEAR }
         let lotsOpen = free && !hooks.getaway() && !hooks.raceBusy() && !lotRunActive()
-        if let run = burgerRun, let site = burgerSite { run.arm(lotsOpen && near(site)) }
-        // Not held for a taxi that cannot pay: it drives across the forecourt like anywhere else.
+        if let run = burgerRun, let site = burgerSite { run.arm(lotsOpen && near(site) && !(Errands.BURGER_HATS && hooks.burgerHat())) }
+        // (The hat is what it is for, so a taxi with it on drives across.) Not held for a taxi that cannot pay: it drives across the forecourt like anywhere else.
         if let run = gasRun, let site = gasSite { run.arm(lotsOpen && near(site) && canFuel()) }
         guard let depotRun, let opening = hooks.opening(), let site = garageSite else { return }
         let range = jsHypot(t.x - site.kerbX, t.z - site.doorZ)

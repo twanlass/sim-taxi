@@ -30,6 +30,8 @@ final class BurgerRun {
     let lot: DriveThru
     let taxi: Car
     let routeTo: RouteTo
+    /// Driven up to by hand, whether the taxi wants what is sold here: asked while it is on the lot. Nil takes it as it comes.
+    var willing: (() -> Bool)? = nil
     /// main.js L1712 (burger) / L1765 (gas): the taxi has been served.
     let onServed: () -> Void
     /// The trip is over and the taxi had somewhere to be: main.js routes it back there.
@@ -86,7 +88,7 @@ final class BurgerRun {
             state.stage = "free"
         }
         if state.stage == "free" && (state.ticket == nil || state.ticket!.stage == "out" || state.ticket!.missed) {
-            state.ticket = lot.inviteTaxi(taxi, free: true)
+            state.ticket = lot.inviteTaxi(taxi, free: true, willing: willing)
         }
     }
     /// The lunch rush (LunchRush.swift): the taxi is in the lot now, at `visit`'s pace, for the event's orders

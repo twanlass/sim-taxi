@@ -63,9 +63,10 @@ final class DriveThru {
         var served = false
         var missed = false
         let free: Bool
+        let willing: (() -> Bool)?
         /// An event's visit (`admit`, `express`), in place of the lot's own pace.
         var visit: Visit?
-        init(car: Car, free: Bool, visit: Visit? = nil) { self.car = car; self.free = free; self.visit = visit }
+        init(car: Car, free: Bool, willing: (() -> Bool)? = nil, visit: Visit? = nil) { self.car = car; self.free = free; self.willing = willing; self.visit = visit }
     }
     final class Entry {
         let car: Car
@@ -123,11 +124,11 @@ final class DriveThru {
     }
 
     /// A free-driven taxi that has turned in by hand: where along the path it is, or nil.
-    private func onTheLot(_ car: Car, _ way: LotWay) -> Double? {
+    private func onTheLot(_ car: Car, _ way: LotWay, past: Double = FREE_KERB_AFTER) -> Double? {
         if car.staged || car.crashed { return nil }
         var best: (s: Double, d: Double)? = nil
         var s = max(0, way.enterS - FREE_KERB_BEFORE)
-        while s <= way.enterS + FREE_KERB_AFTER {
+        while s <= way.enterS + past {
             let p = way.path.at(s)
             let d = hypot(p.x - car.x, p.z - car.z)
             if best == nil || d < best!.d { best = (s, d) }
@@ -218,8 +219,9 @@ final class DriveThru {
     func update(_ dt: Double) {
         clock += dt
         func room() -> Bool { queue.count < CAPACITY && (queue.isEmpty || queue[queue.count - 1].s >= GAP) }
-        if let t = ticket, t.stage == "invited", t.free {
-            if let s0 = onTheLot(t.car, main) {
+        if let t = ticket, t.stage == "invited", t.free, t.willing?() ?? true {
+            // One that is asked may make its mind up anywhere from the kerb to the menu board.
+            if let s0 = onTheLot(t.car, main, past: t.willing == nil ? FREE_KERB_AFTER : stops[0] - main.enterS - 0.5) {
                 if queue.count < CAPACITY && (queue.isEmpty || queue[queue.count - 1].s >= s0 + GAP) { take(t.car, s0, t) }
             } else if let back, queue.isEmpty, let s1 = onTheLot(t.car, back) {
                 // In over the far kerb: the lane driven the other way.
@@ -341,9 +343,9 @@ final class DriveThru {
     }
     /// Expect the player's taxi at the mouth. `free`: it is being driven by hand and will turn in
     /// itself (game/burgerrun.js `arm`).
-    func inviteTaxi(_ car: Car, free: Bool = false) -> Ticket {
+    func inviteTaxi(_ car: Car, free: Bool = false, willing: (() -> Bool)? = nil) -> Ticket {
         if let t = ticket, t.stage == "inlot" { return t }
-        let t = Ticket(car: car, free: free)
+        let t = Ticket(car: car, free: free, willing: willing)
         ticket = t
         return t
     }
