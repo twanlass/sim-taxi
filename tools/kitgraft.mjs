@@ -152,6 +152,13 @@ for (const name of swaps) {
 }
 const added = names.length ? graft(dump, names.map(rootOf), `graft-${names[0]}`, { visible: true }) : 0;
 if (added < names.length) throw new Error(`grafted ${added} draws for ${names.length} names: one of them drew nothing`);
+// Counted a name at a time as well: the ambulance went in with no mesh at all, and its crew's fifty draws made up the sum.
+for (const name of names) {
+  const { nodes } = dump.header;
+  const seen = new Set([nodes.findLastIndex((n) => n.name === name)]);
+  nodes.forEach((n, i) => { if (seen.has(n.parent)) seen.add(i); });
+  if (![...seen].some((i) => nodes[i].draw != null)) throw new Error(`${name} has no draw: it moved between the dump's two passes, graft it with --still`);
+}
 // The same shape built more than once among what this run wrote (the three cruisers' bodies) is kept once.
 const mine = new Set([...names, ...swaps]);
 const cut = compact(dump, { merge: (d) => mine.has(d.top) });

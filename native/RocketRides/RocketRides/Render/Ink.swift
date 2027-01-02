@@ -72,6 +72,8 @@ enum InkClass {
         if top == "police-cruiser" { return cop }
         // The robo-taxis' bodies stand in the kit as `robofleet-<look>`, under their graft or on their own.
         if top.contains("robofleet") { return traffic }
+        // The ambulance and its crew share a graft, and only the van wears the line (its ghosts are left out above).
+        if name.hasPrefix("ambulance-") { return traffic }
         return vehicles.contains(top) ? traffic : cutout ? card : 0
     }
 

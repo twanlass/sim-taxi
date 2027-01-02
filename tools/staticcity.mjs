@@ -31,6 +31,7 @@ import { createDonutShop } from '../src/city/donutshop.js';
 import { parkedCruiser } from '../src/sim/police.js';
 import { setEdgeFogLine } from '../src/game/edgefog.js';
 import { createChainlink } from '../src/city/chainlink.js';
+import { createHospitalBridge } from '../src/city/hospital.js';
 import { createPoliceYard } from '../src/city/policestation.js';
 import { createRoboDepot } from '../src/city/robodepot.js';
 import { BASE as LOT_BASE } from '../src/city/lots/kits.js';
@@ -132,6 +133,7 @@ export function buildCity(seed) {
   add('police-yard', createPoliceYard({ makeCruiser: parkedCruiser, y: LOT_BASE })?.group);
   add('robo-depot', createRoboDepot({ y: LOT_BASE })?.group);
   add('chainlink', createChainlink(LOT_BASE)?.mesh);
+  add('hospital-bridge', createHospitalBridge({ y: LOT_BASE })?.group);
   city.billboards.forEach((b, i) => add(`billboard-${i}`, createBillboard(b).group));
   if (city.crane) add('crane', createCrane(city.crane, makeRng(seed + 547)).group);
   if (city.loft) add('pigeon-loft', createPigeonLoft(city.loft).mesh);

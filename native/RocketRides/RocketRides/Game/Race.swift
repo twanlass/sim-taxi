@@ -460,7 +460,7 @@ final class Race: TapedGuest {
         let net = cityNet!
         var out: [StartSpot] = []
         for lane in net.lanes {
-            if lane.degenerate || isLaneClosed(lane.id) { continue }
+            if lane.degenerate || lane.bare || isLaneClosed(lane.id) { continue }
             guard let a = net.nodeById[lane.from], let b = net.nodeById[lane.to] else { continue }
             if ring(a) && ring(b) { continue }
             let s = lane.length / 2
@@ -534,7 +534,7 @@ final class Race: TapedGuest {
     /// A stretch of street two cars can be put on, one each way: open, off the ring, long enough
     /// for both to be short of their hold lines, with its other lane open too.
     private func pullable(_ lane: Lane?) -> Bool {
-        guard let lane, !lane.degenerate, !isLaneClosed(lane.id) else { return false }
+        guard let lane, !lane.degenerate, !lane.bare, !isLaneClosed(lane.id) else { return false }
         let net = cityNet!
         guard let a = net.nodeById[lane.from], let b = net.nodeById[lane.to] else { return false }
         if ring(a) && ring(b) { return false }

@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 // game/skaters.js: the riders on the skatepark. A crew of two taking turns: one rides (pumping the
 // two transitions, airs, flips, stalls, coping grinds, the rail and the funbox down the flat,
@@ -67,6 +68,15 @@ private let POP_LOAD = 0.46
 private let POP_WINDOW = 0.3
 private let POP_SNAP = 4.2
 private let LAND_SINK = 4.4
+// The slam (Game/Ambulance.swift). Asked for from outside and never by chance: the next 50-50 down the rail
+// toward the street hangs up at its end, and the rider goes over the front and does not get up.
+private let SLAM_FLY = 0.42
+private let SLAM_DOWN = 1.15
+private let SLAM_ROLL = 0.7
+/// Where the feet land: this far short of the rail's end, and this far off the rail toward the middle.
+private let SLAM_SHORT = 0.3
+private let SLAM_IN = 1.1
+private let HURT: Set<String> = ["slam", "down", "roll", "hurt"]
 
 /// How a rider carries themselves: the pose's targets.
 struct SkaterTuning {
@@ -173,6 +183,30 @@ final class SkaterStyle {
     }
 }
 
+/// Knees and elbows, for a pose written outside Person.swift.
+func bendLimbs(_ p: Person, _ kneeL: Double, _ kneeR: Double, _ elbowL: Double, _ elbowR: Double) {
+    p.shinL.rotation = T3Vec(kneeL, 0, 0)
+    p.shinR.rotation = T3Vec(kneeR, 0, 0)
+    p.foreL.rotation = T3Vec(elbowL, 0, 0)
+    p.foreR.rotation = T3Vec(elbowR, 0, 0)
+}
+/// Every joint a pose writes, as it stands (`snapPose`), for a later pose to come from (`blendPose`).
+struct PoseSnap {
+    private let joints: [T3Quat], quat: T3Quat, pos: T3Vec
+    private static func limbs(_ p: Person) -> [T3Object] { [p.chest, p.legL, p.legR, p.shinL, p.shinR, p.armL, p.armR, p.foreL, p.foreR] }
+    init(_ p: Person) {
+        joints = PoseSnap.limbs(p).map { $0.quaternion }
+        quat = p.group.quaternion
+        pos = p.group.position
+    }
+    /// The pose just written, brought `k` of the way to from this one.
+    func blend(_ p: Person, _ k: Double) {
+        for (o, q) in zip(PoseSnap.limbs(p), joints) { o.quaternion = q.slerp(o.quaternion, k) }
+        p.group.quaternion = quat.slerp(p.group.quaternion, k)
+        p.group.position = t3Lerp(pos, p.group.position, k)
+    }
+}
+
 private func liked(_ style: SkaterStyle?, _ table: [(String, Double)]) -> [(String, Double)] {
     guard let style = style else { return table }
     return table.map { (n, w) in
@@ -260,6 +294,10 @@ final class SkaterFoot {
     var from: T3Vec? = nil, to: T3Vec? = nil
     var yaw0 = 0.0, fromYaw = 0.0, dirU = 0.0, run = 0.0
     var toGround = false
+    /// The board dropping off the rail in a slam: from how high, and across to where.
+    var fallY = 0.0
+    var fallV: (Double, Double)? = nil
+    var pose0: PoseSnap? = nil
     init(phase: String, pos: T3Vec, yaw: Double, board: String) { self.phase = phase; self.pos = pos; self.yaw = yaw; self.board = board }
 }
 struct SkaterDodgeFrom { var phase: String; var pos: T3Vec; var target: T3Vec?; var after: String? }
@@ -322,6 +360,10 @@ final class SkaterRider {
     var dodge: Dodger? = nil
     var dodging = false
     var dodgeFrom: SkaterDodgeFrom? = nil
+    /// With the ambulance: nothing here moves or poses them.
+    var away = false
+    /// Back from the hospital with one on the arm (`CastMesh`).
+    var cast = false
 
     init(person: Person, holder: T3Object, tiltPivot: T3Object, tiltInner: T3Object, boardPivot: T3Object, board: T3Object,
          stance: T3Object, bodyRoot: T3Object, style: SkaterStyle, lane: SkateLane, u: Double, psi: Double, mode: String,
@@ -367,6 +409,9 @@ final class Skaters {
         return T3Vec(v.x * k, v.y * k, v.z * k)
     }()
     private var carryQuat: [T3Quat] = []
+    /// Which end of the rail the next 50-50 comes off badly: -1, +1, or 0 for neither.
+    private var slamSide = 0.0
+    private var held = false
 
     init(_ rng: Rng, _ park: Skatepark?, stiff: Bool = false, push: Bool = true, deep: Bool = true,
          sparks: ((SkaterSpark) -> Void)? = nil, watch: TaxiWatch? = nil, ramps: Bool = false) {
@@ -617,6 +662,13 @@ final class Skaters {
             ? weighted(rng, liked(r.style, [("5050", 0.35), ("50", 0.22), ("nosegrind", 0.15), ("boardslide", 0.28)]))
             : weighted(rng, liked(r.style, [("ollie", 0.2), ("kickflip", 0.24), ("shuv", 0.14), ("manual", 0.26), ("nosemanual", 0.16)]))
         r.midDone = false
+        if slamSide != 0 && !r.away && -jsSign(r.u) == slamSide, let rail = lanes.first(where: { $0.feature == "rail" }) {
+            if next !== rail {
+                r.carve = SkaterCarve(from: r.v, to: rail.v, len: max(0.5, pathLen))
+                r.lane = rail
+            }
+            r.mid = "5050"
+        }
     }
 
     /// How far a pass travels up a wall and back, for timing the carve across it.
@@ -778,6 +830,10 @@ final class Skaters {
     private func stepGrind(_ r: SkaterRider, _ h: Double) {
         r.u += r.s * h
         let out = jsSign(r.s)
+        if slamSide == out && r.u * out >= RAIL_HALF - 0.45 {
+            startSlam(r, out)
+            return
+        }
         if r.u * out >= RAIL_HALF - 0.15 {
             startHop(r, out * (RAIL_HALF + railRun()), 0, "ride", r.slide != 0 ? "slideOff" : "pop")
             r.midDone = true
@@ -865,7 +921,7 @@ final class Skaters {
     private func landed(_ r: SkaterRider, _ strength: Double) {
         if !deep { return }
         for q in riders {
-            if q === r || q.mode != "foot" || q.foot!.phase != "wait" || q.cheer > 0 { continue }
+            if q === r || q.away || q.mode != "foot" || q.foot!.phase != "wait" || q.cheer > 0 { continue }
             if rng.chance(CHEER_CHANCE * strength) { q.cheer = CHEER_TIME }
         }
     }
@@ -917,7 +973,7 @@ final class Skaters {
             let sign: Double = (s0 == 0 || s0.isNaN) ? (rng.chance(0.5) ? 1 : -1) : s0
             st.spot = spotFor(st.side, sign)
             st.waitFor = riders.first { q in
-                guard q !== r, let qs = q.spot else { return false }
+                guard q !== r, !q.away, let qs = q.spot else { return false }
                 return qs.side == st.side && jsSign(qs.v) == sign
             }
             if let w = st.waitFor { w.go = true }
@@ -1045,11 +1101,127 @@ final class Skaters {
         r.crouch.x = 0.1
     }
 
+    // --- The slam -------------------------------------------------------------------------------
+    private func startSlam(_ r: SkaterRider, _ out: Double) {
+        slamSide = 0
+        let y = r.grind!
+        let inward = signOr(-jsSign(r.v), 1)
+        let from = detach(r)
+        let v = r.v
+        r.mode = "foot"
+        r.grind = nil
+        r.sep = 0
+        r.slide = 0
+        r.tilt.x = 0
+        r.carve = nil
+        r.push = nil
+        r.end = nil
+        r.sparkIn = 0
+        let u = out * (RAIL_HALF - SLAM_SHORT)
+        let park = self.park!
+        // Over the front and off to the middle of the flat, clear of the rail.
+        let f = SkaterFoot(phase: "slam", pos: from,
+                           yaw: atan2(out * park.U.x + inward * 0.9 * park.V.x, out * park.U.z + inward * 0.9 * park.V.z), board: "ground")
+        f.from = from
+        f.to = worldAt(u, v + inward * SLAM_IN, SKATE_TOP_Y)
+        f.dirU = out
+        f.side = 1
+        // The board shoots out the other side, and drops off the rail as it goes.
+        f.loose = true
+        f.fallY = y
+        f.fallV = (v, v - inward * 0.75)
+        r.foot = f
+        r.s = out * 2.6
+        for q in riders { q.go = false }
+    }
+
+    private func stepSlam(_ r: SkaterRider) {
+        let f = r.foot!
+        if let fall = f.fallV { r.v = lerp(fall.0, fall.1, min(1, f.t / 0.3)) }
+        if f.phase == "slam" {
+            let k = min(1, f.t / SLAM_FLY)
+            f.pos = t3Lerp(f.from!, f.to!, k)
+            if k >= 1 { f.phase = "down"; f.t = 0; f.fallV = nil; f.fallY = 0 }
+        } else if f.phase == "down" {
+            if f.t >= SLAM_DOWN { f.phase = "roll"; f.t = 0; f.pose0 = nil; f.yaw0 = f.yaw }
+        } else if f.phase == "roll" {
+            if f.t >= SLAM_ROLL { f.phase = "hurt"; f.t = 0 }
+        }
+    }
+
+    /// Sat on the concrete holding a shin, rocking.
+    private func hurtPose(_ p: Person, _ t: Double) {
+        p.perch(0, 0, 0)
+        let rock = 0.5 + 0.5 * sin(t * 2.6)
+        p.legL.rotation = T3Vec(-1.5, 0, -0.16)
+        p.legR.rotation = T3Vec(-2.25, 0, 0.1)
+        p.armL.rotation = T3Vec(-1.25, 0, 0.3)
+        p.armR.rotation = T3Vec(-1.25, 0, -0.16)
+        bendLimbs(p, 0.12, 1.95, -0.55, -0.5)
+        p.chest.rotation = T3Vec(0.1 + 0.22 * rock, 0, 0)
+        p.group.rotation = T3Vec(-0.12 + 0.1 * rock, 0, 0)
+        p.group.position = T3Vec(0, 0.3 - PERSON_HIP, 0)
+    }
+
+    private func poseHurt(_ r: SkaterRider) {
+        let f = r.foot!, person = r.person
+        if f.phase == "slam" { person.dive("fly", clamp(f.t / SLAM_FLY, 0, 1)) }
+        else if f.phase == "down" { person.dive("down", f.t) }
+        else if f.phase == "hurt" { hurtPose(person, clock) }
+        else {
+            if f.pose0 == nil { person.dive("down", SLAM_DOWN); f.pose0 = PoseSnap(person) }
+            hurtPose(person, clock)
+            // Sitting up where the hips were, rather than where the feet are.
+            f.pose0!.blend(person, ease(clamp(f.t / SLAM_ROLL, 0, 1)))
+        }
+    }
+
+    // --- For the ambulance (Game/Ambulance.swift; the web's `care`) -----------------------------
+    private func hurtRider() -> SkaterRider? {
+        riders.first { !$0.away && $0.mode == "foot" && HURT.contains($0.foot!.phase) }
+    }
+    /// Have the next 50-50 toward world direction (x, z) go wrong. False if there is no session to do it.
+    func requestSlam(_ x: Double, _ z: Double) -> Bool {
+        guard let park, riders.count >= 2, lanes.contains(where: { $0.feature == "rail" }), hurtRider() == nil,
+              !riders.contains(where: { $0.away }) else { return false }
+        slamSide = signOr(x * park.U.x + z * park.U.z, 1)
+        return true
+    }
+    func cancelSlam() { slamSide = 0 }
+    /// Nobody drops in while there are people at work on the flat.
+    func hold(_ on: Bool) { held = on }
+    /// Whoever is down, or nil. `ready`: sat up and still, so they can be lifted.
+    func hurt() -> (rider: SkaterRider, x: Double, z: Double, ready: Bool)? {
+        hurtRider().map { ($0, $0.bodyRoot.position.x, $0.bodyRoot.position.z, !$0.dodging && $0.foot!.phase == "hurt") }
+    }
+    /// Nobody came: up, over to the board and back on.
+    func walkItOff(_ r: SkaterRider) {
+        let f = r.foot!
+        f.phase = "stand"; f.t = 0.9; f.run = 0; f.look = 0; f.board = "ground"; f.fallV = nil; f.fallY = 0
+    }
+    /// Hand the figure and the board over. Nothing here moves or poses them until `bringBack`.
+    func takeAway(_ r: SkaterRider) {
+        r.away = true
+        r.dodgeFrom = nil
+    }
+    /// Back on the deck waiting a turn, with a cast on the arm.
+    func bringBack(_ r: SkaterRider) {
+        r.away = false
+        group.attach(r.bodyRoot)
+        group.attach(r.holder)
+        for o in [r.bodyRoot, r.holder] { o.visible = true; o.setScalar(1) }
+        r.person.rest()
+        let other = riders.first { $0 !== r && $0.spot != nil }?.spot
+        startWaiting(r, spotFor(other.map { -$0.side } ?? 1, other.map { signOr($0.v, 1) } ?? 1))
+        r.cast = true
+    }
+
     private func stepFoot(_ r: SkaterRider, _ h: Double) {
         let park = self.park!
         let f = r.foot!
         f.t += h
         if f.loose { stepLoose(r, h) }
+        if HURT.contains(f.phase) { stepSlam(r); return }
         if f.phase == "wait" {
             r.cheer = max(0, r.cheer - h)
             if r.go { beginStepOn(r) }
@@ -1133,7 +1305,11 @@ final class Skaters {
     private func stepSession(_ dt: Double) {
         clock += dt
         if !deep { return }
-        if riders.contains(where: busy) || taxiNear() || riders.contains(where: { $0.dodging }) {
+        if held || hurtRider() != nil {
+            idleFor = 0
+            return
+        }
+        if riders.contains(where: { !$0.away && busy($0) }) || taxiNear() || riders.contains(where: { $0.dodging }) {
             idleFor = 0
             return
         }
@@ -1141,7 +1317,7 @@ final class Skaters {
         if idleFor < 0.7 { return }
         // `sort((a, b) => a.waitedSince - b.waitedSince)[0]`: the first of the least (a stable sort).
         var next: SkaterRider? = nil
-        for q in riders where q.mode == "foot" && q.foot!.phase == "wait" {
+        for q in riders where !q.away && q.mode == "foot" && q.foot!.phase == "wait" {
             if next == nil || q.waitedSince < next!.waitedSince { next = q }
         }
         if let next = next { next.go = true }
@@ -1616,6 +1792,7 @@ final class Skaters {
         }
         if f.board == "ground" || f.phase == "stepon" && f.t >= 0.28 {
             poseBoardGround(r)
+            if f.fallY != 0 { holder.position.y = max(holder.position.y, SKATE_TOP_Y + f.fallY * (1 - (f.t / 0.3) * (f.t / 0.3))) }
         } else if f.board == "carry" {
             let lift = f.phase == "wait" ? 0 : f.phase == "turn" ? 0.18 * (1 - ease(clamp(f.t / 0.4, 0, 1))) : 0.18
             let c = boardCarry(r, lift)
@@ -1649,19 +1826,23 @@ final class Skaters {
             bodyRoot.quaternion = bodyQuat.slerp(tmpQuat, k)
         }
         person.rest()
+        if HURT.contains(f.phase) { poseHurt(r); return }
         if f.phase == "wait" || f.phase == "turn" || f.phase == "stepon" && f.t < 0.28 {
             if f.phase == "wait" {
-                // Watching whoever is riding.
+                // Watching whoever is riding, or down.
                 var want = 0.0
-                if let up = riders.first(where: { $0.mode != "foot" }) {
-                    let p = up.holder.getWorldPosition()
+                let hurt = hurtRider()
+                if let up = hurt ?? riders.first(where: { $0.mode != "foot" }) {
+                    let p = (hurt != nil ? up.bodyRoot : up.holder).getWorldPosition()
                     var d = norm(atan2(p.x - f.pos.x, p.z - f.pos.z) - f.faceYaw)
                     if d > Double.pi { d -= TAU }
                     want = clamp(d, -0.9, 0.9) * 0.7
                 }
                 f.look = lerp(f.look, want, 0.08)
             }
-            let cheer = r.cheer > 0 ? hump(1 - r.cheer / CHEER_TIME) : 0
+            // Waving for help.
+            let flag = f.phase == "wait" && riders.contains { !$0.away && $0.mode == "foot" && ["roll", "hurt"].contains($0.foot!.phase) }
+            let cheer = flag ? 0.78 + 0.22 * sin(clock * 9) : r.cheer > 0 ? hump(1 - r.cheer / CHEER_TIME) : 0
             person.stand(r.t + clock, PersonStand(phase: r.style.phase, hold: 1, side: f.side, cheer: cheer))
         } else if f.phase == "stepoff" {
             person.stand(clock, PersonStand(phase: r.style.phase, hold: clamp(f.t / 0.32, 0, 1), side: f.side))
@@ -1715,6 +1896,12 @@ final class Skaters {
         let f = r.foot!
         let was = r.dodgeFrom
         r.dodgeFrom = nil
+        if let was, HURT.contains(was.phase) {
+            // Out of the taxi's way on a bad leg, and straight back down.
+            f.phase = "hurt"; f.t = 0; f.yaw = p.yaw; f.look = 0; f.board = "ground"; f.fallV = nil; f.fallY = 0
+            f.pos = T3Vec(p.x, SKATE_TOP_Y, p.z)
+            return
+        }
         guard let was = was, !["runout", "stand", "mount", "walkboard"].contains(was.phase) else {
             f.pos = T3Vec(p.x, SKATE_TOP_Y, p.z)
             f.phase = "stand"
@@ -1750,7 +1937,7 @@ final class Skaters {
     func update(_ dt: Double) {
         guard let park = park else { return }
         for r in riders {
-            guard let dodge = r.dodge, let watch = watch else { r.dodging = false; continue }
+            guard let dodge = r.dodge, let watch = watch, !r.away else { r.dodging = false; continue }
             let at = riderAt(r)
             r.dodging = dodge.update(dt, at.x, at.z, at.yaw, watch, DodgeEnv(
                 free: { [unowned self] x, z in self.freeSpot(x, z) },
@@ -1759,13 +1946,13 @@ final class Skaters {
         let steps = min(32, Int((dt / (1.0 / 240)).rounded(.up)))
         let h = dt / Double(max(1, steps))
         for _ in 0..<max(0, steps) {
-            for r in riders {
+            for r in riders where !r.away {
                 if !r.dodging { step(r, h) }
                 else if r.mode == "foot" && r.foot!.loose { stepLoose(r, h) }
             }
         }
         stepSession(dt)
-        for r in riders {
+        for r in riders where !r.away {
             if !r.dodging { pose(r, dt); continue }
             let p = r.dodge!.position()
             r.dodge!.apply(r.bodyRoot, onSkatepark(park, p.x, p.z) ? SKATE_TOP_Y : SKATE_TOP_Y - 0.05)
@@ -1783,6 +1970,52 @@ final class Skaters {
         for r in riders where r.bodyRoot.node == nil {
             missing += rig.bind(r.bodyRoot, named: r.bodyRoot.name, under: root)
         }
+        // The casts (`bringBack`): one box, drawn on a bag's node, which wears what a figure does.
+        if let bag = rig.kit.node("luggage-\(LUGGAGE_KINDS[0])") {
+            casts = rig.kit.all(bag.name).filter { $0.geometryKey == Skaters.CAST_KEY }
+            while casts.count < riders.count {
+                let n = rig.kit.cloneToTop(bag)
+                n.geometryKey = Skaters.CAST_KEY
+                casts.append(n)
+            }
+            for n in casts { n.visible = false }
+        }
         return missing
     }
+
+    // --- The cast -------------------------------------------------------------------------------
+    static let CAST_KEY = "skater-cast"
+    private var casts: [KitNode] = []
+    var castShown: Bool { riders.contains { $0.cast && T3Rig.seen($0.person.rig) } }
+    /// Round the left forearm of whoever has been to the hospital. After the rig's `write()`.
+    func poseCasts() {
+        for (r, n) in zip(riders, casts) {
+            n.visible = r.cast && T3Rig.seen(r.person.rig)
+            if !n.visible { continue }
+            let d = r.person.jointWorld(r.person.foreL).decompose()
+            n.setPosition(d.position.x, d.position.y, d.position.z)
+            n.quaternion = simd_quatf(ix: Float(d.quaternion.x), iy: Float(d.quaternion.y), iz: Float(d.quaternion.z), r: Float(d.quaternion.w))
+            n.scale = SIMD3(Float(d.scale.x), Float(d.scale.y), Float(d.scale.z))
+        }
+    }
+    /// PALETTE.castWhite, 0.36 by 0.5 by 0.36, a little down the forearm.
+    static let castGeometry: DynamicGeometry = {
+        var g = DynamicGeometry()
+        let paint = personColor("#F4F2EC"), half = SIMD3<Float>(0.18, 0.25, 0.18)
+        for axis in 0..<3 {
+            for s: Float in [-1, 1] {
+                let base = UInt32(g.positions.count / 3)
+                for (a, b) in [(-1, -1), (1, -1), (1, 1), (-1, 1)] as [(Float, Float)] {
+                    var p = SIMD3<Float>.zero, n = SIMD3<Float>.zero
+                    n[axis] = s; p[axis] = s; p[(axis + 1) % 3] = a * s; p[(axis + 2) % 3] = b
+                    p *= half
+                    g.positions += [p.x, p.y - 0.24, p.z]
+                    g.normals += [n.x, n.y, n.z]
+                    g.colors += [Float(paint.x), Float(paint.y), Float(paint.z)]
+                }
+                g.indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+            }
+        }
+        return g
+    }()
 }

@@ -12,6 +12,7 @@ import { BIG_CITY, edgeLots } from './grid.js';
 import { YJUNCTION_CLASSIC } from './yjunction.js';
 import { BASE, KITS, rowBlock } from './lots/kits.js';
 import { STRUCTURES } from './lots/structures.js';
+import { hospitalParts, hospitalWingParts } from './hospital.js';
 import { policeStationParts } from './policestation.js';
 
 export const BLOCK_SWAPS = {
@@ -63,6 +64,7 @@ export const RIVER_BENDS = {
  * `fence` is a run of chain link along z (city/chainlink.js). `north` is a lot past the north ring road instead: the
  * island, the L and the painted streets run on round those (`coastNorth`, grid.js; `northRowGround`, ground.js). `pit` is a
  * hole in one of those for a ramp down from the street, cut through the kerb on its +X side.
+ * `trees` are where its trees stand, `[x, z]` (`createProps`).
  */
 export const EDGE_LOTS = {
   296: [
@@ -81,14 +83,20 @@ export const EDGE_LOTS = {
     ] },
     // A row past the north ring road, one lot over each of A1 to E1 and as wide, with the grid's own 14.3 to its depth
     // (Tyler, 2027-01-01: "extend the grid one row here ... can you add some empty curb spots first? start with a grid").
-    // The robo-taxis' depot is on the first (city/robodepot.js); the rest are bare kerbs until their buildings are picked. The streets round them are paint: no traffic is routed there yet.
+    // The robo-taxis' depot is on the first (city/robodepot.js); the hospital on the last two, and the rest are bare kerbs until their buildings are picked. The streets round them are paint: no traffic is routed there yet.
     { north: true, x0: -53.75, x1: -39.45, z0: -97.2, z1: -82.9, builds: [
       { structure: 'robodepot', x: -46.6, z: -90.05 },
     ], pit: { x0: -50.2, x1: -39.45, z0: -93.55, z1: -86.55 } },
     { north: true, x0: -30.45, x1: -16.15, z0: -97.2, z1: -82.9, builds: [] },
     { north: true, x0: -7.15, x1: 5.82, z0: -97.2, z1: -82.9, builds: [] },
-    { north: true, x0: 17.48, x1: 30.45, z0: -97.2, z1: -82.9, builds: [] },
-    { north: true, x0: 39.45, x1: 53.75, z0: -97.2, z1: -82.9, builds: [] },
+    // The hospital (city/hospital.js), a half on each of the last two with its bridge over the street between them, where
+    // Tyler ringed them (2027-01-01). The first lot is narrower, so that half stands off its street side, not its middle.
+    { north: true, x0: 17.48, x1: 30.45, z0: -97.2, z1: -82.9, builds: [
+      { structure: 'hospital', x: 23.3, z: -90.05, along: 10.6 },
+    ], trees: [[18.9, -84.4], [18.9, -88.6]] },
+    { north: true, x0: 39.45, x1: 53.75, z0: -97.2, z1: -82.9, builds: [
+      { structure: 'hospitalWing', x: 46.6, z: -90.05, along: 10.6 },
+    ], trees: [[46, -85.6], [50.2, -85.2]] },
   ],
 };
 
@@ -209,7 +217,7 @@ const tidy = (parts) => {
   return parts;
 };
 
-const ON_LOTS = { ...STRUCTURES, police: policeStationParts };
+const ON_LOTS = { ...STRUCTURES, police: policeStationParts, hospital: hospitalParts, hospitalWing: hospitalWingParts };
 
 /** What stands on the lots across the ring road, one `{ parts, x, z, r }` a building. */
 export function edgeLotParts() {

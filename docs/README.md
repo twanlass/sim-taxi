@@ -9,7 +9,7 @@ behind it that aren't obvious from the code.
 | [city.md](city.md) | Coordinate system, direction encoding, block layout, park districts and the duck pond, the depot, the burger joint, the graveyard and the bank, ground/buildings/props | `src/city/` |
 | [river.md](river.md) | The river, its bridges, the span that lifts, the boats it lifts for, and the harbor at its east mouth | `src/city/river.js`, `src/game/drawbridge.js`, `src/city/harbor.js` |
 | [roadnet.md](roadnet.md) | The road network: nodes, edges, lanes, turns, derived signals, blocks as graph faces | `src/city/roadnet.js`, `src/city/curves.js` |
-| [traffic.md](traffic.md) | Signal timing, arterials, the ring road, car physics, turns, the drive-through, the building fire and its engine, cop cars in ambient traffic, the patrol cruiser, and the wreck and its replay | `src/sim/`, `game/wreckage.js`, `game/replay.js` |
+| [traffic.md](traffic.md) | Signal timing, arterials, the ring road, car physics, turns, the drive-through, the building fire and its engine, the ambulance, cop cars in ambient traffic, the patrol cruiser, and the wreck and its replay | `src/sim/`, `game/wreckage.js`, `game/replay.js` |
 | [gameplay.md](gameplay.md) | The startup screen, the title screen, the opening vignette and tutorial, the fare loop, routing and tapping a street, the bank robbery, the package courier, picking, the travelling clock, economy and the combo meter, the pedals and the moves (overtake, U-turn, drift), the New Move cards, the burger run, repairs at the depot, pause | `src/game/` |
 | [gameplay-history.md](gameplay-history.md) | How each of those got to where it is: superseded designs, rejected attempts, and what each `?x=classic` brings back | |
 | [difficulty.md](difficulty.md) | The ramp: budgeted fare clocks, board size, shifts, and how the numbers were swept | `src/game/difficulty.js` |
@@ -109,7 +109,7 @@ arterial and runs out through the west edge's high rises, with sparks, lamps and
 it up ([the package courier](gameplay.md#the-package-courier)). A patrol cruiser crosses town and
 comes after you if you boost in front of it. Once a run a side street closes for **roadworks**, with
 a ramp at each end. A **flatbed** sheds crates, a rammed **box truck** spills its load, and now and
-then a **building catches fire** and an engine comes to put it out. One car in forty is a classic: a
+then a **building catches fire** and an engine comes to put it out. A skater gets hurt and an **ambulance** takes them to the hospital. One car in forty is a classic: a
 convertible or an 80s camper van. See [traffic.md](traffic.md).
 
 **Weather and season.** It is autumn by default, a squall crosses the city now and then, and the day
