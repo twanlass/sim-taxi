@@ -174,11 +174,11 @@ final class CrashWire {
         return out
     }
     /// Every owner that dresses a car in a group of its own: the racer, the garbage truck, the fire
-    /// engine, the plow, the robo-taxis, and the cruisers (sim/police.js; drawn in the traffic's pools while worn,
+    /// engine, the ambulance, the plow, the robo-taxis, and the cruisers (sim/police.js; drawn in the traffic's pools while worn,
     /// which the tape has already, and by their own shell once let loose).
     private func guestTapeSources() -> [(root: AnyObject, parts: [GuestTapePart])] {
         var out: [(root: AnyObject, parts: [GuestTapePart])] = []
-        let owners: [TapedGuest?] = [game.story?.race, game.garbage, game.fire, game.snowScene]
+        let owners: [TapedGuest?] = [game.story?.race, game.garbage, game.fire, game.ambulance, game.snowScene]
         for case let o? in owners { out.append((o.tapeRoot, o.tapeParts)) }
         for robo in game.robotaxis?.robos ?? [] { out.append((robo.tapeRoot, robo.tapeParts)) }
         for c in game.story?.cruisers ?? [] {
@@ -194,7 +194,7 @@ final class CrashWire {
 
     /// `-crash <seconds>`: that long into the run, drive the taxi into the nearest car.
     private var forceAt: Double?
-    /// `-crashguest <1|race|garbage|fire|plow|robo|paparazzi>`: `-crash` picks only a guest car, any one or that one.
+    /// `-crashguest <1|race|garbage|fire|ambulance|plow|robo|paparazzi>`: `-crash` picks only a guest car, any one or that one.
     private var forceGuest: String? = nil
     private var runTime = 0.0
     private var forced = false
@@ -1004,7 +1004,7 @@ final class CrashWire {
         print("[crash] -crash: the taxi put \(Int(FORCE_GAP)) in front of car \(victim.instanceIndex)\(guestKind(victim).map { " (the \($0))" } ?? ""), facing it")
     }
 
-    /// Which owner dressed a guest, for `-crashguest`: race, garbage, fire, plow, robo or paparazzi.
+    /// Which owner dressed a guest, for `-crashguest`: race, garbage, fire, ambulance, plow, robo or paparazzi.
     private func guestKind(_ car: Car) -> String? {
         guard car.guest, let root = car.skinRoot else { return nil }
         if car.robo { return "robo" }
@@ -1013,6 +1013,7 @@ final class CrashWire {
         if let r = game.story?.race, ObjectIdentifier(r.tapeRoot) == id { return "race" }
         if let g = game.garbage, ObjectIdentifier(g.tapeRoot) == id { return "garbage" }
         if let f = game.fire, ObjectIdentifier(f.tapeRoot) == id { return "fire" }
+        if let a = game.ambulance, ObjectIdentifier(a.tapeRoot) == id { return "ambulance" }
         if let p = game.snowScene, ObjectIdentifier(p.tapeRoot) == id { return "plow" }
         return nil
     }

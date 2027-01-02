@@ -37,6 +37,10 @@ enum Grid {
     static var arterialX = Set<Int>()
     static var arterialZ = Set<Int>()
     static var riverRowIndex: Int? = nil
+    /// The first line of roads along X: 0, or -1 with the row of lots past the north ring road (`northRow()`).
+    static var northRowIndex = 0
+    /// How much further the island runs north for that row (`northReach`).
+    static var northReach = 0.0
     /// Closed segment ends, `i,j,d` (isSegmentClosed's answer for every junction and direction).
     static var closed = Set<Int>()
     static func key(_ i: Int, _ j: Int, _ d: Int) -> Int { (i * 100 + j) * 4 + d }
@@ -108,7 +112,7 @@ func laneOffsetFor(_ d: Int, _ i: Int, _ j: Int) -> Double { isXAxis(d) ? laneOf
 func nextIntersection(_ d: Int, _ i: Int, _ j: Int) -> (i: Int, j: Int)? {
     let ni = i + (d == DIR.PX ? 1 : d == DIR.NX ? -1 : 0)
     let nj = j + (d == DIR.PZ ? 1 : d == DIR.NZ ? -1 : 0)
-    if ni < 0 || ni > GRID_I || nj < 0 || nj > GRID_J { return nil }
+    if ni < 0 || ni > GRID_I || nj < northRow() || nj > GRID_J { return nil }
     return (ni, nj)
 }
 func isSegmentClosed(_ i: Int, _ j: Int, _ d: Int) -> Bool {
@@ -138,16 +142,19 @@ func exitPoint(_ d: Int, _ i: Int, _ j: Int) -> XZ {
     return XZ(x: laneOffsetCoord(d, i, j), z: lineZ(j) + dirSign(d) * reach)
 }
 func ringAxisAt(_ i: Int, _ j: Int) -> String? {
-    let onX = j == 0 || j == GRID_J
+    let onX = j <= 0 || j == GRID_J   // the north row's street is ring as well
     let onZ = i == 0 || i == GRID_I
     if onX && onZ { return nil }
     if onX { return "x" }
     if onZ { return "z" }
     return nil
 }
-func isRingCorner(_ i: Int, _ j: Int) -> Bool { (i == 0 || i == GRID_I) && (j == 0 || j == GRID_J) }
+func isRingCorner(_ i: Int, _ j: Int) -> Bool { (i == 0 || i == GRID_I) && (j <= 0 || j == GRID_J) }
 func isUnsignalised(_ i: Int, _ j: Int) -> Bool { ringAxisAt(i, j) != nil || isRingCorner(i, j) }
 func riverRow() -> Int? { Grid.riverRowIndex }
+/// Line -1 is the street behind the north row's lots. Its junctions are in the network and cars drive them; `GRID_J`
+/// and every loop from 0 still mean the city proper.
+func northRow() -> Int { Grid.northRowIndex }
 /// The bank roads' kerb lines, facing each other across the river.
 func riverRoadKerbs() -> (z0: Double, z1: Double)? {
     guard let r = Grid.riverRowIndex else { return nil }

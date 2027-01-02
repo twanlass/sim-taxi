@@ -265,6 +265,15 @@ final class Person {
         body?.solve(p)
         settle()
     }
+    /// Where a joint is in the world. A block person's joints hang off one another in `BlockBody`, not as
+    /// `T3Object`s, so the chain is walked here: hips to knee, chest to shoulder to elbow.
+    func jointWorld(_ o: T3Object) -> T3Mat4 {
+        func m(_ o: T3Object) -> T3Mat4 { T3Mat4(position: o.position, quaternion: o.quaternion, scale: o.scale) }
+        if body == nil { return T3Rig.world(o) }
+        let up: [T3Object] = o === armL || o === armR ? [chest] : o === foreL ? [chest, armL] : o === foreR ? [chest, armR]
+            : o === shinL ? [legL] : o === shinR ? [legR] : []
+        return up.reduce(T3Rig.world(rig)) { $0 * m($1) } * m(o)
+    }
     /// Turns the figure into somebody else (a block person only).
     func setLook(_ look: PersonLook) {
         usual = look

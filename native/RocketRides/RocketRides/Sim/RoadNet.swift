@@ -12,6 +12,8 @@ final class Lane {
     var exits: [String] = []
     var onward: [String] = []
     var phase: Int = 0
+    /// Past the ring road, in the north row: cars drive it, and nothing is staged on it.
+    var bare = false
     init(id: String, edge: String, from: String, to: String, klass: String, forward: Bool, withWave: Bool,
          degenerate: Bool, path: Curve, length: Double) {
         self.id = id; self.edge = edge; self.from = from; self.to = to; self.klass = klass
@@ -42,6 +44,8 @@ final class Node {
     let gi: Int, gj: Int
     var signal: NodeSignal?
     var uncontrolled = false
+    /// A give-way the ring road runs through with a road on every side: joining traffic looks into the box too (`ringGapClear`).
+    var boxFirst = false
     var priorityStreet = 0
     var inbound: [String] = []
     var outbound: [String] = []
@@ -131,6 +135,8 @@ final class RoadNet {
         Grid.arterialX = Set((root["arterialX"] as? [Int]) ?? [])
         Grid.arterialZ = Set((root["arterialZ"] as? [Int]) ?? [])
         Grid.riverRowIndex = root["riverRow"] as? Int
+        Grid.northRowIndex = root["northRow"] as? Int ?? 0
+        Grid.northReach = d(root["northReach"])
         Grid.closed = Set(((root["closed"] as? [[Int]]) ?? []).map { Grid.key($0[0], $0[1], $0[2]) })
         let bends = root["bends"] as? [String: Any] ?? [:]
         let at = { (v: Any) -> Int in let a = v as! [Int]; return Grid.key(a[0], a[1], a.count > 2 ? a[2] : 0) }
@@ -159,6 +165,7 @@ final class RoadNet {
             let node = Node(id: o["id"] as! String, kind: o["kind"] as? String ?? "junction", x: d(o["x"]), z: d(o["z"]),
                             gi: (o["gi"] as? Int) ?? -1, gj: (o["gj"] as? Int) ?? -1)
             node.uncontrolled = o["uncontrolled"] as? Bool ?? false
+            node.boxFirst = o["boxFirst"] as? Bool ?? false
             node.priorityStreet = (o["priorityStreet"] as? Int) ?? 0
             node.inbound = o["inbound"] as? [String] ?? []
             node.outbound = o["outbound"] as? [String] ?? []
@@ -173,11 +180,13 @@ final class RoadNet {
             }
             net.nodes.append(node); net.nodeById[node.id] = node
         }
+        let bare = Set((n["edges"] as? [[String: Any]] ?? []).filter { $0["bare"] as? Bool ?? false }.compactMap { $0["id"] as? String })
         for o in n["lanes"] as! [[String: Any]] {
             let lane = Lane(id: o["id"] as! String, edge: o["edge"] as? String ?? "", from: o["from"] as! String, to: o["to"] as! String,
                             klass: o["klass"] as? String ?? "side", forward: o["forward"] as? Bool ?? true,
                             withWave: o["withWave"] as? Bool ?? false, degenerate: o["degenerate"] as? Bool ?? false,
                             path: curve(o["path"]), length: d(o["length"]))
+            lane.bare = bare.contains(lane.edge)
             lane.exits = o["exits"] as? [String] ?? []
             lane.onward = o["onward"] as? [String] ?? []
             lane.phase = o["phase"] as? Int ?? 0

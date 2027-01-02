@@ -17,7 +17,7 @@ let COAST_X = (SPAN_X + SLAB_MARGIN) / 2
 func coastWest() -> Double { -COAST_X }
 func coastEast() -> Double { COAST_X }
 /// The same pair along z: the north edge and the south one, as z (north is negative).
-func coastNorth() -> Double { -(SPAN_Z + SLAB_MARGIN) / 2 }
+func coastNorth() -> Double { -(SPAN_Z + SLAB_MARGIN) / 2 - Grid.northReach }
 func coastSouth() -> Double { (SPAN_Z + SLAB_MARGIN) / 2 }
 
 // Sized off what has to stay clear: 2.4 of island leaves 1.28 of asphalt shoulder either side.

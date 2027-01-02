@@ -115,7 +115,7 @@ const MASK_H = 0.17;
 const MASK_W = 0.68;
 
 const SHOULDER_Y = 2.25;
-const HIP_Y = 1.15;
+export const HIP_Y = 1.15;
 const LEG_LEN = 1.15;
 const ARM_LEN = 1.0;
 // The joint sits halfway down each limb. The lower half is a shade narrower than the upper and
