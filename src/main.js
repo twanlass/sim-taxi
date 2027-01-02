@@ -12798,7 +12798,10 @@ function tick() {
         onArrive: () => boost.topUp(fuel),
       });
       haptic('drift-kick');
-      landCombo('drift', driftLevel(car.driftTier, car.kickCharge));
+      const level = driftLevel(car);
+      // Short of the sparks it pays the meter nothing, but a thrill seeker who asked for a drift has had one.
+      if (level) landCombo('drift', level);
+      else if (fares.job()) fares.moveLanded('drift');
       // Harder up a chain, as the plume is (`locoFlame` below): the tier has to be felt, since
       // nothing writes it on screen.
       controller.kickShake((0.5 + 0.12 * (car.kickCharge ?? 0)) * DRIFT_CHAIN.flame[tier]);

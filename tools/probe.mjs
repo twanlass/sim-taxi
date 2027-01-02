@@ -28400,9 +28400,10 @@ let chopperOrder; // likewise
   check('smashing a roadworks barricade is Stuntman, a whole step',
     stunt?.label === 'Stuntman' && stunt.added === 1 && m.state.mult === 2, `${stunt?.label} +${stunt?.added}`);
 
-  const levels = [0, 1, 2, 3].map((charge) => comboValue('drift', driftLevel(1, charge)).step);
-  check('a drift pays the meter more for each level of sparks, and a chain still climbs it',
-    levels.join() === '0.5,1,1.5,2' && driftLevel(3, 0) === 3 && driftLevel(2, 3) === 4 && driftLevel(0, undefined) === 1, levels.join(' '));
+  const levels = [0, 1, 2, 3].map((kickCharge) => driftLevel({ driftTier: 3, kickCharge, kickPlain: false }));
+  check('a drift pays the meter from the first sparks up, and where nothing charges by its chain',
+    levels.join() === '0,1,2,3' && driftLevel({ driftTier: 2 }) === 2 && driftLevel({ driftTier: 2, kickCharge: 0, kickPlain: true }) === 2
+      && levels.slice(1).map((l) => comboValue('drift', l).step).join() === '0.5,1,1.5', levels.join(' '));
 
   m = createComboMeter();
   for (let k = 0; k < 10; k += 1) m.land('launch');

@@ -27,8 +27,7 @@
 //           more here, since otherwise a long clean run multiplies without limit.
 //
 // Steps are in halves, priced against how hard each move is to land: an overtake or a bootleg is a
-// half, a drift kick a half per level: the chrome wheels' sparks, none to pink, or the drift's place in a
-// chain (DRIFT_CHAIN in sim/traffic.js), whichever is higher (`driftLevel`), Stuntman — smashing through a roadworks barricade — a whole step, and the bridge launch — a drift kick still being carried over an arch heading
+// half, a drift kick a half per level of the chrome wheels' sparks, nothing before the first (`driftLevel`), Stuntman — smashing through a roadworks barricade — a whole step, and the bridge launch — a drift kick still being carried over an arch heading
 // straight on — is the jackpot at +2. A fare is ~$11–23, so ×5 is the most one ride can be worth.
 //
 // Pure bookkeeping: main.js tells it what was landed and what hurt, and the fare loop asks it for
@@ -40,7 +39,7 @@ export const COMBO_STEPS = {
   overtake: { label: 'Overtake', step: 0.5 },
   uturn: { label: 'U-Turn', step: 0.5 },
   // By level, 1-based (`driftLevel`).
-  drift: { label: ['Drift', 'Drift ×2', 'Drift ×3', 'Drift ×4'], step: [0.5, 1, 1.5, 2] },
+  drift: { label: ['Drift', 'Drift ×2', 'Drift ×3'], step: [0.5, 1, 1.5] },
   launch: { label: 'Big Air', step: 2 },
   // Jumping the drawbridge while its leaves are rising (game/drawbridge.js). A step over Big Air:
   // it needs a fare across the river during a ~3-second slice of a lift that comes round about
@@ -91,10 +90,11 @@ export function comboScope(params) {
 }
 
 /**
- * What a drift kick is worth on the meter, 1 to 4: no sparks, blue, orange, pink (Tyler, 2027-01-02: "we should
- * up the multiplier each level too"). A chain still climbs it a level a drift; the higher of the two counts.
+ * What a drift kick is worth on the meter: orange 1, blue 2, pink 3, and 0 for one let go before the sparks
+ * (Tyler, 2027-01-02: "start the multiplier when orange shows and go up from there"). Where nothing charges
+ * (the lane drift, `?driftboost=classic` on stock wheels) it is the drift's place in its chain, as it was.
  */
-export const driftLevel = (chainTier, charge = 0) => Math.max(1, chainTier ?? 1, (charge ?? 0) + 1);
+export const driftLevel = ({ driftTier, kickCharge, kickPlain }) => (kickCharge == null || kickPlain ? Math.max(1, driftTier ?? 1) : kickCharge);
 
 /** A combo's label and step; `tier` only matters for the drift. */
 export function comboValue(key, tier = 1) {

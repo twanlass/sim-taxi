@@ -3130,8 +3130,8 @@ charge rolls the digits down.
 
 Every combo the taxi lands on a job steps a multiplier up, and the drop-off pays the fare at it
 (`game/combometer.js`, Tyler's idea after the Duolingo combo streak). It starts each ride at ×1: an
-overtake or a bootleg U-turn +0.5, a drift kick +0.5 per chain tier (or 0.5, 1, 1.5 and 2 by the
-chrome wheels' sparks, none to pink, whichever is higher, `driftLevel`; a full chain of three is at least +3), **Stuntman** +1, the bridge launch +2, **Mega Air** (jumping the rising drawbridge,
+overtake or a bootleg U-turn +0.5, a drift kick +0.5, +1 or +1.5 at the
+chrome wheels' orange, blue or pink sparks, and nothing before them (`driftLevel`), **Stuntman** +1, the bridge launch +2, **Mega Air** (jumping the rising drawbridge,
 [river.md](river.md#jumping-it-mega-air)) +3, **Crushin' It** +1 and **Pile-Up** +0.5 a car, **Return to Sender** and
 **Hot Diggity** +0.5, capped at ×5.
 
@@ -6317,8 +6317,8 @@ bridge or a [ramp truck](traffic.md#the-parked-ramp-trucks), gets the whole kick
 it, and only when taken faster than cruise. In a mode where the route steers, it is the kick's fuel instead.
 
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. They are the only wheels whose drift pays a
-[kick](#steering) when the gas goes back down (Tyler, 2026-12-28; every taxi's paid one before), and a brake held on through the slide keeps charging it
-(`DRIFT_CHARGE`, `game/freedrive.js`): plain sparks off the rear wheels, then blue at 0.25 s, orange at
+[kick](#steering) when the brake is let go (Tyler, 2026-12-28; every taxi's paid one before), and a brake held on through the slide keeps charging it
+(`DRIFT_CHARGE`, `game/freedrive.js`): nothing at first, then sparks off the rear wheels: orange at 0.25 s, blue at
 0.5 s and pink at 0.8 s, thicker each time with a pop as each lands and a flare of the same colour at each wheel (`game/slidesparks.js`). The kick it
 pays lasts 1.6, 2.3 or 3 times as long (0.6 s with no charge, then 1, 1.4 and 1.8 s) at the same speed, and goes off in
 the colour it had reached. Only a car really going sideways charges, so a brake held down a straight earns

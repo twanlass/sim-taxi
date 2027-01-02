@@ -801,9 +801,9 @@ export const PALETTE = {
   oilFilmViolet: '#5B45D6',
   oilFilmTeal: '#1E9C9C',
   oilShine: '#DCE8F4',
-  // The chrome wheels' power slide, a colour a step (game/slidesparks.js): the kart racers' own order.
-  slideCharge1: '#0A78FF',
-  slideCharge2: '#FF6A00',
+  // The chrome wheels' power slide, a colour a step (game/slidesparks.js): orange, blue, pink (Tyler, 2027-01-02).
+  slideCharge1: '#FF6A00',
+  slideCharge2: '#0A78FF',
   slideCharge3: '#FF1FA8',
   magnetZap: '#8FE3FF', // the arc between the rider magnet's tips; the bloom takes its middle to white
   // The shop's roof parts (geometry/rooftoys.js).

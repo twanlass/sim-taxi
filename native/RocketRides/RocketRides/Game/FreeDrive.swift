@@ -1933,6 +1933,7 @@ final class FreeDrive {
             kickV = top * (1 + (DRIFT_KICK - 1) * tune.kickPower)
             kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * tune.kickTime * DRIFT_CHARGE.carry[level]
             taxi.kickCharge = level
+            taxi.kickPlain = !fitted.slide
             v = max(v, kickV)
             taxi.driftTier = chainTier
             taxi.drifts = taxi.drifts + 1

@@ -2995,6 +2995,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       kickV = top * (1 + (DRIFT_KICK - 1) * (tune.kickPower ?? 1));
       kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * (tune.kickTime ?? 1) * DRIFT_CHARGE.carry[level];
       taxi.kickCharge = level;
+      taxi.kickPlain = !fitted.slide;
       v = Math.max(v, kickV);
       taxi.driftTier = chainTier;
       taxi.drifts = (taxi.drifts ?? 0) + 1;

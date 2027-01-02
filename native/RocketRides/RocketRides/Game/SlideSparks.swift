@@ -1,13 +1,13 @@
 import Foundation
 
 // game/slidesparks.js: what a power slide on the chrome wheels has charged (`DRIFT_CHARGE`,
-// FreeDrive.swift), off both rear wheels: plain sparks at first, then a colour a step, thicker each time,
+// FreeDrive.swift), off both rear wheels: nothing at first, then orange, blue and pink sparks, thicker each time,
 // with a pop as each step lands. The sparks are additive and bloomed and read near white at play zoom, so
 // a flat flare in the plain colour stands at each wheel as well (`taxi-slide-flare-left` / `-right`).
 
 /// palette.js `slideCharge1...3`.
-let SLIDE_TINTS: [V3?] = [nil, colorHex(0x0A78FF), colorHex(0xFF6A00), colorHex(0xFF1FA8)]
-private let PER_S = [30.0, 60, 80, 110]      // sparks, both wheels together
+let SLIDE_TINTS: [V3?] = [nil, colorHex(0xFF6A00), colorHex(0x0A78FF), colorHex(0xFF1FA8)]
+private let PER_S = [0.0, 60, 80, 110]       // sparks, both wheels together
 private let BACK = 1.15                      // the rear wheels, world units off the taxi's middle
 private let SIDE = 0.95
 private let FLARE = [0, 0.8, 1.05, 1.35]     // the flare's size at each step

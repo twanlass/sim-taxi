@@ -778,6 +778,8 @@ final class Car {
     /// The chrome wheels' held slide (`DRIFT_CHARGE`, FreeDrive.swift): the step it has reached,
     /// whether it is charging, and the step the last kick paid.
     var slideLevel = 0, slideCharging = false, kickCharge = 0
+    /// The last kick came off wheels that charge nothing (`-driftboost classic`), so the chain pays the meter, not the sparks.
+    var kickPlain = false
     /// What the garage's parts give the sim (main.js `wearParts`): the ram bar, and the motor's top.
     var armor = 0.0, motor = 1.0
     var pendingTarget: GridTarget? = nil
