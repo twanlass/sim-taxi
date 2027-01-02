@@ -39,7 +39,7 @@ let SPOOK_ORB = colorHex(0xB68CFF)
 func orbSpots() -> [XZ] {
     var spots: [XZ] = []
     for lane in cityNet.lanes {
-        if lane.degenerate || lane.length < 9 || isLaneClosed(lane.id) || !laneOpen(lane) { continue }
+        if lane.degenerate || lane.bare || lane.length < 9 || isLaneClosed(lane.id) || !laneOpen(lane) { continue }
         let a = lane.path.at(lane.length * 0.4)
         let b = lane.path.at(lane.length * 0.6)
         let p = lane.path.at(lane.length / 2)

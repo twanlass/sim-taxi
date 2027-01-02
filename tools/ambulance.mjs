@@ -104,5 +104,16 @@ check('the ambulance stays put at the kerb and nothing drives into it', runs.eve
   const r = play(100, { seconds: 90, meddle: (t, w) => { w.traffic.enterGuest = () => null; } });
   check('with no way for the ambulance to come, the skater walks it off', r.seen.includes('coming') && r.seen.at(-1) === 'waiting' && !r.skaters.care.hurt());
 }
+{
+  // Wrecked at the kerb; then the call after it has to go to the park like any other.
+  let stood = null;
+  const r = play(100, { seconds: 200, meddle: (t, { amb, traffic, skaters }) => {
+    const st = amb.state;
+    if (st.calls === 1 && st.phase === 'out' && !st.truck.crashed) { st.truck.crashed = true; traffic.retireGuest(st.truck); }
+    if (st.calls === 1 && st.phase === 'waiting' && !skaters.care.hurt()) st.cooldown = Math.min(st.cooldown, 3);
+    if (st.phase === 'unload') stood = { calls: st.calls, lane: st.truck.lane };
+  } });
+  check('after a wreck, the next ambulance comes to the park too', stood?.calls === 2 && stood.lane === r.amb.plan.park.lane, `${r.amb.state.calls} calls`);
+}
 console.log(bad ? `${bad} failed` : 'all good');
 process.exit(bad ? 1 : 0);

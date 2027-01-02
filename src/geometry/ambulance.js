@@ -255,6 +255,7 @@ export function createStretcher() {
   const group = new THREE.Group();
   group.name = 'stretcher';
   const bed = new THREE.Group();
+  bed.name = 'stretcher-top';          // the iPhone app finds its parts by name
   const mesh = (parts, name) => {
     const g = mergeGeometries(parts, false);
     parts.forEach((p) => p.dispose());

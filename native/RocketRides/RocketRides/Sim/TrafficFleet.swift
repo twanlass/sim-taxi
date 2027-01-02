@@ -124,8 +124,8 @@ final class Traffic {
             defer { n += 1 }
             let d = rng.int(0, 3)
             let alongX = isXAxis(d)
-            let line = rng.int(0, alongX ? GRID_J : GRID_I)
-            let seg = rng.int(0, (alongX ? GRID_I : GRID_J) - 1)
+            let line = rng.int(alongX ? northRow() : 0, alongX ? GRID_J : GRID_I)
+            let seg = rng.int(alongX ? 0 : northRow(), (alongX ? GRID_I : GRID_J) - 1)
             let targetIndex = dirSign(d) > 0 ? seg + 1 : seg
             let i = alongX ? targetIndex : line
             let j = alongX ? line : targetIndex
@@ -538,7 +538,16 @@ final class Traffic {
         }
         return true
     }
-    func ringGapClear(_ car: Car) -> Bool { streetIsClear(car, net.nodeById[car.lane.to]!.priorityStreet, RING_YIELD) }
+    func ringGapClear(_ car: Car) -> Bool {
+        let node = net.nodeById[car.lane.to]!
+        // A car part way round the junction is past its lane's end, so `streetIsClear` cannot see it. Where a street
+        // crosses the ring instead of ending at it (the north row, `boxFirst`) the box itself is looked into as well.
+        if node.boxFirst, cars.contains(where: { other in
+            other !== car && !other.crashed && other.state == "turn" && other.turn?.node == node.id
+                && net.laneById[other.turn!.inLane]?.phase != car.lane.phase
+        }) { return false }
+        return streetIsClear(car, node.priorityStreet, RING_YIELD)
+    }
     func rollExit(_ car: Car, _ options: [Turn]) -> Turn? {
         let weighted: [(turn: Turn, w: Double)] = options.map { turn in
             let kind = turn.hand == "straight" ? 0 : turn.hand == "left" ? 2 : 1

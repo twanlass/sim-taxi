@@ -16,7 +16,7 @@ import { nativeLayout } from './nativelayout.mjs';
 import { cityNetwork } from '../src/city/roadnet.js';
 import {
   GRID_I, GRID_J, isSegmentClosed, isArterialX, isArterialZ, riverRow, PITCH, ROAD_W, LANE,
-  isYJunction, isParkwayMid, isCornerBent, isBentSegment, bendNode, nodeX, nodeZ, layBy,
+  isYJunction, isParkwayMid, isCornerBent, isBentSegment, bendNode, nodeX, nodeZ, layBy, northRow, northReach,
 } from '../src/city/grid.js';
 import { planShore } from '../src/city/sandbar.js';
 import { fogLineOf } from '../src/city/blockswaps.js';
@@ -77,7 +77,7 @@ const own = (o) => {
 };
 
 const closed = [];
-for (let i = 0; i <= GRID_I; i++) for (let j = 0; j <= GRID_J; j++) for (let d = 0; d < 4; d++) {
+for (let i = 0; i <= GRID_I; i++) for (let j = northRow(); j <= GRID_J; j++) for (let d = 0; d < 4; d++) {
   if (isSegmentClosed(i, j, d)) closed.push([i, j, d]);
 }
 const arterialX = []; const arterialZ = [];
@@ -128,7 +128,7 @@ for (let i = 0; i <= GRID_I; i++) for (let j = 0; j <= GRID_J; j++) {
 const state = {
   seed, GRID_I, GRID_J, PITCH, ROAD_W, LANE,
   rig,
-  closed, arterialX, arterialZ, bends, riverRow: riverRow(),
+  closed, arterialX, arterialZ, bends, riverRow: riverRow(), northRow: northRow(), northReach: northReach(),
   // What a hand put at the edge of the map (city/blockswaps.js): the river's bend as city/sandbar.js worked it out,
   // the loading bay, and the loop of points the fog of war and the wall behind it keep to.
   riverBend: planShore()?.bend ? { ...own(planShore().bend), tables: undefined } : null,

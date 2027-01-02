@@ -220,6 +220,7 @@
 		4FC3EB470953CFEE5DD3A172 /* AirTrails.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE1AC247D02F32C6C2ACA172 /* AirTrails.swift */; };
 		F6CF4BE00DFF02BB639E6CE2 /* Neighbors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3632852818C438786DF0733 /* Neighbors.swift */; };
 		DCA35723DC19A6FECD29294E /* PigeonKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5D2C26017CC9DCB9FB00771 /* PigeonKeeper.swift */; };
+		A3B0C41D5E6F708192A3B4C5 /* Ambulance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B0C41D5E6F708192A3B4C7 /* Ambulance.swift */; };
 		B6AE546DD9C57D818103CD76 /* PeopleSkins.swift in Sources */ = {isa = PBXBuildFile; fileRef = 750808CB2FA8484742695D45 /* PeopleSkins.swift */; };
 		FF9AB9E8A357287F974109B2 /* BlockPerson.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D1C1162B9963E53B7B8A37 /* BlockPerson.swift */; };
 		F1591907A134241B4E21C2C5 /* BlockMoves.swift in Sources */ = {isa = PBXBuildFile; fileRef = B366E4B45D7CE2AB1658DE14 /* BlockMoves.swift */; };
@@ -516,6 +517,7 @@
 		B9C9AC0C99AC5011B792A172 /* AirTrails.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE1AC247D02F32C6C2ACA172 /* AirTrails.swift */; };
 		F0C6D4E9DB0DD4D4B441314C /* Neighbors.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3632852818C438786DF0733 /* Neighbors.swift */; };
 		FF005F5652600DFCD5DCC107 /* PigeonKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5D2C26017CC9DCB9FB00771 /* PigeonKeeper.swift */; };
+		A3B0C41D5E6F708192A3B4C6 /* Ambulance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B0C41D5E6F708192A3B4C7 /* Ambulance.swift */; };
 		7C62E11BD2C216DFB7B15B90 /* PeopleSkins.swift in Sources */ = {isa = PBXBuildFile; fileRef = 750808CB2FA8484742695D45 /* PeopleSkins.swift */; };
 		5C238AB39151619B84105692 /* BlockPerson.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D1C1162B9963E53B7B8A37 /* BlockPerson.swift */; };
 		174040CB2C8BD53795C8CEF4 /* BlockMoves.swift in Sources */ = {isa = PBXBuildFile; fileRef = B366E4B45D7CE2AB1658DE14 /* BlockMoves.swift */; };
@@ -1130,6 +1132,7 @@
 		FE1AC247D02F32C6C2ACA172 /* AirTrails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AirTrails.swift; sourceTree = "<group>"; };
 		B3632852818C438786DF0733 /* Neighbors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Neighbors.swift; sourceTree = "<group>"; };
 		F5D2C26017CC9DCB9FB00771 /* PigeonKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PigeonKeeper.swift; sourceTree = "<group>"; };
+		A3B0C41D5E6F708192A3B4C7 /* Ambulance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Ambulance.swift; sourceTree = "<group>"; };
 		750808CB2FA8484742695D45 /* PeopleSkins.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeopleSkins.swift; sourceTree = "<group>"; };
 		55D1C1162B9963E53B7B8A37 /* BlockPerson.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockPerson.swift; sourceTree = "<group>"; };
 		B366E4B45D7CE2AB1658DE14 /* BlockMoves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockMoves.swift; sourceTree = "<group>"; };
@@ -1412,6 +1415,7 @@
 				FE1AC247D02F32C6C2ACA172 /* AirTrails.swift */,
 				B3632852818C438786DF0733 /* Neighbors.swift */,
 				F5D2C26017CC9DCB9FB00771 /* PigeonKeeper.swift */,
+				A3B0C41D5E6F708192A3B4C7 /* Ambulance.swift */,
 				750808CB2FA8484742695D45 /* PeopleSkins.swift */,
 				55D1C1162B9963E53B7B8A37 /* BlockPerson.swift */,
 				B366E4B45D7CE2AB1658DE14 /* BlockMoves.swift */,
@@ -2154,6 +2158,7 @@
 				B9C9AC0C99AC5011B792A172 /* AirTrails.swift in Sources */,
 				F0C6D4E9DB0DD4D4B441314C /* Neighbors.swift in Sources */,
 				FF005F5652600DFCD5DCC107 /* PigeonKeeper.swift in Sources */,
+				A3B0C41D5E6F708192A3B4C6 /* Ambulance.swift in Sources */,
 				7C62E11BD2C216DFB7B15B90 /* PeopleSkins.swift in Sources */,
 				5C238AB39151619B84105692 /* BlockPerson.swift in Sources */,
 				174040CB2C8BD53795C8CEF4 /* BlockMoves.swift in Sources */,
@@ -2509,6 +2514,7 @@
 				4FC3EB470953CFEE5DD3A172 /* AirTrails.swift in Sources */,
 				F6CF4BE00DFF02BB639E6CE2 /* Neighbors.swift in Sources */,
 				DCA35723DC19A6FECD29294E /* PigeonKeeper.swift in Sources */,
+				A3B0C41D5E6F708192A3B4C5 /* Ambulance.swift in Sources */,
 				B6AE546DD9C57D818103CD76 /* PeopleSkins.swift in Sources */,
 				FF9AB9E8A357287F974109B2 /* BlockPerson.swift in Sources */,
 				F1591907A134241B4E21C2C5 /* BlockMoves.swift in Sources */,

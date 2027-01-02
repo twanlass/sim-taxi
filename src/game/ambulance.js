@@ -164,6 +164,8 @@ export function createAmbulance({
     t: 0,
     cooldown: soon ? SOON_WAIT : rng.range(...FIRST_WAIT),
     truck: null,
+    /** This fall's ambulance is on its way, or has been. */
+    called: false,
     /** Parked at the hospital, its lane shut. */
     resting: false,
     fade: 0, fading: 0, doors: 0, flash: 0,
@@ -539,6 +541,8 @@ export function createAmbulance({
 
   function done() {
     setPhase('waiting');
+    // Here and not only on arrival: a wreck left it set, and every later call unloaded at the hospital.
+    state.called = false;
     state.cooldown = rng.range(...REPEAT_WAIT);
   }
 
@@ -688,7 +692,6 @@ export function createAmbulance({
     state.aboard = false;
     state.delivered += 1;
     state.backIn = BACK_AFTER;
-    state.called = false;
     done();
   }
 

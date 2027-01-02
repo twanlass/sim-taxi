@@ -345,7 +345,7 @@ func signalCycle() -> Double { SIGNAL.cycle }
 func edgeClass(_ i: Int, _ j: Int, _ d: Int) -> (kind: String, withWave: Bool) {
     let axisIsX = isXAxis(d)
     let line = axisIsX ? j : i
-    let onOuter = line == 0 || line == (axisIsX ? GRID_J : GRID_I)
+    let onOuter = line <= 0 || line == (axisIsX ? GRID_J : GRID_I)
     if onOuter { return ("ring", true) }
     if axisIsX ? isArterialX(line) : isArterialZ(line) {
         // The coordinated direction is the network's: the lane's own `withWave`.
