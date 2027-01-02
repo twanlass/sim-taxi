@@ -17,7 +17,7 @@ import { PARTS } from './upgrades.js';
  * is the bare taxi.
  */
 export const LAST_KEY = 'simTaxi.splashPart';
-const IDS = PARTS.filter((p) => p.built).map((p) => p.id);
+const IDS = PARTS.filter((p) => p.built && !p.found).map((p) => p.id);
 
 /** The part for this load, or null for none. `store` may be missing or refuse; then a repeat is possible. */
 export function pickSplashPart(search, store = null, random = Math.random) {

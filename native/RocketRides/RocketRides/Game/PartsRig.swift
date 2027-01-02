@@ -337,7 +337,7 @@ final class PartsRig {
     /// 0 out to 1 lit, and the beams: how far round they are, and how long.
     var beacon = (lamp: 0.0, turn: 0.0, level: 0.0)
     /// How high each hat stands over its brim in the middle (geometry/taxi.js `crownOf`), where the light goes.
-    static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795, "dog": 0.6932, "fez": 0.955]
+    static let CROWN: [String: Double] = ["sombrero": 0.97, "beanie": 1.4113, "cowboy": 0.7795, "dog": 0.6932, "fez": 0.955, "burger": 1.0265]
     /// The hat it stands on: the one on the bare roof. On a passenger's head it is out of the light's way.
     var beaconHat: String? { has("siren") && !has("eject") && !beaconBeside ? HAT_IDS.first { has($0) } : nil }
     /// What a hat on the roof stands on: the roof, or the clamps of the ski rack (geometry/skirack.js `SKIS.over`).

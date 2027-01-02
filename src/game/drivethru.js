@@ -261,11 +261,14 @@ export function createDriveThru({
    * `FREE_ON_LOT` of the path somewhere from `FREE_KERB_BEFORE` short of the kerb to `FREE_KERB_AFTER`
    * past it, and pointing along it. Only the entrance — a car that got onto the lot some other way
    * (over the pavement from the side) is not a car in the queue.
+   *
+   * A ticket with a `willing` (the burger joint's, game/burgerhat.js) is asked instead of assumed, and may make its mind up
+   * anywhere from the kerb to the menu board (`past`).
    */
-  function onTheLot(car, { path, enterS } = main) {
+  function onTheLot(car, { path, enterS } = main, past = FREE_KERB_AFTER) {
     if (car.staged || car.crashed) return null;
     let best = null;
-    for (let s = Math.max(0, enterS - FREE_KERB_BEFORE); s <= enterS + FREE_KERB_AFTER; s += 0.1) {
+    for (let s = Math.max(0, enterS - FREE_KERB_BEFORE); s <= enterS + past; s += 0.1) {
       const p = path.at(s);
       const d = Math.hypot(p.x - car.x, p.z - car.z);
       if (!best || d < best.d) best = { s, d };
@@ -411,8 +414,8 @@ export function createDriveThru({
     // driving past (Tyler, 2026-12-02: "I just drove straight past the burger joint and got sucked
     // into it"). It is taken once it has turned in through the entrance and is coming over the kerb
     // onto the lot (`onTheLot`).
-    if (ticket?.stage === 'invited' && ticket.free) {
-      const s0 = onTheLot(ticket.car);
+    if (ticket?.stage === 'invited' && ticket.free && (!ticket.willing || ticket.willing())) {
+      const s0 = onTheLot(ticket.car, main, ticket.willing ? stops[0] - enterS - 0.5 : undefined);
       if (s0 != null && queue.length < CAPACITY && (!queue.length || queue[queue.length - 1].s >= s0 + GAP)) {
         take(ticket.car, s0, ticket);
       } else if (back && s0 == null && !queue.length) {
@@ -617,9 +620,9 @@ export function createDriveThru({
    * stands. Only an *invited* one can be dropped, though — a taxi already in the lot is being driven
    * by this module, and there is nowhere to put it down between the two kerbs.
    */
-  function inviteTaxi(car, { free = false } = {}) {
+  function inviteTaxi(car, { free = false, willing = null } = {}) {
     if (ticket?.stage === 'inlot') return ticket;
-    ticket = { car, stage: 'invited', approached: false, served: false, missed: false, free };
+    ticket = { car, stage: 'invited', approached: false, served: false, missed: false, free, willing };
     return ticket;
   }
 

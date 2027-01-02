@@ -266,6 +266,7 @@ import { createDog } from './game/dog.js';
 import { createSlobber, drool } from './game/slobber.js';
 import { createMohawk } from './game/mohawk.js';
 import { createFez } from './game/fez.js';
+import { burgerHatOn, hatDrop, DROP_TIME, HAT_CLEAR } from './game/burgerhat.js';
 import { createBobbles } from './game/bobbles.js';
 import { ROOF_BACK, DISCO } from './geometry/rooftoys.js';
 import { createSlideSparks } from './game/slidesparks.js';
@@ -2220,12 +2221,33 @@ const driveThru = burger
 // `routeTo` is a hoisted function declaration further down this file, and the two callbacks below
 // are only ever *called* from the frame loop — the same forward reference `fares`'s `reserved`
 // closure makes to `parcels`.
+const burgerHats = burgerHatOn();
+// The burger hat is paid for at the window and comes down as the taxi gets out from under the awning, which it would fall
+// through. `hatFall` is the seconds since it was let go of.
+let hatDue = false;
+let hatFall = DROP_TIME;
+function tickBurgerHat(dt) {
+  if (hatDue) {
+    const out = burger.site.path.at(burger.site.holdS);
+    if (burgerRun.holdsTaxi() && Math.hypot(traffic.taxi.x - out.x, traffic.taxi.z - out.z) > HAT_CLEAR) return;
+    hatDue = false;
+    garageParts.fit(['burger']);
+    wearParts();
+    hatFall = 0;
+    popLabel('Burger hat!');
+    haptic('card');
+  } else if (hatFall >= DROP_TIME) return;
+  else hatFall += dt;
+  traffic.setHatUp(hatDrop(hatFall));
+}
 const burgerRun = driveThru
   ? createBurgerRun({
     site: burger.site,
     lot: driveThru,
     taxi: traffic.taxi,
     routeTo: scriptedRouteTo,
+    // Driven up to by hand, it takes the taxi only once the player lets go of the gas (game/burgerhat.js).
+    willing: burgerHats ? () => !gasHeld && !boost.state.held : null,
     // Both halves of the counter transaction, on the frame the order is handed over. The boost
     // arrives on the same energy bit a delivery pays with (`flyEnergyToBoost`), so the reward reads
     // as the reward rather than as a meter that moved on its own — it is the smallest top-up in the
@@ -2245,6 +2267,7 @@ const burgerRun = driveThru
       const paid = fares.charge(BURGER_PRICE);
       if (paid > 0) popEarning(-paid);
       haptic('burger');
+      hatDue = burgerHats && !wornParts.burger;
     },
     onFinish: (handBack) => resumeJob(handBack),
   })
@@ -7195,7 +7218,8 @@ function freeStops() {
   const free = freeStopsOn && Boolean(freeDrive?.active()) && !t.staged && !t.crashed && !fares.state.gameOver;
   const near = (site) => Math.hypot(t.x - site.entry.x, t.z - site.entry.z) < FREE_LOT_NEAR;
   const lotsOpen = free && !getaway() && !race?.busy() && !lotRunActive();
-  burgerRun?.arm(lotsOpen && near(burger.site));
+  // The hat is what it is for, so a taxi with it on drives across.
+  burgerRun?.arm(lotsOpen && near(burger.site) && !(burgerHats && wornParts.burger));
   // Not held for a taxi that cannot pay: it drives across the forecourt like anywhere else.
   gasRun?.arm(lotsOpen && near(gasPump.site) && (!gasBoost || canFuel()));
   if (!depotRun || !opening) return;
@@ -11960,6 +11984,9 @@ function resetRun({ toTitle = false } = {}) {
   slobber.reset();
   mohawk.reset();
   fez.reset();
+  hatDue = false;
+  hatFall = DROP_TIME;
+  traffic.setHatUp(0);
   bobbles.reset();
   paintTrail.reset();
   waves.reset();
@@ -13490,6 +13517,7 @@ function tick() {
   slobber.update(dt, drool(traffic.taxi, traffic.tongueTip, dog.slobber));
   mohawk.update(dt);
   fez.update(dt);
+  tickBurgerHat(dt);
   bobbles.update(dt);
   traffic.setTaxiCoat(waves.state.wave);   // the chameleon paint: new colours every shift
 

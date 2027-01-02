@@ -296,10 +296,16 @@ final class PartsMesh {
             show(h.seat, on && chair, 0.68)
             h.seat.position = f3(rig.seatHat)
             if raised { h.roof.position.y = Float(TAXI_ROOF_Y + hatFloor) }
+            // Falling onto the roof as the taxi leaves the drive-through (BurgerHat.swift).
+            if h.id == "burger", on, hatOnRoof, hatUp != droppedFrom { h.roof.position.y = Float(TAXI_ROOF_Y + hatFloor + hatUp) }
             show(h.roof, on && hatOnRoof)
         }
+        droppedFrom = hatUp
         if let tongue { show(tongue, rig.dogTongue() != nil) }
     }
+    /// How far over the roof the burger hat is, and was last frame.
+    var hatUp = 0.0
+    private var droppedFrom = 0.0
     private func strike(_ bolts: [KitNode], _ now: Magnet.Bolt?) {
         for (n, bolt) in bolts.enumerated() {
             bolt.visible = now?.shape == n

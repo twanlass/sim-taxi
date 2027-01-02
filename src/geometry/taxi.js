@@ -574,7 +574,7 @@ export function createTaxiMesh() {
     addGhostOutline(light, { rim: 0.08 });
   }
 
-  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, spoiler: 0, goose: 0, disco: 0, skis: 0, siren: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, life: 0 };
+  const fitted = { bar: 0, engine: 0, jet: 0, tyres: 0, monster: 0, cham: 0, glove: 0, magnet: 0, oil: 0, eject: 0, spoiler: 0, goose: 0, disco: 0, skis: 0, siren: 0, paint: 0, sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, burger: 0, life: 0 };
   const damage = buildDamage(group, lightPods, bumpers, shell.material, mirrors, fitted);
   const door = buildDoors(group, shell.material);
   const upgrades = buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted, stockRears, sign, hat, doors: door.panels });
@@ -641,7 +641,7 @@ export function createTaxiMesh() {
   return {
     group,
     damage,
-    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, spoiler, goose, disco, skis, siren, paint, sombrero, beanie, cowboy, dog, mohawk, fez, life }`, a level each (game/upgrades.js). */
+    /** Bolt on what the garage sold: `{ bar, engine, jet, tyres, monster, cham, glove, magnet, oil, eject, spoiler, goose, disco, skis, siren, paint, sombrero, beanie, cowboy, dog, mohawk, fez, burger, life }`, a level each (game/upgrades.js). */
     setParts: upgrades.set,
     /** A part's own Object3D by its id, for the garage's bolt-on animation; null for one with no mesh. */
     partMesh: upgrades.partMesh,
@@ -673,6 +673,7 @@ export function createTaxiMesh() {
     setMohawk: upgrades.setMohawk,
     /** The fez's tassel (game/fez.js). */
     setFez: upgrades.setFez,
+    setHatUp: upgrades.setHatUp,
     /** The sombrero's balls (game/bobbles.js). */
     setBobbles: upgrades.setBobbles,
     setCoat: upgrades.setCoat,
@@ -1049,6 +1050,9 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     gooseHead.scale.setScalar(head);
     jawMesh.rotation.z = -jaw;
   };
+  // Where the hat sits, and how far over that it is while it drops on.
+  let hatY = 0;
+  let hatUp = 0;
   const dressRoof = () => {
     // A seat that has been knocked off takes nobody's hat with it, and leaves the roof its room back.
     const seatOn = fitted.eject && !damage.loadLoose;
@@ -1093,6 +1097,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
     else if (!seatOn) worn.position.set((ROOF_FRONT + ROOF_BACK) / 2, ROOF_Y + floor, 0);
     worn.scale.setScalar(fitted.goose ? 0.5 : seatOn ? 0.68 : 1);
     if (seatOn) placeSeat();
+    hatY = worn.position.y;
+    worn.position.y = hatY + hatUp;
   };
   const wheels = wheelAnchors(CAR_LEN, CAR_W).map((a) => {
     const side = Math.sign(a.z);
@@ -1282,6 +1288,8 @@ function buildUpgrades({ group, shell, steered, bumpers, mirrors, damage, fitted
       placeTassel();
       placeBobbles();
     },
+    /** A hat dropping onto the roof: how far up it still is (game/burgerhat.js). */
+    setHatUp(up) { hatUp = up; const on = hatOn(); if (on) on.position.y = hatY + up; },
     updatePaint: (yaw) => paint.update(yaw),
     setGlove(out, sway = null) {
       if (out === gloveOut && !sway) return;

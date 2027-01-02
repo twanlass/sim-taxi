@@ -111,6 +111,9 @@ export const PARTS = Object.freeze([
     about: "It doesn't do anything. It's got attitude.", built: true },
   { id: 'fez', name: 'Fez', kind: 'fun', cost: 8, does: ['Free tassel'], spot: 'hat', short: 'fez',
     about: "It doesn't do anything. The tassel swings, though.", built: true },
+  // Never for sale (`found`): the drive-through hands it over (game/burgerhat.js).
+  { id: 'burger', name: 'Burger hat', kind: 'fun', cost: 0, does: ['Hold the pickles'], spot: 'hat', short: 'burger hat',
+    about: "It doesn't do anything. Smells great, though.", built: true, found: true },
 ].map((p) => Object.freeze(p)));
 /**
  * What the hats, the disco ball and the ski rack cost: the pay for the shortest ride there is (`priceFor` a block, game/fares.js),
@@ -136,8 +139,8 @@ export function withPart(parts, id) {
   const old = replaces(parts, id);
   return { ...parts, ...(old ? { [old]: 0 } : null), [id]: 1 };
 }
-/** Whether a taxi with `parts` can be sold `p`: built, not on it already, and with what it `needs` under it. */
-const sells = (p, parts) => p.built && !parts[p.id] && (!p.needs || parts[p.needs] > 0);
+/** Whether a taxi with `parts` can be sold `p`: built, something the garage sells at all, not on it already, and with what it `needs` under it. */
+const sells = (p, parts) => p.built && !p.found && !parts[p.id] && (!p.needs || parts[p.needs] > 0);
 /** How many of each kind the dice show, while there are that many left to sell: the classic menus' offer. */
 export const OFFER = Object.freeze({ useful: 2, fun: 2 });
 /** The deck's: what is dealt at the door, and what is in the pack. Short of one kind, the other fills in. */

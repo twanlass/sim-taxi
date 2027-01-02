@@ -1873,7 +1873,7 @@ puts back the dark blurred well and the NES B and A discs.
   in game/drivethru.js). A damaged taxi within 18 units of the garage raises its door (`beckon` in
   game/opening.js, on the visit's own curve, and down again if it turns away), and being up either
   driveway past its kerb, within 1.6 units of the way in (`nearIn`), starts the repair visit from
-  where the car is, the door carrying on from however far up it already is. Driving past either is
+  where the car is, the door carrying on from however far up it already is. The burger joint also waits for the gas to be let go ([the burger run](#the-burger-run)). Driving past either is
   driving past: the first cut caught the taxi on the lane at the mouth, the routed taxi's catch, and
   Tyler drove straight past the burger joint and "got sucked into it" (2026-12-02). A tap on one does nothing. The gas station takes only a taxi
   with the $5 for [its boost](#the-gas-station). Tyler, 2026-12-01: "make the drive throughs work on
@@ -5756,8 +5756,18 @@ press; this is what says the mode is *still on*, which nothing but the draining 
 
 ## The burger run
 
-**Tap the burger joint** (or, in [Joystick mode](#steering), drive up onto its entrance: a tap does nothing
-there). The taxi drives itself round to the drive-through, crawls the lane, stops
+**It is where the burger hat comes from** (Tyler, 2027-01-01: "Lets keep it simple - unlock a special burger hat. Keep the
+whole sequence too with the drive through chatter"). The first visit of a run puts it on: paid for at the window, it drops
+onto the roof as the taxi comes out from under the awning (at the window it would fall through it), under a "Burger hat!",
+and stays for the run in place of any other hat. Like the others it does nothing. The garage never sells it (`found` in
+`game/upgrades.js`). `game/burgerhat.js` has the rules, `geometry/burgerhat.js` the hat; `?burgerhat=classic` is the stop without it.
+
+**In [Joystick mode](#steering) you have to let go of the gas to order.** Drive onto the lot and lift off, anywhere from the
+entrance to the menu board, and it takes the taxi; stay on the gas and you drive across (`willing` in `game/drivethru.js`).
+With the hat on it never takes you. Clipping the entrance used to be enough, and cost $10 and 12 seconds with a rider
+aboard for fuel a bottomless tank has no use for.
+
+**Tap the burger joint** (or drive up, as above: in Joystick mode a tap does nothing). The taxi drives itself round to the drive-through, crawls the lane, stops
 at the menu board and again at the pickup window, and comes back out onto the road with **15% of a
 tank** of boost — 2.25 seconds of it, the smallest top-up in the game and the only one that isn't
 paid out for a job. It is the only one the player pays *for*: **$10** off the run's cash
@@ -5913,6 +5923,7 @@ They stay on for the run, but for the three strongest, which [wear out in one sh
 | Dog ears `dog` | fun | a hat with floppy ears, and a tongue out from under the hood | $8 |
 | Mohawk `mohawk` | fun | a shaved, studded head with seven pink spikes | $8 |
 | Fez `fez` | fun | a red Moroccan fez with a tassel that swings | $8 |
+| Burger hat `burger` | fun | a burger the size of the roof | never sold: [the burger run](#the-burger-run) |
 | The pack | one a break | two more parts in the deck | $20 |
 
 **The repair is in every hand** (Tyler, 2026-12-30), damaged or not. It is the top card of a damaged taxi's. A whole
@@ -5934,7 +5945,7 @@ The stock and the draw are `game/upgrades.js`, with the reasons for each effect'
 - **The back of the roof holds one part** (Tyler, 2026-12-25): the goose, the disco ball or the ski rack (`spot` in the
   stock). **So does the trunk:** the rider magnet, the ejector seat, the rear spoiler or the rocket engine, which are bolted to the same lid.
   **It rides on one set of wheels:** the chrome ones or the monster ones.
-  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat, the dog ears, the mohawk or the fez.
+  **And a taxi wears one hat:** the sombrero, the snow beanie, the cowboy hat, the dog ears, the mohawk, the fez or the burger.
   Buying one takes off whichever is there, with no refund, and that one can be offered again. The card says so
   in red first ("Replaces goose"), and trying one on lifts the old one off until the next card. `?parts=all` puts the chrome wheels, the goose, the magnet, the sombrero and the oil on; of a list, the last named wins.
 - **A part that wears out only covers what was there**: the chrome wheels go back on when the monster ones are spent, so
@@ -6470,7 +6481,7 @@ snow, stays for the whole shift, and changes nothing about how anything drives. 
 (`slip` in `game/patrol.js`) and the getaway's heat (`game/robbery.js`), and comes in a new set of colours each shift (`COATS`,
 `geometry/taxiparts.js`): green, purple and pink every time, in another order (Tyler, 2026-12-28).
 
-**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`, `fez`; `HATS` in `geometry/rooftoys.js`) do nothing, and all cost the same, since
+**The hats** (`sombrero`, `beanie`, `cowboy`, `dog`, `mohawk`, `fez`, and the drive-through's `burger`; `HATS` in `geometry/rooftoys.js`) do nothing, and all in the garage cost the same, since
 nothing else sets them apart. One is worn at a time. It goes on top of whatever is up there: the goose's
 head, the ball, the ejector seat's headrest (or the head of whoever is in it), or the bare roof
 (`dressRoof`, `geometry/taxi.js`). The goose slides the taxi sign

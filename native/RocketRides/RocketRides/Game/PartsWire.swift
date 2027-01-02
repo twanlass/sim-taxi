@@ -55,6 +55,8 @@ final class PartsWire {
     let slobber = Slobber()
     let mohawk: Mohawk
     let fez: Fez
+    /// The drive-through's hat (BurgerHat.swift).
+    let burgerHat = BurgerHat()
     let bobbles: BobbleRide
     let trail: PaintTrail
     private(set) var slides: SlideSparks! = nil
@@ -289,6 +291,16 @@ final class PartsWire {
         slobber.update(dt, from: rig.drool(taxi, dog.push))
         mohawk.update(dt)
         fez.update(dt)
+        if let errands = game.errands, let site = errands.burgerSite {
+            let out = site.path.at(site.holdS)
+            if burgerHat.update(dt, inLot: errands.burgerHoldsTaxi(), toExit: hypot(taxi.x - out.x, taxi.z - out.z)) {
+                owned.fit(["burger"])
+                wear()
+                errands.onCue(.label("Burger hat!"))
+                errands.onCue(.haptic("card"))
+            }
+            game.taxiMesh?.street?.hatUp = burgerHat.up
+        }
         bobbles.update(dt)
         // The chameleon paint: new colours every shift.
         game.taxiMesh?.parts.paint.setCoat(game.waves.state.wave)
@@ -354,6 +366,8 @@ final class PartsWire {
         slobber.reset()
         mohawk.reset()
         fez.reset()
+        burgerHat.reset()
+        game.taxiMesh?.street?.hatUp = 0
         bobbles.reset()
         trail.reset()
     }

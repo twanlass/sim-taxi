@@ -708,6 +708,9 @@ final class Game {
         }
         e.hooks = Errands.Hooks(
             freeActive: { [unowned self] in self.freeDrive?.active() ?? false },
+            onGas: { [unowned self] in self.boost.state.held },
+            burgerHat: { [unowned self] in self.parts?.rig.has("burger") ?? false },
+            burgerHatBought: { [unowned self] in self.parts?.burgerHat.bought() },
             getaway: { [unowned self] in self.story?.getaway() ?? false },
             raceBusy: { [unowned self] in self.story?.race?.busy() ?? false },
             opening: { [unowned self] in self.opening },

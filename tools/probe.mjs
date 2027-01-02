@@ -149,6 +149,7 @@ import { createPaintTrail, PIPES, TRAIL_EXTENT } from '../src/game/painttrail.js
 import { paintPipeGeometry } from '../src/geometry/paintpipe.js';
 import { createMohawk } from '../src/game/mohawk.js';
 import { createFez } from '../src/game/fez.js';
+import { hatDrop, DROP_TIME } from '../src/game/burgerhat.js';
 import { createBobbles } from '../src/game/bobbles.js';
 import { BOBBLES, BOBBLE_IN } from '../src/geometry/bobbles.js';
 import { FEZ } from '../src/geometry/rooftoys.js';
@@ -2117,6 +2118,9 @@ if (GAS_MODE !== 'classic') {
     const run = createBurgerRun({ site, lot, taxi, routeTo,
       onServed: () => { paid += 1; if (taxi.v > 0.3) movingWhenPaid += 1; },
       onFinish: (back) => { finished += 1; if (back) routeTo(back); } });
+    // The burger joint's rule (game/burgerhat.js): a taxi that drove up is asked, and only taken once it is willing.
+    let willing = false;
+    const asked = createBurgerRun({ site, lot, taxi, routeTo, willing: () => willing });
     const S = 1 / 60;
     for (const job of [{ i: 0, j: 0 }, { i: GRID_I, j: GRID_J }, { i: site.approach.i, j: site.approach.j }]) {
       routeTo(job);
@@ -2149,21 +2153,22 @@ if (GAS_MODE !== 'classic') {
         live: () => !taxi.staged, gasHeld: () => true, locoHeld: () => false });
       taxi.route = []; taxi.pendingTarget = null;
       let inside = 0, blocked = 0;   // seconds in the lot, and how many of them waiting for a gap in the road
-      const drive = (x, z, yaw, v, seconds) => {
+      const drive = (x, z, yaw, v, seconds, run_ = run, each = () => {}) => {
         free.update(S);
         free.place(x, z, yaw);
         taxi.v = v;
         let took = false, out = false;
         inside = 0; blocked = 0;
         for (let n = 0; n < 60 * seconds && !out; n++) {
-          run.arm(!took);
-          free.update(S); lot.update(S); run.update(S); gTraffic.update(S);
+          each(n);
+          run_.arm(!took);
+          free.update(S); lot.update(S); run_.update(S); gTraffic.update(S);
           const inLot = lot.state.queue.some((e) => e.car === taxi);
           took ||= inLot;
           if (inLot) { inside += S; blocked = lot.state.queue.find((e) => e.car === taxi).held; }
           out = took && !inLot && !taxi.staged;
         }
-        run.arm(false);
+        run_.arm(false);
         return { took, out };
       };
       const inYaw = site.approach.d === DIR.PX ? 0 : Math.PI;
@@ -2173,6 +2178,12 @@ if (GAS_MODE !== 'classic') {
       const turnIn = drive(inP.x, inP.z, Math.atan2(-inT.z, inT.x), 4, 40);
       check('gas station: a free taxi driving past the mouth stays on the road; one over the entrance kerb is taken in and let out',
         !past.took && turnIn.took && turnIn.out, `past taken ${past.took}; turned in: taken ${turnIn.took}, out ${turnIn.out}`);
+      const turnInAs = (each, seconds) => drive(inP.x, inP.z, Math.atan2(-inT.z, inT.x), 4, seconds, asked, each);
+      const onGas = turnInAs(() => { willing = false; }, 2);
+      const lifted = turnInAs((n) => { willing = n > 20; }, 40);
+      check('drive-through: one that asks leaves a taxi on the gas alone, and takes it once the gas is let go on the lot',
+        !onGas.took && lifted.took && lifted.out, `on the gas: taken ${onGas.took}; let go: taken ${lifted.took}, out ${lifted.out}`);
+      turnInAs.done = drive(inP.x, inP.z, Math.atan2(-inT.z, inT.x), 4, 40);   // as it was, for the timing below
       // Tyler, 2026-12-26: "make the drive through much faster like 2-3 seconds". A gap in the road is the
       // road's to give, so that wait is not counted.
       check('gas station: the whole visit is 2 to 3 seconds, traffic allowing', inside - blocked >= 2 && inside - blocked <= 3,
@@ -4696,7 +4707,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
     }
     check('garage: every part has its own id, a price, a kind and one short line',
       new Set(PARTS.map((p) => p.id)).size === PARTS.length
-      && PARTS.every((p) => p.cost > 0 && p.kind in OFFER && p.does.length === 1 && p.does[0].length <= 24));
+      && PARTS.every((p) => (p.found ? p.cost === 0 : p.cost > 0) && p.kind in OFFER && p.does.length === 1 && p.does[0].length <= 24));
     check('garage: the ram bar halves every hit', armored(24, 1) === 12 && armored(49, 1) === 24.5 && armored(40, 0) === 40);
     check('garage: a stock car drives stock', Object.entries(gearFor({})).every(([k, v]) => v === (k === 'armor' ? 0 : k === 'slide' || k === 'kick' || k === 'archAir' ? false : 1)));
     check('garage: only the chrome wheels unlock the drift boost',
@@ -4733,7 +4744,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
           && rows({ health: 1 })[0].text === 'OK' && rows({ health: 1 })[0].does[0] !== fix.does[0] && rows({ own: { bar: 1 } })[1].text === 'OK' && rows({ flat: 1 })[1].text === '$1');
     }
     check('garage: a roll of the dice is two useful and two fun parts, built and not owned, and a roll replaces all it can',
-      honest && PARTS.every((p) => seen.has(p.id) === p.built), `${seen.size} parts on sale`);
+      honest && PARTS.every((p) => seen.has(p.id) === (p.built && !p.found)), `${seen.size} parts on sale`);
 
     {
       const count = (ids, kind) => ids.filter((id) => kindOf(id) === kind).length;
@@ -4848,7 +4859,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       check('event card: the city stops, and starts again when it is let go',
         prizeScale(0) === 1 && prizeScale(B.down) === 0 && prizeScale(60000) === 0 && prizeScale(9000, 9000) === 0 && prizeScale(9000 + B.up, 9000) === 1);
     }
-    for (const p of PARTS) third.fit([p.id]);
+    for (const p of PARTS.filter((q) => !q.found)) third.fit([p.id]);
     const bare = third.offer('sold out', dice);
     // Everything there is room for: the back of the roof holds one of three, and the trunk one of four (Tyler, 2026-12-25).
     const roof = PARTS.filter((p) => p.spot === 'roof').map((p) => p.id);
@@ -4870,7 +4881,7 @@ check('no two cars occupy the same space', pairsTooClose < pairSamples / 8,
       }
       // A taxi with everything but five of the hats: one in the deck, and then no pack to sell.
       const rest = createTaxiParts(null);
-      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy', 'dog', 'mohawk', 'fez'].includes(p.id)).map((p) => [p.id, 1])));
+      rest.put(Object.fromEntries(PARTS.filter((p) => !['goose', 'magnet', 'tyres', 'beanie', 'cowboy', 'dog', 'mohawk', 'fez', 'burger'].includes(p.id)).map((p) => [p.id, 1])));
       const only = rest.offer('hats', dice);
       check('garage: the hats share one ticket, every hat comes up, and no deck or pack makes it two',
         Math.abs(dealt / N - 1 / 7) < 0.03 && most === 1 && seen.size === 6
@@ -6403,8 +6414,8 @@ const PRESSURE_END = difficulty.getTuning().pressureEnd;
       // rocket engine, its steel trunk and its red hood, the paint exhaust's pipes and the extra life's halo: forty-seven. And the
       // monster wheels and their frame: fifty-two. And the oil slick's rack, can and stream (geometry/oilcan.js): fifty-five. And the rear spoiler: fifty-six.
       // The fake siren and its cord: fifty-eight. And the ski rack: fifty-nine.
-      // And the sombrero's balls and the plate the mirror ball is bolted down by: sixty-one.
-      moved.filter(Boolean).length === 61
+      // And the sombrero's balls and the plate the mirror ball is bolted down by: sixty-one. And the burger hat: sixty-two.
+      moved.filter(Boolean).length === 62
       && new Set(movedTo).size === 1
       && back.every((h, n) => h === dark[n]),
       `${moved.filter(Boolean).length} parts moved to ${new Set(movedTo).size} value(s), all restored ${back.every((h, n) => h === dark[n])}`);
@@ -15681,7 +15692,7 @@ function rideToPickup() {
     car.setSeat({ up: 0.9 });
     const faceted = [];
     car.group.traverse((m) => {
-      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|siren|paint|sombrero|beanie|cowboy|dog|mohawk|fez|skis)/.test(m.name) || !m.geometry) return;
+      if (!/^taxi-part-(glove|magnet|oil|seat|spoiler|goose|siren|paint|sombrero|beanie|cowboy|dog|mohawk|fez|burger|skis)/.test(m.name) || !m.geometry) return;
       const was = m.geometry.attributes.normal;
       const soft = softenNormals(m.geometry.clone(), 40).attributes.normal;
       let off = 0;
@@ -15690,7 +15701,7 @@ function rideToPickup() {
     });
     // The new hats are skins wound by hand (`skin` in rooftoys.js), and came out inside out at first. Judged by the
     // wall of the crown, whose every face has to look away from the middle.
-    const inside = Object.entries(HATS).filter(([id]) => id !== 'sombrero').map(([id, make]) => {
+    const inside = Object.entries(HATS).filter(([id]) => id !== 'sombrero' && id !== 'burger').map(([id, make]) => {
       const { position: p } = make().attributes;
       const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
       let bad = 0; let seen = 0;
@@ -15706,12 +15717,31 @@ function rideToPickup() {
       }
       return seen > 50 && bad === 0 ? null : `${id}: ${bad} of ${seen}`;
     }).filter(Boolean);
+    // The burger is a stack of overlapping sheets, so it is judged from the game's camera: what is drawn there is what is in front.
+    {
+      const faces = (side) => { const m = new THREE.Mesh(HATS.burger(), new THREE.MeshBasicMaterial({ side })); return m; };
+      const [front, any] = [faces(THREE.FrontSide), faces(THREE.DoubleSide)];
+      const ray = new THREE.Raycaster();
+      let hits = 0; let holes = 0;
+      for (let n = 0; n < 64; n++) {
+        const from = new THREE.Vector3(5, 4.6, 5);
+        const aim = new THREE.Vector3(((n % 8) - 3.5) * 0.18, 0.1 + Math.floor(n / 8) * 0.11, -((n % 8) - 3.5) * 0.18);
+        ray.set(from, aim.sub(from).normalize());
+        const [a] = ray.intersectObject(any); const [b] = ray.intersectObject(front);
+        if (!a) continue;
+        hits += 1;
+        if (!b || b.distance - a.distance > 0.02) holes += 1;
+      }
+      check('the burger hat is wound facing out: nothing in front of it from the camera is missing', hits > 40 && holes === 0, `${holes} of ${hits}`);
+      const drop = Array.from({ length: 100 }, (_, n) => hatDrop(n / 60));
+      check('...and it drops onto the roof, never through it, and stays', drop[0] > 2 && drop.every((y) => y >= 0) && hatDrop(DROP_TIME) < 1e-9 && hatDrop(5) === 0);
+    }
     check('the beanie, the cowboy hat, the dog cap, the shaved head and the fez are wound facing out', inside.length === 0, inside.join(', '));
     const swaps = Object.keys(HATS).map((id) => {
-      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, [id]: 1 });
+      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, burger: 0, [id]: 1 });
       return Object.keys(HATS).filter((k) => shown(`taxi-part-${k}`)).join() === id;
     });
-    car.setParts({ beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0 });
+    car.setParts({ beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, burger: 0 });
     check('one hat shows at a time, the one that is fitted', swaps.every(Boolean));
     // The stick-on siren: on the back of a bare roof with its cord in at the window, and on top of a hat without it.
     car.setParts({ goose: 0, eject: 0, siren: 1 });
@@ -15719,11 +15749,11 @@ function rideToPickup() {
     const low = bottomOf('taxi-part-siren');
     const cord = shown('taxi-part-siren-lead');
     const perched = Object.keys(HATS).map((id) => {
-      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, [id]: 1 });
+      car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, burger: 0, [id]: 1 });
       const at = bottomOf('taxi-part-siren');
       return shown('taxi-part-siren') && !shown('taxi-part-siren-lead') && at > low + 0.3 ? null : `${id} ${at.toFixed(2)}`;
     }).filter(Boolean);
-    car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0 });
+    car.setParts({ sombrero: 0, beanie: 0, cowboy: 0, dog: 0, mohawk: 0, fez: 0, burger: 0 });
     const beside = ['goose', 'disco'].filter((id) => {
       car.setParts({ goose: 0, disco: 0, [id]: 1 });
       const at = named('taxi-siren').position;
@@ -15759,7 +15789,7 @@ function rideToPickup() {
     const lit = shown('taxi-siren-lamp');
     car.setBeacon(0);
     check('its lamp shows only while it is lit', lit && !shown('taxi-siren-lamp'));
-    car.setParts({ siren: 0, beanie: 0, cowboy: 0, mohawk: 0, fez: 0 });
+    car.setParts({ siren: 0, beanie: 0, cowboy: 0, mohawk: 0, fez: 0, burger: 0 });
     car.setParts({ goose: 0, eject: 1, sombrero: 1 });
     const onSeat = named('taxi-part-sombrero').parent === named('taxi-part-seat').parent;
     check('the street parts are smooth, not faceted', faceted.length === 0, faceted.join(', '));
@@ -15964,8 +15994,8 @@ function rideToPickup() {
   // Two more for the chrome bumpers (geometry/bumpers.js), masked without a rim for the reason the
   // damage pieces are: a 0.2 bar inside the shell's hull, too thin to carry one of its own. The
   // damage pieces include the chequer on the shut bonnet and boot, which go when their lid opens.
-  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 90,
-    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 50 garage parts + the rocket's 4 flames)`);
+  check('every drawn taxi part is in the ghost stencil mask', unmasked.length === 0 && masks.length === 91,
+    `${unmasked.length} unmasked, ${masks.length} masks (10 outlined parts + 16 damage pieces + 4 door pieces + 2 bumpers + 2 mirrors + the roof sign's base + 51 garage parts + the rocket's 4 flames)`);
 
   // Every vehicle drawn as ordinary meshes — a `skin` in sim/traffic.js — wears its own outline
   // (`outlineVehicle`): the instanced pool in game/carghosts.js reads instances, and these have
@@ -29204,7 +29234,7 @@ for (const viewName of ['side', 'quarter']) {
   const { LAST_KEY, pickSplashPart, wearSplashPart } = await import('../src/game/splashparts.js');
   const splash = await import('../src/game/splash.js');
   const { PARTS } = await import('../src/game/upgrades.js');
-  const ids = PARTS.filter((p) => p.built).map((p) => p.id);
+  const ids = PARTS.filter((p) => p.built && !p.found).map((p) => p.id);
   const kept = new Map();
   const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
   const rng = makeRng(11);
