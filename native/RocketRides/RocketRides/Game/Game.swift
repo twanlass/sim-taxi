@@ -777,7 +777,9 @@ final class Game {
         let keepClear = ((street?["donut"] as? [String: Any])?["carPoints"] as? [[String: Any]] ?? []).map {
             XZ(x: ($0["x"] as? NSNumber)?.doubleValue ?? 0, z: ($0["z"] as? NSNumber)?.doubleValue ?? 0)
         }
-        if let edges = try? RoadworkEdge.load(simURL) {
+        // `-roadworks 0`: a run without them, to tell what they cost a frame from what the clock does.
+        let works = UserDefaults.standard.object(forKey: "roadworks") == nil || UserDefaults.standard.bool(forKey: "roadworks")
+        if works, let edges = try? RoadworkEdge.load(simURL) {
             let rw = Roadwork(rng: Rng(run + 177), kit: kit, net: net, edges: edges, keepClear: keepClear,
                               project: { [unowned self] p in let s = self.camera.project(p); return SIMD3(s.x, s.y, 0) },
                               setRoadworkLanes: { setRoadworkLanes($0) },

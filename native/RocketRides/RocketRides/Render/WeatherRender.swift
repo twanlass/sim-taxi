@@ -111,6 +111,13 @@ final class WeatherLayers {
     private(set) var mirror: MTLTexture?
     private(set) var mirrorDepth: MTLTexture?
     private(set) var lensSource: MTLTexture?
+    /// `lite`, by the parts of the rain in use (Renderer.swift `RainCut`): the mirror smeared once, and
+    /// this frame's ripples over a tile (WeatherWetTiles.metal).
+    private(set) var mirrorBlurred: MTLTexture?
+    private(set) var ripples: MTLTexture?
+    private var ripplePipe, mirrorBlurPipe: MTLRenderPipelineState?
+    /// `-streaks 0`, `-splashes 0`: the rain without them, to time what each costs.
+    private let streaksOn = Renderer.on("streaks"), splashesOn = Renderer.on("splashes")
 
     init(device: MTLDevice, lib: MTLLibrary, colorFormat: MTLPixelFormat, depthFormat: MTLPixelFormat,
          extra: [MTLPixelFormat], samples: Int = 1,
@@ -223,6 +230,45 @@ final class WeatherLayers {
         return (mirror!, mirrorDepth!)
     }
 
+    /// The pipelines of the two small targets, built with the rest so none compiles mid-run.
+    func buildWetTiles(_ lib: MTLLibrary, ripples: Bool, blurred: Bool, color: MTLPixelFormat) throws {
+        func make(_ name: String, _ format: MTLPixelFormat) throws -> MTLRenderPipelineState {
+            let p = MTLRenderPipelineDescriptor()
+            p.vertexFunction = lib.makeFunction(name: "weather_wettile_vertex")
+            p.fragmentFunction = lib.makeFunction(name: name)
+            p.colorAttachments[0].pixelFormat = format
+            return try device.makeRenderPipelineState(descriptor: p)
+        }
+        if ripples { ripplePipe = try make("weather_ripple_fragment", .rg16Float) }
+        if blurred { mirrorBlurPipe = try make("weather_mirrorblur_fragment", color) }
+    }
+
+    /// Draws them, for the parts that were built. 256 texels: 16 to a cell, about what a cell covers on
+    /// the TV, for a fifteenth of the pixels the ground had worked the same rings out in.
+    func drawWetTiles(_ cb: MTLCommandBuffer, time: Float) {
+        func pass(_ pipe: MTLRenderPipelineState, into t: MTLTexture, _ label: String, _ bind: (MTLRenderCommandEncoder) -> Void) {
+            let rp = MTLRenderPassDescriptor()
+            rp.colorAttachments[0].texture = t
+            rp.colorAttachments[0].loadAction = .dontCare
+            rp.colorAttachments[0].storeAction = .store
+            guard let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return }
+            e.label = label
+            e.setRenderPipelineState(pipe)
+            bind(e)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            e.endEncoding()
+        }
+        if let ripplePipe {
+            ripples = target(.rg16Float, 256, 256, ripples)
+            var t = time
+            pass(ripplePipe, into: ripples!, "ripples") { $0.setFragmentBytes(&t, length: 4, index: 0) }
+        }
+        if let mirrorBlurPipe, let mirror {
+            mirrorBlurred = target(mirror.pixelFormat, mirror.width, mirror.height, mirrorBlurred)
+            pass(mirrorBlurPipe, into: mirrorBlurred!, "mirror blur") { $0.setFragmentTexture(mirror, index: 0); $0.setFragmentSamplerState(sampler, index: 0) }
+        }
+    }
+
     /// The finished frame, for the lens to read (main.js L809-817 ends the frame in a target of the
     /// lens's own while the glass is wet).
     func ensureLensSource(w: Int, h: Int, color: MTLPixelFormat) -> MTLTexture {
@@ -233,20 +279,95 @@ final class WeatherLayers {
     private static let ribbon: [Float] = [-1, 0, 1, 0, 1, 1, -1, 0, 1, 1, -1, 1]
     private static let square: [Float] = [-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]
 
+    // `lite`: a ring of the streaks and splashes worth drawing this frame (`falling`).
+    private var fewStreaks: [MTLBuffer] = [], fewSplashes: [MTLBuffer] = []
+    /// `-tricount 1`: what the last `draw` sent, for the still's tally.
+    var sentNote: [(name: String, tris: Int, whole: Int)] = []
+
+    /// The streaks and splashes this frame can show, copied in their own order, so the picture does not
+    /// change: the shader gives every other one a triangle outside the view, or one with no alpha,
+    /// after running six vertices of cloud noise for it. The sums are WeatherLayers.metal's, with room
+    /// for the GPU's rounding; what the shader hashes (where a splash lands) cannot be told here.
+    private func falling(_ wu: WeatherUBytes, _ vp: simd_float4x4, streaks: Int, splashes: Int, slot: Int) -> (streaks: Int, splashes: Int) {
+        if fewStreaks.isEmpty {
+            let device = streakSeeds.device
+            fewStreaks = (0..<3).map { _ in device.makeBuffer(length: streakCap * 16, options: .storageModeShared)! }
+            fewSplashes = (0..<3).map { _ in device.makeBuffer(length: RAIN_SPLASHES * 16, options: .storageModeShared)! }
+        }
+        var n = 0
+        if streaks > 0 {
+            let from = streakSeeds.contents().assumingMemoryBound(to: SIMD4<Float>.self)
+            let to = fewStreaks[slot].contents().assumingMemoryBound(to: SIMD4<Float>.self)
+            let box = SIMD3(wu.streakBox.x, wu.streakBox.y, wu.streakBox.z), perBox = 1 / box
+            let fall = SIMD3(wu.streakFall.x, wu.streakFall.y, wu.streakFall.z)
+            let centre = SIMD3(wu.streakCentre.x, 0, wu.streakCentre.z), time = wu.streakCentre.w
+            let half = SIMD3(box.x * 0.5, 0, box.z * 0.5), streak = simd_normalize(fall) * wu.streakBox.w
+            let near = SIMD3<Float>(repeating: 0.25), far = box - near
+            // Orthographic: the view's four sides as lines over the world, grown by 1.5 units.
+            let rx = SIMD3(vp.columns.0.x, vp.columns.1.x, vp.columns.2.x), ry = SIMD3(vp.columns.0.y, vp.columns.1.y, vp.columns.2.y)
+            let ex = 1 + 1.5 * simd_length(rx), ey = 1 + 1.5 * simd_length(ry)
+            // No rain past the cell's front at its raggedest (`cellFront`, `cellRain`), with a unit over.
+            let on = wu.cell.w > 0.5
+            let reach = wu.cell.z * 1.18 + wu.cellMisc.x * max(1, wu.cellShape.x) + 1
+            for i in 0..<streaks {
+                let s = from[i]
+                let speed = s.w * 0.4 + 0.8
+                let raw = SIMD3(s.x, s.y, s.z) * box + fall * (speed * time) - centre + half
+                let q = raw - box * (raw * perBox).rounded(.down)
+                // By the box's edge the shader may have wrapped it to the other side: keep it.
+                if !(any(q .< near) || any(q .> far)) {
+                    let p = q + centre - half
+                    let dx = p.x - wu.cell.x, dz = p.z - wu.cell.y
+                    if on && dx * dx + dz * dz > reach * reach { continue }
+                    let t = p - streak * speed
+                    let ax = simd_dot(rx, p) + vp.columns.3.x, bx = simd_dot(rx, t) + vp.columns.3.x
+                    let ay = simd_dot(ry, p) + vp.columns.3.y, by = simd_dot(ry, t) + vp.columns.3.y
+                    if min(ax, bx) > ex || max(ax, bx) < -ex || min(ay, by) > ey || max(ay, by) < -ey { continue }
+                }
+                to[n] = s
+                n += 1
+            }
+        }
+        var m = 0
+        if splashes > 0 {
+            let from = splashSlots.contents().assumingMemoryBound(to: SIMD4<Float>.self)
+            let to = fewSplashes[slot].contents().assumingMemoryBound(to: SIMD4<Float>.self)
+            let life = wu.splashB.x, beat = wu.splashCentre.w * wu.splashA.w
+            for i in 0..<splashes {
+                let s = from[i]
+                let c = beat + s.z * 17, age = c - c.rounded(.down)
+                // Most of a splash's cycle is the wait for its next.
+                if s.x > wu.splashB.w || (age > life + 0.02 && age < 0.98) { continue }
+                to[m] = s
+                m += 1
+            }
+        }
+        return (n, m)
+    }
+
     /// The weather's own draws, in the main pass after the city's transparent ones (their
     /// renderOrder is 2, the bolt's 5: nothing else in the frame sits that late). Depth tested,
     /// never written; display colour straight to the frame, after the grade.
     func draw(_ e: MTLRenderCommandEncoder, wu: inout WeatherUBytes, look: LookState, bolt: [Float], wet: MTLTexture,
-              depth: MTLDepthStencilState) {
+              depth: MTLDepthStencilState, few: Int? = nil) {
         let rain = look.rainEnabled
-        let streaks = rain && look.streaks.uOpacity > 0 ? min(look.streaks.instanceCount, streakCap) : 0
-        let splashes = rain && look.splashes.uDensity > 0 && look.clouds.uCell.w > 0.5
+        let streaks = rain && streaksOn && look.streaks.uOpacity > 0 ? min(look.streaks.instanceCount, streakCap) : 0
+        let splashes = rain && splashesOn && look.splashes.uDensity > 0 && look.clouds.uCell.w > 0.5
         // The shafts' alpha carries smoothstep(0.08, 0.35, cover): under 0.08 they draw nothing.
         let shafts = rain && look.clouds.uCloudCover > 0.08 && look.shafts.uStrength > 0
+            // From 0.97 no sun comes through (`cloudSun`): forty wide quads of nothing, blended.
+            && !(few != nil && look.clouds.uCloudCover > 0.97)
         let rays = rain && look.sunRays.visible && look.sunRays.uStrength > 0 && look.clouds.uCell.w > 0.5
         let flakes = look.snow.uDensity > 0 && look.snow.uOpacity > 0
         let showBolt = look.boltVisible && bolt.count >= 9
         guard streaks > 0 || splashes || shafts || rays || flakes || showBolt else { return }
+        // `few` (`lite`): the frame's slot, for only the rain that can show.
+        let vp = wu.proj * wu.view
+        let kept: (streaks: Int, splashes: Int) = few.map { falling(wu, vp, streaks: streaks, splashes: splashes ? RAIN_SPLASHES : 0, slot: $0) }
+            ?? (streaks, splashes ? RAIN_SPLASHES : 0)
+        sentNote = [("streaks", kept.streaks * 2, streaks * 2), ("splashes", kept.splashes * 2, splashes ? RAIN_SPLASHES * 2 : 0),
+                    ("shafts", shafts ? RAIN_SHAFTS * 2 : 0, RAIN_SHAFTS * 2), ("sun rays", rays ? RAIN_SUN_RAYS * 2 : 0, RAIN_SUN_RAYS * 2),
+                    ("bolt", showBolt ? bolt.count / 9 : 0, bolt.count / 9)]
         e.setDepthStencilState(depth)
         e.setCullMode(.none)
         e.setVertexBytes(&wu, length: MemoryLayout<WeatherUBytes>.stride, index: 1)
@@ -264,8 +385,8 @@ final class WeatherLayers {
             e.setVertexSamplerState(sampler, index: 0)
             quads(rayPipe, Self.ribbon, raySeeds, RAIN_SUN_RAYS)
         }
-        if streaks > 0 { quads(streakPipe, Self.ribbon, streakSeeds, streaks) }
-        if splashes { quads(splashPipe, Self.square, splashSlots, RAIN_SPLASHES) }
+        if kept.streaks > 0 { quads(streakPipe, Self.ribbon, few.map { fewStreaks[$0] } ?? streakSeeds, kept.streaks) }
+        if kept.splashes > 0 { quads(splashPipe, Self.square, few.map { fewSplashes[$0] } ?? splashSlots, kept.splashes) }
         if flakes { quads(flakePipe, Self.square, flakeSeeds, SNOW_FLAKES) }
         if showBolt {
             e.setRenderPipelineState(boltPipe)

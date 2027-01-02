@@ -5,7 +5,8 @@
 cd "$(dirname "$0")/../.."
 OUT=build/macstill
 mkdir -p $OUT/air
-for f in RocketRides/Render/Shaders.metal RocketRides/Render/Splash.metal RocketRides/Render/Print.metal RocketRides/Render/GarageFocus.metal RocketRides/Render/Weather/*.metal; do
+# Every file, not a list: a missing one is a crash at the first pipeline that wants it.
+for f in RocketRides/Render/*.metal RocketRides/Render/Weather/*.metal; do
   xcrun -sdk macosx metal -c $f -o $OUT/air/${f:t:r}.air || exit 1
 done
 xcrun -sdk macosx metallib $OUT/air/*.air -o $OUT/default.metallib || exit 1

@@ -19,7 +19,7 @@ import simd
 ///   -bloom 0         the bloom off
 ///   -rim 0|1         the paint's rim line on or off, as `?rim=off` does (it needs the post pass: none under MSAA)
 ///   -metalfx 0|1     render at -scale and MetalFX-spatial-upscale to the native scale
-///   -shadows 0|1     the sun's 2048² shadow map and the 3x3 PCF on receivers
+///   -shadows 0|1     the sun's 4096² shadow map and the 3x3 PCF on receivers
 ///   -proc 0|1        the game's uber surface layer (lite tier) on the draws that wear it (scene v2)
 ///   -ao 0|1          the game's WebGPU ambient occlusion: frame target, half-res estimator, composite
 ///                    (default: whatever the station's web frame had)
@@ -360,9 +360,9 @@ final class Renderer {
         /// The paint's pipeline (function constants 4 and 5): 0 none, 1 the paint, 2 with the room.
         var gloss: UInt8 = 0
         /// Under `lite`, what this draw compiles in (function constants 7-9, Shaders.metal `isLite`):
-        /// 1 the paving, 2 the L train's fade, 4 the water. All static draw state.
+        /// 1 the paving, 2 the L train's fade, 4 the water, 16 the wet ground. All static draw state.
         var feats: UInt8 {
-            (u.flags & 512 != 0 ? 1 : 0) | (u.flags & Renderer.LFADE != 0 ? 2 : 0) | (u.water != 0 ? 4 : 0) | (Item.kills(u) ? 8 : 0)
+            (u.flags & 512 != 0 ? 1 : 0) | (u.flags & Renderer.LFADE != 0 ? 2 : 0) | (u.water != 0 ? 4 : 0) | (Item.kills(u) ? 8 : 0) | (u.flags & 1048576 != 0 ? 16 : 0)
         }
         /// Whether a draw can discard a fragment (8, function constant 10): an alpha test, a
         /// dissolve, the pie, a switched light, the L's dither.
@@ -387,8 +387,54 @@ final class Renderer {
         var index: MTLBuffer; var offset: Int; var runs: [Run]
     }
     private static let TILE: Float = 10
+    /// `lite` leaves the river's walls, walks and railings out of the puddles' mirror: thousands of small triangles, and
+    /// all a puddle shows of them is a thin railing at a quarter of the frame's size (docs/native.md). `-rivermirror 1`
+    /// puts them back. The sandbar and the banks' trees are another mesh, and still reflect.
+    private let riverMirrored = UserDefaults.standard.bool(forKey: "rivermirror")
     private var noise: MTLTexture!
     private var tiles: [Int: Tiles] = [:]
+    /// A tiled draw's index list for one pass, without the triangles that pass can never show (`faced`).
+    private struct Faced { var world: simd_float4x4; var back: SIMD3<Float>; var side: Int; var tiles: Tiles }
+    private enum Pass: Int { case main, mirror, shadow }
+    private var facedLists: [Int: Faced] = [:]
+    /// Draws whose node has moved since their list was made: whole tiles from then on.
+    private var facedMoved = Set<Int>()
+    /// The lists are made on a queue of their own, all of a view's at once, and used from the frame after.
+    /// Made one a frame they were not all in until a run was half a minute old at the rain's frame rate.
+    private let facedQueue = DispatchQueue(label: "trimmed lists", qos: .userInitiated)
+    private let facedLock = NSLock()
+    private var facedDone: [(Int, Faced)] = []
+    private var facedAsked = Set<Int>(), facedCount = 0
+    private var facedNow = false
+    /// `-faces 0`: every triangle of a tile again.
+    private let faces = UserDefaults.standard.object(forKey: "faces") == nil || UserDefaults.standard.bool(forKey: "faces")
+    /// `-fewrain 0`: every streak and splash sent again, seen or not.
+    private let fewRain = UserDefaults.standard.object(forKey: "fewrain") == nil || UserDefaults.standard.bool(forKey: "fewrain")
+    /// `-mirrorevery 2` (a trial, `lite`): the mirror drawn every second frame and shown twice.
+    private let mirrorEvery = max(1, UserDefaults.standard.integer(forKey: "mirrorevery"))
+    private var mirrorAge = Int.max
+    /// A switch that is on unless `-name 0`.
+    static func on(_ name: String) -> Bool { UserDefaults.standard.object(forKey: name) == nil || UserDefaults.standard.bool(forKey: name) }
+    /// The parts of the wet ground's shader under `lite` (WeatherWetLite.h, function constant 11), added
+    /// up in `-rain <n>`, so each can be timed alone: 0 is the shader as it was. The two that leave the
+    /// picture as it is are on; the other two change it slightly and wait to be looked at.
+    enum RainCut {
+        static let ground = 1   // set per draw, not by the flag
+        static let few = 2, blurred = 4, tile = 8          // 4 mirror reads; or 1 of a blurred copy; the ripples' tile
+        static let skip = 16, lattice = 32                 // no work where nothing shows; the noises off the map
+        static let none = 64, noMirror = 128               // to time only: no wet ground at all; no mirror drawn or read
+        static let shipped = blurred | tile | skip | lattice   // Tyler chose the look of the first two, 2026-12-26
+    }
+    private let rainCut = UserDefaults.standard.object(forKey: "rain") == nil ? RainCut.shipped : UserDefaults.standard.integer(forKey: "rain")
+    /// `-lens 0`: no drops on the lens. `-raindry 1`: every pixel of the ground told at run time that it
+    /// is dry: against `-rain 112`, which has no wet ground compiled in, it says whether this GPU skips
+    /// a branch's work or does it and throws it away.
+    private let lensShown = Renderer.on("lens"), rainDry = UserDefaults.standard.bool(forKey: "raindry")
+    /// `-tricount 1`: triangles by pass and draw name, printed with a still.
+    private let tricount = UserDefaults.standard.bool(forKey: "tricount")
+    private var bodyBounds: [Int: (lo: SIMD3<Float>, hi: SIMD3<Float>)] = [:]
+    private var tally: [String: [String: (tris: Int, draws: Int)]] = [:]
+    private var mirrorSent = 0
     /// Triangles sent to the main pass this frame, and all it would have sent (`-passtime`).
     private var sent = 0, whole = 0
     /// The paint's frame uniforms (`look.gloss`), nil where the header has none (an older bake): the
@@ -417,6 +463,8 @@ final class Renderer {
     private var dynAlphaAt: [String: Int] = [:]
     private var dynCounts: [String: Int] = [:]
     private var frameSlot = 0
+    /// `-hidenames a,b`: leaves out the opaque draws with these in their names, to time what one costs.
+    private let hideNamed = (UserDefaults.standard.string(forKey: "hidenames") ?? "").split(separator: ",").map(String.init)
     private var draws: [Item] = []
     /// The standing city's map in the game (game/splitshadow.js); the app draws everything into it.
     private let mapSize = 4096
@@ -722,6 +770,7 @@ final class Renderer {
             roadPaint.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zero, bytesPerRow: 4)
             if let amt = paint["uRoadPaintAmt"], amt.contains(where: { $0 != 0 }) { print("[native] the road paint is on and this file has no map") }
         }
+        if lite { try layers?.buildWetTiles(lib, ripples: rainCut & RainCut.tile != 0, blurred: rainCut & RainCut.blurred != 0, color: Renderer.colorFormat) }
         // Every pipeline up front, as the game's warm-up does: none compiles mid-run.
         let every = draws + Array(kitItems.values)
         var wants: [Want] = [], asked = Set<String>()
@@ -793,8 +842,11 @@ final class Renderer {
 
     /// The parts of a draw `vp` can see, as index runs, neighbours joined; nil where it is not tiled
     /// (draw it whole). `sun`: keep what could cast into view too, its bounds swept down the light.
-    private func visible(_ it: Item, _ u: DrawU, _ vp: simd_float4x4, sun: SIMD3<Float>? = nil) -> [Tiles.Run]? {
-        guard it.geo == nil, let t = tiles[it.order], patched[it.d.name] == nil else { return nil }
+    /// `back`: the way to the pass's eye, and `side` the faces it draws, for `faced`.
+    private func visible(_ it: Item, _ u: DrawU, _ vp: simd_float4x4, sun: SIMD3<Float>? = nil,
+                         _ pass: Pass, back: SIMD3<Float>, side: Int) -> Tiles? {
+        guard it.geo == nil, let whole = tiles[it.order], patched[it.d.name] == nil else { return nil }
+        let t = faced(it, u, whole, pass, back, side)
         let w = u.world
         // The tree sway leans a crown out of its bounds by less than this.
         let pad: Float = u.flags & Renderer.SWAY != 0 ? 1.5 : 0.05
@@ -816,7 +868,146 @@ final class Renderer {
             if let last = out.last, last.start + last.count == r.start { out[out.count - 1].count += r.count }
             else { out.append(r) }
         }
+        return Tiles(index: t.index, offset: t.offset, runs: out)
+    }
+
+    /// The tiles without what the pass can never show: the triangles turned away from its eye, which
+    /// the GPU would throw out after running their vertices, and in the mirror those wholly under its
+    /// clip plane. The projections are orthographic and neither the play camera nor the sun turns, so
+    /// one list serves a run; a camera that does turn (the replay), a node that moves and a tree mid
+    /// sway get the whole tiles. The order is kept, so not a pixel changes.
+    private func faced(_ it: Item, _ u: DrawU, _ t: Tiles, _ pass: Pass, _ back: SIMD3<Float>, _ side: Int) -> Tiles {
+        let key = it.order * 3 + pass.rawValue
+        guard lite && faces, u.flags & Renderer.SWAY == 0, !facedMoved.contains(it.order) else { return t }
+        if let f = facedLists[key] {
+            if f.world != u.world { facedMoved.insert(it.order); for k in 0..<3 { facedLists[it.order * 3 + k] = nil }; return t }
+            return f.side == side && simd_distance(f.back, back) < 0.01 ? f.tiles : t
+        }
+        let all = t.runs.reduce(0) { $0 + $1.count }
+        if all < 36 { return t }
+        if facedNow {   // a still is one frame: every list now, or it would show nothing of them
+            let f = Faced(world: u.world, back: back, side: side, tiles: trimmed(it, u.world, t, pass, back, side))
+            facedLists[key] = f
+            return f.tiles
+        }
+        if facedAsked.insert(key).inserted {
+            let world = u.world
+            facedQueue.async { [weak self] in
+                guard let self else { return }
+                let f = Faced(world: world, back: back, side: side, tiles: self.trimmed(it, world, t, pass, back, side))
+                self.facedLock.lock(); self.facedDone.append((key, f)); self.facedLock.unlock()
+            }
+        }
+        return t
+    }
+
+    /// The lists the queue has finished, taken in between frames.
+    private func takeFaced() {
+        facedLock.lock(); let done = facedDone; facedDone = []; facedLock.unlock()
+        for (key, f) in done where !facedMoved.contains(key / 3) { facedLists[key] = f }
+        facedCount += done.count
+        // Said once a batch is all in, so a time per second can be read against it (tools/tvfps.py).
+        if !done.isEmpty && facedCount == facedAsked.count { print("[native] trimmed lists ready: \(facedCount)") }
+    }
+
+    /// `faced`'s work, on `facedQueue`: it reads only a mesh's own numbers, which nothing rewrites (a
+    /// patched mesh never gets here).
+    private func trimmed(_ it: Item, _ world: simd_float4x4, _ t: Tiles, _ pass: Pass, _ back: SIMD3<Float>, _ side: Int) -> Tiles {
+        let all = t.runs.reduce(0) { $0 + $1.count }
+        let pos = it.blob.contents().advanced(by: it.g.position).assumingMemoryBound(to: Float.self)
+        let ix = t.index.contents().advanced(by: t.offset).assumingMemoryBound(to: UInt32.self)
+        let m = simd_float3x3(columns: (SIMD3(world.columns.0.x, world.columns.0.y, world.columns.0.z),
+                                        SIMD3(world.columns.1.x, world.columns.1.y, world.columns.1.z),
+                                        SIMD3(world.columns.2.x, world.columns.2.y, world.columns.2.z)))
+        let lift = world.columns.3.y
+        func at(_ k: Int) -> SIMD3<Float> { let v = Int(ix[k]) * 3; return m * SIMD3(pos[v], pos[v + 1], pos[v + 2]) }
+        // Kept: within 2% of edge on, for a list used up to 0.01 off its own view and for rounding.
+        let turned: Float = side == 0 ? 1 : side == 1 ? -1 : 0
+        let floor = pass == .mirror ? Float(RAIN_CLIP_Y) - 0.002 : -.infinity
+        var out: [UInt32] = [], runs: [Tiles.Run] = []
+        out.reserveCapacity(all)
+        for r in t.runs {
+            let start = out.count
+            var i = r.start
+            while i < r.start + r.count {
+                let a = at(i), b = at(i + 1), c = at(i + 2)
+                let n = simd_cross(b - a, c - a), l = simd_length(n)
+                let away = turned != 0 && l > 1e-9 && simd_dot(n, back) * turned < -0.02 * l
+                if !away && max(a.y, max(b.y, c.y)) + lift >= floor { out.append(ix[i]); out.append(ix[i + 1]); out.append(ix[i + 2]) }
+                i += 3
+            }
+            if out.count > start { runs.append(.init(start: start, count: out.count - start, lo: r.lo, hi: r.hi)) }
+        }
+        let b = out.isEmpty ? t.index : device.makeBuffer(bytes: out, length: out.count * 4, options: .storageModeShared)!
+        return Tiles(index: b, offset: out.isEmpty ? t.offset : 0, runs: runs)
+    }
+
+    /// The instances of a pool the pass can show, as ranges of its own buffers (the shaders index them by
+    /// `instance_id`, which counts from the base); nil to draw them all. `visible` for the cars and the
+    /// tyre marks: a pool is the whole city's, and most of it is off the screen. `lite` only.
+    private func bodies(_ it: Item, _ u: DrawU, _ vp: simd_float4x4, sun: SIMD3<Float>? = nil, mirror: Bool = false) -> [Range<Int>]? {
+        guard lite && faces, it.geo == nil, u.flags & 4 != 0, patched[it.d.name] == nil else { return nil }
+        let from: UnsafePointer<simd_float4x4>, n: Int
+        var alphas: UnsafePointer<Float>?
+        if let name = it.dynamic, let c = dynCounts[name] {
+            let b = dynBuffers[name]![frameSlot]
+            from = UnsafePointer(b.matrices.contents().assumingMemoryBound(to: simd_float4x4.self)); n = c
+            // A mark faded right out still stands in its pool: blended with nothing, writing nothing.
+            if u.flags & 16384 != 0, it.d.transparent, it.d.stencil == nil, !(it.d.depthWrite ?? false) {
+                alphas = UnsafePointer(b.alphas.contents().advanced(by: dynAlphaAt[name] ?? 0).assumingMemoryBound(to: Float.self))
+            }
+        } else {
+            guard it.dynamic == nil, let at = it.d.instanceMatrix, at % 16 == 0, it.d.instances > 1 else { return nil }
+            from = UnsafePointer(it.blob.contents().advanced(by: at).assumingMemoryBound(to: simd_float4x4.self)); n = it.d.instances
+        }
+        if n == 0 { return nil }
+        let own: (lo: SIMD3<Float>, hi: SIMD3<Float>)
+        if let b = bodyBounds[it.order] { own = b } else {
+            let pos = it.blob.contents().advanced(by: it.g.position).assumingMemoryBound(to: Float.self)
+            var lo = SIMD3<Float>(repeating: .infinity), hi = -lo
+            for v in 0..<it.g.vertices { let p = SIMD3(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]); lo = simd_min(lo, p); hi = simd_max(hi, p) }
+            own = (lo, hi); bodyBounds[it.order] = own
+        }
+        let mid = SIMD4((own.lo + own.hi) * 0.5, 1), half = (own.hi - own.lo) * 0.5
+        let pad: Float = u.flags & Renderer.SWAY != 0 ? 1.5 : 0.05
+        let ax = simd_abs(SIMD3(vp.columns.0.x, vp.columns.1.x, vp.columns.2.x)), ay = simd_abs(SIMD3(vp.columns.0.y, vp.columns.1.y, vp.columns.2.y))
+        // A few unseen ones between two seen cost less than another draw.
+        let gap = max(0, 200 / max(1, it.g.indices / 3))
+        var out: [Range<Int>] = []
+        for i in 0..<n {
+            if let alphas, alphas[i] == 0 { continue }
+            let m = u.world * from[i], c4 = m * mid
+            let a = simd_abs(m.columns.0) * half.x + simd_abs(m.columns.1) * half.y + simd_abs(m.columns.2) * half.z
+            var c = SIMD3(c4.x, c4.y, c4.z), e = SIMD3(a.x, a.y, a.z) + SIMD3(repeating: pad)
+            if mirror && c.y + e.y < Float(RAIN_CLIP_Y) { continue }
+            if let sun {
+                let drop = sun * (max(0, c.y + e.y + 4) / max(sun.y, 0.05))
+                let lo = simd_min(c - e, c - e - drop), hi = simd_max(c + e, c + e - drop)
+                c = (lo + hi) * 0.5; e = (hi - lo) * 0.5
+            }
+            let p = vp * SIMD4(c, 1)
+            if abs(p.x) - simd_dot(ax, e) > 1 || abs(p.y) - simd_dot(ay, e) > 1 { continue }
+            if let last = out.last, i - last.upperBound <= gap { out[out.count - 1] = last.lowerBound..<(i + 1) } else { out.append(i..<(i + 1)) }
+        }
         return out
+    }
+
+    private func count(_ pass: String, _ it: Item, _ seen: Tiles?, _ some: [Range<Int>]?) -> Int {
+        let n = some.map { $0.reduce(0) { $0 + $1.count } * it.g.indices / 3 } ?? seen.map { $0.runs.reduce(0) { $0 + $1.count } / 3 }
+            ?? (it.geo.flatMap { geoNow[$0]?.indices } ?? it.g.indices) / 3 * (it.dynamic.flatMap { dynCounts[$0] } ?? max(1, it.d.instances))
+        if tricount {
+            let k = (it.d.top.map { $0 + "/" } ?? "") + it.d.name
+            let was = tally[pass]?[k] ?? (0, 0)
+            tally[pass, default: [:]][k] = (was.tris + n, was.draws + 1)
+        }
+        return n
+    }
+    private func printTally() {
+        for n in layers?.sentNote ?? [] { print("[tri] weather \(n.name): \(n.tris) of \(n.whole)") }
+        for (pass, names) in tally.sorted(by: { $0.key < $1.key }) {
+            print("[tri] \(pass): \(names.values.reduce(0) { $0 + $1.tris }) triangles, \(names.values.reduce(0) { $0 + $1.draws }) draws")
+            for (k, v) in names.sorted(by: { ($0.value.tris, $1.key) > ($1.value.tris, $0.key) }) { print("[tri]   \(pass) \(k) \(v.tris) in \(v.draws)") }
+        }
     }
 
     private func vertexDescriptor(proc: Bool) -> MTLVertexDescriptor {
@@ -852,6 +1043,10 @@ final class Renderer {
         c.setConstantValue(&water, type: .bool, index: 9)
         var kill = feats & 8 != 0
         c.setConstantValue(&kill, type: .bool, index: 10)
+        // Only the wet ground's pipelines differ by its parts; the noise map is everyone's.
+        let wetHere = lite && weatherOn && feats & 16 != 0 && rainCut & RainCut.none == 0
+        var wet = UInt32(wetHere ? rainCut | RainCut.ground : rainCut & RainCut.lattice)
+        if lite { c.setConstantValue(&wet, type: .uint, index: 11) }
         return c
     }
 
@@ -885,7 +1080,11 @@ final class Renderer {
 
     /// Off `lite` these are uniform tests: one pipeline as before. A blended draw and the mirror's
     /// small target hide nothing worth skipping, so they keep the discard and share a pipeline.
-    private func wornFeats(_ w: Want) -> UInt8 { lite ? (w.blend || w.mirror || !hsr ? w.feats | 8 : w.feats) : 15 }
+    private func wornFeats(_ w: Want) -> UInt8 {
+        let f = lite ? (w.blend || w.mirror || !hsr ? w.feats | 8 : w.feats) : 15
+        // There is no mirror in the mirror, and no wet ground in a build without it.
+        return w.mirror || rainCut & RainCut.none != 0 ? f & 15 : f
+    }
 
     private func key(_ w: Want) -> String {
         "\(w.mask)-\(w.gloss)-\(w.blend)-\(w.additive)-\(w.colorWrite)-\(w.mrt ?? settings.ao)-\(w.mirror ? 1 : settings.msaa)" + (lite ? "-f\(wornFeats(w))" : "") + (w.stamp ? "-own" : "")
@@ -1487,14 +1686,27 @@ final class Renderer {
     private var geoBuffers: [String: [GeoSlot?]] = [:]
     private var geoNow: [String: GeoSlot] = [:]
 
+    private static let MARKS: Set<String> = ["skid-marks", "wet-tracks", "turf-tracks"]
+
     private func uploadGeometries() {
         geoNow.removeAll(keepingCapacity: true)
         for (name, g) in geometries {
             let nv = g.positions.count / 3
-            let ni = g.indices.isEmpty ? nv : g.indices.count
+            // The tyre marks' pools without the marks that have faded out: blended at alpha 0, they draw
+            // nothing (11,520 triangles a pool), and with none left there is no draw.
+            var live = g.indices
+            if lite && cull && Renderer.MARKS.contains(name) {
+                live.removeAll(keepingCapacity: true)
+                for at in stride(from: 0, to: g.indices.count - 2, by: 3)
+                where g.alphas[Int(g.indices[at])] > 0 || g.alphas[Int(g.indices[at + 1])] > 0 || g.alphas[Int(g.indices[at + 2])] > 0 {
+                    live.append(g.indices[at]); live.append(g.indices[at + 1]); live.append(g.indices[at + 2])
+                }
+                if live.isEmpty { continue }
+            }
+            let ni = g.indices.isEmpty ? nv : live.count
             if nv == 0 || ni == 0 { continue }
-            // The tyre marks' pools with every mark faded out: blended at alpha 0, so nothing to draw.
-            if cull && (name == "skid-marks" || name == "wet-tracks") && g.alphas.allSatisfy({ $0 <= 0 }) { continue }
+            // Everywhere else a pool is skipped only whole, with every mark in it faded out.
+            if !lite && cull && (name == "skid-marks" || name == "wet-tracks") && g.alphas.allSatisfy({ $0 <= 0 }) { continue }
             let need = nv * 40 + ni * 4
             var ring = geoBuffers[name] ?? [nil, nil, nil]
             var slot = ring[frameSlot]
@@ -1515,7 +1727,7 @@ final class Renderer {
             if s.hasAlpha { g.alphas.withUnsafeBytes { (p + s.alpha).copyMemory(from: $0.baseAddress!, byteCount: nv * 4) } }
             let ix = (p + s.index).bindMemory(to: UInt32.self, capacity: ni)
             if g.indices.isEmpty { for k in 0..<ni { ix[k] = UInt32(k) } }
-            else { g.indices.withUnsafeBytes { (p + s.index).copyMemory(from: $0.baseAddress!, byteCount: ni * 4) } }
+            else { live.withUnsafeBytes { (p + s.index).copyMemory(from: $0.baseAddress!, byteCount: ni * 4) } }
             ring[frameSlot] = s
             geoBuffers[name] = ring
             geoNow[name] = s
@@ -1585,8 +1797,9 @@ final class Renderer {
             cb = queue.makeCommandBuffer()!
         }
         defer {
-            if passTime.on { cb.commit(); passTime.add("cpu encode", (CACurrentMediaTime() - began - waited) * 1000); passTime.note = "\(sent / 1000)k of \(whole / 1000)k triangles"; passTime.frame() }
+            if passTime.on { cb.commit(); passTime.add("cpu encode", (CACurrentMediaTime() - began - waited) * 1000); passTime.note = "\(sent / 1000)k of \(whole / 1000)k triangles, mirror \(mirrorSent / 1000)k"; passTime.frame() }
         }
+        sent = 0; whole = 0; mirrorSent = 0; tally = [:]
         ensureTargets(w: renderW, h: renderH, outW: target.width, outH: target.height)
         uploadInstances()
         uploadGeometries()
@@ -1625,10 +1838,14 @@ final class Renderer {
             // ones moved to the blended pass are in here as well.
             for (it, uu) in frameOpaque + frameTransparent where it.castOverride ?? (it.d.cast && !it.d.transparent) {
                 let side = shadowCullTest ?? it.d.shadowSide ?? it.d.side ?? 0
-                let runs = visible(it, uu, f.viewProj, sun: SIMD3(f.sunDir.x, f.sunDir.y, f.sunDir.z))
-                if let runs, runs.isEmpty { continue }
+                let sun = SIMD3(f.sunDir.x, f.sunDir.y, f.sunDir.z)
+                let runs = visible(it, uu, f.viewProj, sun: sun, .shadow, back: sun, side: side)
+                if let runs, runs.runs.isEmpty { continue }
+                let some = bodies(it, uu, f.viewProj, sun: sun)
+                if let some, some.isEmpty { continue }
+                if tricount { _ = count("shadow", it, runs, some) }
                 e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
-                drawOne(e, it, uu, runs)
+                drawOne(e, it, uu, runs, some)
             }
             e.endEncoding()
             passDone("shadow")
@@ -1637,10 +1854,16 @@ final class Renderer {
         // The wet ground's mirror (game/rain.js L315-400): the scene reflected in y = 0 at half size.
         var mirrored = false
         if let inputs, inputs.look.mirrorOn, let wuNow = wu, let maps {
-            encodeMirror(cb, f, wuNow, maps, sky: inputs.mirrorSky, w: renderW, h: renderH)
+            mirrorAge = mirrorAge == .max ? .max : mirrorAge + 1
+            if !lite || mirrorAge >= mirrorEvery {
+                if !lite || rainCut & RainCut.noMirror == 0 { encodeMirror(cb, f, wuNow, maps, sky: inputs.mirrorSky, w: renderW, h: renderH) }
+                if lite { layers?.drawWetTiles(cb, time: wuNow.rainGround.y) }
+                mirrorAge = 0
+            }
             passDone("mirror")
             mirrored = true
-        }
+        } else { mirrorAge = .max }
+        if lite && rainDry { wu?.rainGround.x = 0 }
 
         // The sharpen's own pass, where there is no composite to carry it: the frame drawn into a
         // texture of the drawable's size first (game/gpusharpen.js `begin`).
@@ -1705,14 +1928,17 @@ final class Renderer {
         bindBlankMaps(e)
         var current: MTLRenderPipelineState?
         var currentDepth: MTLDepthStencilState?
-        sent = 0; whole = 0
         for (it, u) in frameOpaque + frameTransparent {
-            let runs = visible(it, u, f.viewProj)
+            let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)
+            let runs = visible(it, u, f.viewProj, .main, back: SIMD3(f.cameraBack.x, f.cameraBack.y, f.cameraBack.z), side: side)
+            let some = bodies(it, u, f.viewProj)
             if passTime.on {
                 let n = it.geo == nil ? it.g.indices / 3 * (it.dynamic.flatMap { dynCounts[$0] } ?? max(1, it.d.instances)) : 0
-                whole += n; sent += runs.map { $0.reduce(0) { $0 + $1.count } / 3 } ?? n
+                whole += n; sent += some.map { $0.reduce(0) { $0 + $1.count } * it.g.indices / 3 } ?? runs.map { $0.runs.reduce(0) { $0 + $1.count } / 3 } ?? n
             }
-            if let runs, runs.isEmpty { continue }
+            if let runs, runs.runs.isEmpty { continue }
+            if let some, some.isEmpty { continue }
+            if tricount { _ = count("main", it, runs, some) }
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
             let pipe = try! self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats | (Item.kills(u) ? 8 : 0), blend: blended, additive: Renderer.additive(it, u), colorWrite: it.d.colorWrite != false, stamp: stamps(it))
@@ -1724,15 +1950,14 @@ final class Renderer {
                 : it.d.stencil == 1 ? (it.d.colorWrite == false ? ghostMask : ghostStamp)
                 : it.d.depthTest == false ? depthOff : writes ? depthWrite : depthRead
             if currentDepth !== depth { e.setDepthStencilState(depth); currentDepth = depth }
-            let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)
             e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
             e.setFragmentBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 1)
             if let m = it.map { e.setFragmentTexture(m.texture, index: 2); e.setFragmentSamplerState(m.sampler, index: 0) }
             if let m = it.alphaMap { e.setFragmentTexture(m.texture, index: 3); e.setFragmentSamplerState(m.sampler, index: 1) }
-            drawOne(e, it, uu, runs)
+            drawOne(e, it, uu, runs, some)
         }
         if let inputs, let layers, var w = wu, let maps {
-            layers.draw(e, wu: &w, look: inputs.look, bolt: inputs.bolt, wet: maps.wet, depth: depthRead)
+            layers.draw(e, wu: &w, look: inputs.look, bolt: inputs.bolt, wet: maps.wet, depth: depthRead, few: lite && fewRain ? frameSlot : nil)
         }
         e.endEncoding()
         passDone("main")
@@ -1799,7 +2024,7 @@ final class Renderer {
             }
 
             // While the glass is wet the frame ends in a target of the lens's own (main.js L809-817).
-            let lens = inputs?.look.lensOn == true && wu != nil ? layers : nil
+            let lens = inputs?.look.lensOn == true && lensShown && wu != nil ? layers : nil
             let finished = lens?.ensureLensSource(w: target.width, h: target.height, color: Renderer.colorFormat) ?? target
             let cp = MTLRenderPassDescriptor()
             cp.colorAttachments[0].texture = finished
@@ -1872,6 +2097,7 @@ final class Renderer {
             return u
         }
         frameOpaque = opaque.compactMap { $0.hiddenIn & vbit != 0 ? nil : ($0, swaying($0)) }
+        if !hideNamed.isEmpty { frameOpaque.removeAll { it in hideNamed.contains { it.0.d.name.contains($0) } } }
         var tr: [(Item, DrawU, Float, Float, Int)] = transparent.filter { $0.hiddenIn & vbit == 0 }.map { it in
             let w = it.u.world.columns.3
             let p = vp * SIMD4(w.x, w.y, w.z, 1)
@@ -1985,7 +2211,7 @@ final class Renderer {
     private var topIndex: [String: Int] = [:]
     private var breaches: Set<String> = []
     private var lastAlphas: (String, MTLBuffer)?
-    private func check(_ it: Item, _ u: DrawU, _ runs: [Tiles.Run]?) {
+    private func check(_ it: Item, _ u: DrawU, _ runs: Tiles?) {
         func need(_ what: String, _ b: MTLBuffer, _ offset: Int, _ bytes: Int) {
             guard offset + bytes > b.length, breaches.insert("\(it.order) \(what)").inserted else { return }
             print("[breach] \(it.d.name) order \(it.order): \(what) reads \(offset)+\(bytes) of \(b.length) (\(b.label ?? "-")) flags \(u.flags) mask \(it.mask) gloss \(it.gloss)")
@@ -2060,10 +2286,10 @@ final class Renderer {
             if let l = it.lit { need("lit", l, 0, (u.flags & 524288 != 0 ? instances : n) * 16) }
             else if breaches.insert("\(it.order) lit").inserted { print("[breach] \(it.d.name): a switched light with no anchors") }
         }
-        if let runs, let t = tiles[it.order] { for r in runs { need("tile", t.index, t.offset + r.start * 4, r.count * 4) } }
+        if let t = runs { for r in t.runs { need("tile", t.index, t.offset + r.start * 4, r.count * 4) } }
     }
 
-    private func drawOne(_ e: MTLRenderCommandEncoder, _ it: Item, _ u: DrawU, _ runs: [Tiles.Run]? = nil) {
+    private func drawOne(_ e: MTLRenderCommandEncoder, _ it: Item, _ u: DrawU, _ runs: Tiles? = nil, _ some: [Range<Int>]? = nil) {
         let blob = it.blob
         var uu = u
         if Renderer.checkDraws { check(it, u, runs) }
@@ -2117,10 +2343,17 @@ final class Renderer {
         e.setVertexBuffer(blob, offset: it.g.uv ?? 0, index: 8)
         if it.dynamic == nil { e.setVertexBuffer(blob, offset: 0, index: 9) }
         bindUnread(e, uu.flags, count: max(it.g.vertices, instanceCount))
-        if let runs, let t = tiles[it.order] {
-            for r in runs {
+        if let t = runs {
+            for r in t.runs {
                 e.drawIndexedPrimitives(type: .triangle, indexCount: r.count, indexType: .uint32,
                                         indexBuffer: t.index, indexBufferOffset: t.offset + r.start * 4, instanceCount: 1)
+            }
+            return
+        }
+        if let some {
+            for r in some {
+                e.drawIndexedPrimitives(type: .triangle, indexCount: it.g.indices, indexType: .uint32, indexBuffer: blob,
+                                        indexBufferOffset: it.g.index, instanceCount: r.count, baseVertex: 0, baseInstance: r.lowerBound)
             }
             return
         }
@@ -2315,6 +2548,10 @@ final class Renderer {
         e.setFragmentTexture(mirror ?? layers.blank, index: 6)
         e.setFragmentTexture(maps?.tracks ?? layers.blank, index: 7)
         e.setFragmentTexture(maps?.trail ?? layers.blank, index: 10)
+        if lite {
+            e.setFragmentTexture(mirror == nil ? layers.blank : layers.mirrorBlurred ?? layers.blank, index: 13)
+            e.setFragmentTexture(mirror == nil ? layers.blank : layers.ripples ?? layers.blank, index: 11)
+        }
     }
 
     /// The mirror (rain.js L437-455): the frame's draws from `Rain.mirrorCamera`, into a target half
@@ -2375,9 +2612,16 @@ final class Renderer {
         var currentDepth: MTLDepthStencilState?
         for (it, u) in frameOpaque + frameTransparent {
             if it.d.stencil != nil || it.d.colorWrite == false { continue }
+            // Tyre marks lie flat, facing up: the mirror looks from under the street.
+            if lite && faces, let g = it.geo, Renderer.MARKS.contains(g), (it.d.side ?? (it.d.doubleSided ? 2 : 0)) == 0 { continue }
             if u.flags & (32 | 128 | 131072 | 524288) != 0 { continue }
-            let runs = visible(it, u, mf.viewProj)
-            if let runs, runs.isEmpty { continue }
+            if lite && !riverMirrored && it.d.name == "river-shell" { continue }
+            let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)
+            let runs = visible(it, u, mf.viewProj, .mirror, back: SIMD3(mf.cameraBack.x, mf.cameraBack.y, mf.cameraBack.z), side: side)
+            if let runs, runs.runs.isEmpty { continue }
+            let some = bodies(it, u, mf.viewProj, mirror: true)
+            if let some, some.isEmpty { continue }
+            if passTime.on || tricount { mirrorSent += count("mirror", it, runs, some) }
             var uu = u
             let blended = it.d.transparent || u.flags & Renderer.FADED != 0
             guard let pipe = try? self.pipe(mask: it.mask, gloss: it.gloss, feats: it.feats, blend: blended, additive: it.d.blending == 2, mrt: false, mirror: true) else { continue }
@@ -2385,12 +2629,11 @@ final class Renderer {
             let writes = u.flags & Renderer.FADED != 0 ? false : it.d.depthWrite ?? !it.d.transparent
             let ds: MTLDepthStencilState = it.d.depthTest == false ? depthOff : writes ? depthWrite : depthRead
             if currentDepth !== ds { e.setDepthStencilState(ds); currentDepth = ds }
-            let side = it.d.side ?? (it.d.doubleSided ? 2 : 0)
             e.setCullMode(side == 2 ? .none : side == 1 ? .front : .back)
             e.setFragmentBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 1)
             if let m = it.map { e.setFragmentTexture(m.texture, index: 2); e.setFragmentSamplerState(m.sampler, index: 0) }
             if let m = it.alphaMap { e.setFragmentTexture(m.texture, index: 3); e.setFragmentSamplerState(m.sampler, index: 1) }
-            drawOne(e, it, uu, runs)
+            drawOne(e, it, uu, runs, some)
         }
         e.endEncoding()
     }
@@ -2405,7 +2648,10 @@ final class Renderer {
         let tex = device.makeTexture(descriptor: td)!
         let buf = device.makeBuffer(length: width * height * 4, options: .storageModeShared)!
         let cb = queue.makeCommandBuffer()!
+        facedNow = true
         encode(cb, target: tex, renderW: width, renderH: height)
+        facedNow = false
+        if tricount { printTally() }
         let b = cb.makeBlitCommandEncoder()!
         b.copy(from: tex, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(), sourceSize: MTLSize(width: width, height: height, depth: 1),
                to: buf, destinationOffset: 0, destinationBytesPerRow: width * 4, destinationBytesPerImage: width * height * 4)
@@ -2592,7 +2838,11 @@ final class Renderer {
     /// The least time a frame stays on screen (App.swift `holdFor`); 0 is none.
     var holdFor = 0.0
     /// When a refresh of the screen was, and how long one lasts, for the log's `held`.
-    func refresh(at t: CFTimeInterval, every d: CFTimeInterval) { stats.refresh(at: t, every: d) }
+    func refresh(at t: CFTimeInterval, every d: CFTimeInterval) { stats.refresh(at: t, every: d); linkAt = t; linkEvery = d }
+    private var linkAt = 0.0, linkEvery = 0.0
+    /// Chooses each frame's refresh on the 2017 Apple TV's 30 (FramePacer.swift); nil everywhere else.
+    /// `-pace min` never paces and leaves this to keep the times, for a before and after.
+    var pacer: FramePacer?
 
     /// `print`: through the front page's ink on the way (Render/Print.metal). The pipeline is built by the
     /// first photo, and a frame it cannot be built for is shown as it is.
@@ -2607,6 +2857,7 @@ final class Renderer {
 
     func frame(layer: CAMetalLayer, print: Bool = false) {
         recover()
+        takeFaced()
         guard inFlight.wait(timeout: .now() + 0.1) == .success else { faults.waited(); return }
         if let req = stillRequest {
             stillRequest = nil
@@ -2647,7 +2898,21 @@ final class Renderer {
         // have both. So nothing is held here, and `held` is worked out from when the GPU finished.
         cb.present(drawable)
         #else
-        if holdFor > 0 { cb.present(drawable, afterMinimumDuration: holdFor) } else { cb.present(drawable) }
+        if holdFor > 0, linkEvery > 0, let pacer {
+            // Paced: presented once the GPU is done, as only then is it known which refresh it can make. Not in
+            // the wet or the snow: they take the GPU all of a frame's time, and pacing needs some over.
+            let spare = weather.map { !$0.look.mirrorOn && $0.look.snow.uSnow.x <= 0 } ?? true
+            let plan = Kept(pacer.plan(link: linkAt, every: linkEvery, now: CACurrentMediaTime(), spare: spare))
+            if !plan.frame.paced { cb.present(drawable, afterMinimumDuration: holdFor) }
+            cb.addCompletedHandler { _ in
+                let given = pacer.finish(plan.frame, now: CACurrentMediaTime())
+                plan.frame = given.frame
+                if given.frame.paced { drawable.present(at: given.at) }
+            }
+            #if os(tvOS)
+            drawable.addPresentedHandler { pacer.shown(plan.frame, at: $0.presentedTime) }
+            #endif
+        } else if holdFor > 0 { cb.present(drawable, afterMinimumDuration: holdFor) } else { cb.present(drawable) }
         #if os(tvOS)
         drawable.addPresentedHandler { stats.shown(at: $0.presentedTime) }
         #endif
@@ -2662,6 +2927,10 @@ final class Renderer {
         }
         cb.commit()
     }
+
+    /// A frame's times on their way from the GPU's handler to the screen's: the first is always done before
+    /// the second can start, so nothing locks it.
+    private final class Kept { var frame: FramePacer.Frame; init(_ f: FramePacer.Frame) { frame = f } }
 
     /// A frame's command buffer, which can say which pass failed (`FrameFaults`).
     private func commandBuffer() -> MTLCommandBuffer {
