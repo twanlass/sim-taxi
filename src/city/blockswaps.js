@@ -3,7 +3,7 @@
 //
 // Blocks are named by column A.. (`bi`) and row 1.. (`bj`), so E3 is bi 4, bj 2. A structure is a name
 // from `STRUCTURES` (city/lots/structures.js), and `hood` is the kit (`KITS`, kits.js) its row of
-// houses comes from. Keyed by seed because a block's name only means something in one city.
+// houses comes from. `homes` is a row of houses with no structure, built by city/brownstones.js. Keyed by seed because a block's name only means something in one city.
 //
 // The block's own lots are still split and drawn, then thrown away (`ghost` in city/buildings.js), so
 // a swap moves no other building in the city.
@@ -17,6 +17,8 @@ import { policeStationParts } from './policestation.js';
 export const BLOCK_SWAPS = {
   296: {
     E3: { structure: 'church', hood: 'mision' },
+    // Across from the skatepark, on the Y's curve (Tyler, 2027-01-01: "Place once by the skate park to start").
+    E5: { homes: 'brownstones' },
   },
 };
 
