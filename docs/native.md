@@ -3340,7 +3340,8 @@ already has a `DRIFT_LEAD` of its own. All 18 scripts of `tools/freetrace.mjs` m
 **compiled on Linux** (below), not yet on a phone.
 
 Since: a tap is under 0.12s (`driftHoldMin`, was 0.2), and a drift kick flies off a bridge on the gas as well
-as on Loco (`kickInHand`, `onPedal`), both as the web.
+as on Loco (`kickInHand`, `onPedal`), both as the web. And a drift ends by itself after 3.5 s, kicks as the brake is let go (`paidLetGo`) (`driftHoldMax`,
+`pressSpent`) and kicks at one speed (`DRIFT_KICK`), the wheels' charge and the chain only holding it longer.
 
 ## Timed shifts and the one Play (port of #988)
 

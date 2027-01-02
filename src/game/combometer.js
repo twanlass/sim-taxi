@@ -27,8 +27,7 @@
 //           more here, since otherwise a long clean run multiplies without limit.
 //
 // Steps are in halves, priced against how hard each move is to land: an overtake or a bootleg is a
-// half, a drift kick a half per chain tier (DRIFT_CHAIN in sim/traffic.js, so a full chain of three
-// is +3 on its own), Stuntman — smashing through a roadworks barricade — a whole step, and the bridge launch — a drift kick still being carried over an arch heading
+// half, a drift kick a half per level of the chrome wheels' sparks, nothing before the first (`driftLevel`), Stuntman — smashing through a roadworks barricade — a whole step, and the bridge launch — a drift kick still being carried over an arch heading
 // straight on — is the jackpot at +2. A fare is ~$11–23, so ×5 is the most one ride can be worth.
 //
 // Pure bookkeeping: main.js tells it what was landed and what hurt, and the fare loop asks it for
@@ -39,7 +38,7 @@ export const COMBO_MAX = 5;
 export const COMBO_STEPS = {
   overtake: { label: 'Overtake', step: 0.5 },
   uturn: { label: 'U-Turn', step: 0.5 },
-  // By chain tier, 1-based.
+  // By level, 1-based (`driftLevel`).
   drift: { label: ['Drift', 'Drift ×2', 'Drift ×3'], step: [0.5, 1, 1.5] },
   launch: { label: 'Big Air', step: 2 },
   // Jumping the drawbridge while its leaves are rising (game/drawbridge.js). A step over Big Air:
@@ -89,6 +88,13 @@ export const COMBO_STEPS = {
 export function comboScope(params) {
   return params.get('combo') === 'run' ? 'run' : 'meter';
 }
+
+/**
+ * What a drift kick is worth on the meter: orange 1, blue 2, pink 3, and 0 for one let go before the sparks
+ * (Tyler, 2027-01-02: "start the multiplier when orange shows and go up from there"). Where nothing charges
+ * (the lane drift, `?driftboost=classic` on stock wheels) it is the drift's place in its chain, as it was.
+ */
+export const driftLevel = ({ driftTier, kickCharge, kickPlain }) => (kickCharge == null || kickPlain ? Math.max(1, driftTier ?? 1) : kickCharge);
 
 /** A combo's label and step; `tier` only matters for the drift. */
 export function comboValue(key, tier = 1) {

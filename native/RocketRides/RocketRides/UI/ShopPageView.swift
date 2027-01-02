@@ -24,7 +24,7 @@ struct ShopPage {
     /// By part.
     static let ALL: [String: ShopPage] = [
         "tyres": ShopPage(clip: "hud/drift-boost.webp", headline: "NEW MOVE: DRIFT BOOST", line: "Your new *Chromies* do more than shine.",
-                          steps: ["Brake into a corner", "Slide it round", "Hit the gas for a *boost*"], at: [0.35, 0.8, 1.65], spoken: "New move: drift boost."),
+                          steps: ["Brake into a corner", "Slide it round", "Let go for a *boost*"], at: [0.35, 0.8, 1.65], spoken: "New move: drift boost."),
         "oil": ShopPage(clip: "hud/oil-slick.webp", headline: "NEW ITEM: OIL SLICK", line: "One use. Save it for a cop on your tail.",
                         steps: ["\(TAP) the oil button", "Oil pours out behind you", "Cops spin out"], at: [0.3, 0.95, 1.6], spoken: "New item: oil slick."),
         "siren": ShopPage(clip: "hud/fake-siren.webp", headline: "NEW ITEM: FAKE BACON", line: "One use. You look like a cop for 10 seconds.",

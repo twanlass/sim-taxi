@@ -1765,8 +1765,8 @@ puts back the dark blurred well and the NES B and A discs.
   met within 37° of straight along it is slid along; a harder one ends the drift unpaid.
   - **Which thumb lands first does not matter.** A brake up to 0.45s ahead of the stick (`DRIFT_LEAD`)
     is the same move, and the speed it had cost is given back.
-  - **Gas pays.** Held past 0.12s (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) and then back on the
-    gas it kicks, **on the garage's [chrome wheels](#parts-on-the-street) only**, once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`), counted from the start of
+  - **Letting go pays.** Held past 0.12s (`DRIFT_HOLD_MIN`, the 🎛 panel's *Drift hold*) it kicks the moment the
+    brake comes up, gas or no gas (Tyler, 2027-01-02: "the boost needs to activate when you let go"; it used to wait for the gas), **on the garage's [chrome wheels](#parts-on-the-street) only**, once the nose has come round 30° (`DRIFT_HOLD_KICK_DEG`), counted from the start of
     the corner rather than from the brake (`cornerSwept`).
   - **A tap is a brake.** Let go inside 0.12s (0.2s until Tyler, 2026-12-26: "activating a drift
     boost is a little harder now"), the slide ends at once, the gas after it pays nothing,
@@ -1797,10 +1797,18 @@ puts back the dark blurred well and the NES B and A discs.
   [Big Air off an arch](river.md#the-drift-launch), which a kick is what carries (or the rocket engine). The drawbridge and the parked ramp
   trucks fly without one. `taxi.plainDrifts` counts these, so a thrill seeker who asked for a drift takes one as
   landed. `?driftboost=classic` pays the kick to every taxi, as does `?garage=classic`, which has no shop.
-- **The kick** comes out at `DRIFT_CHAIN.exit` times the Loco top (1.4×, 33.9 u/s) for its
-  carry. It is the game's drift reward, tiers and all: start the next drift within 2.5s of the kick
+- **A drift lasts 3.5 s at most** (`DRIFT_HOLD_MAX`, the 🎛 panel's *Longest drift*; Tyler, 2027-01-02: "have a
+  max drift hold. Right now you can drift forever lol"). Then the tires bite by themselves and the slide pays what
+  it had earned, with the thumb still on the brake. That press is spent: it does not cut the kick short and cannot
+  start another slide, and once the kick is over it is a brake again. Without the chrome wheels there is no kick, so
+  the car just brakes. A half turn starts the clock over.
+- **The kick** comes out at `DRIFT_KICK` times the Loco top (1.2×, 29 u/s) for its carry, and it is that
+  speed every time (Tyler, 2027-01-02: "tune down the boost. It's too much and hard to steer", "make each level just
+  increase how long the effect lasts, not ramp up the velocity"). It used to climb with the chain and the
+  wheels' charge, from 34 to 50 u/s, and the turning circle grows with the square of the speed. Start
+  the next drift within 2.5s of the kick
   ending (a brake press mid-kick ends the kick and starts the next slide) and it comes out a tier
-  harder (1.55×, 1.7×); a wall or a drift that runs out breaks the chain. It reuses `taxi.drifts`, so
+  longer (0.6, 0.75, 0.9 s); a wall or a drift that runs out breaks the chain. It reuses `taxi.drifts`, so
   the bark of fire, the combo and the violet flame are the lane drift's own. With the tank
   bottomless the kick's fuel refund goes nowhere and its sparks into the gauge are skipped; under
   `?fuel=limited` it refunds a sixth, a ninth, a twelfth, as the game's does. `?driftkick=classic`
@@ -3122,8 +3130,8 @@ charge rolls the digits down.
 
 Every combo the taxi lands on a job steps a multiplier up, and the drop-off pays the fare at it
 (`game/combometer.js`, Tyler's idea after the Duolingo combo streak). It starts each ride at ×1: an
-overtake or a bootleg U-turn +0.5, a drift kick +0.5 per chain tier (so a full chain of three is
-+3), **Stuntman** +1, the bridge launch +2, **Mega Air** (jumping the rising drawbridge,
+overtake or a bootleg U-turn +0.5, a drift kick +0.5, +1 or +1.5 at the
+chrome wheels' orange, blue or pink sparks, and nothing before them (`driftLevel`), **Stuntman** +1, the bridge launch +2, **Mega Air** (jumping the rising drawbridge,
 [river.md](river.md#jumping-it-mega-air)) +3, **Crushin' It** +1 and **Pile-Up** +0.5 a car, **Return to Sender** and
 **Hot Diggity** +0.5, capped at ×5.
 
@@ -6309,10 +6317,10 @@ bridge or a [ramp truck](traffic.md#the-parked-ramp-trucks), gets the whole kick
 it, and only when taken faster than cruise. In a mode where the route steers, it is the kick's fuel instead.
 
 **The chrome wheels** (`tyres`) turn the handbrake drift into a power slide. They are the only wheels whose drift pays a
-[kick](#steering) when the gas goes back down (Tyler, 2026-12-28; every taxi's paid one before), and a brake held on through the slide keeps charging it
-(`DRIFT_CHARGE`, `game/freedrive.js`): plain sparks off the rear wheels, then blue at 0.25 s, orange at
+[kick](#steering) when the brake is let go (Tyler, 2026-12-28; every taxi's paid one before), and a brake held on through the slide keeps charging it
+(`DRIFT_CHARGE`, `game/freedrive.js`): nothing at first, then sparks off the rear wheels: orange at 0.25 s, blue at
 0.5 s and pink at 0.8 s, thicker each time with a pop as each lands and a flare of the same colour at each wheel (`game/slidesparks.js`). The kick it
-pays lasts 1.4, 1.9 or 2.5 times as long and is 15, 30 or 50% further over the Loco top, and goes off in
+pays lasts 1.6, 2.3 or 3 times as long (0.6 s with no charge, then 1, 1.4 and 1.8 s) at the same speed, and goes off in
 the colour it had reached. Only a car really going sideways charges, so a brake held down a straight earns
 nothing, and a full charge is about all one corner holds: it is a wide slide, and the far kerb is what it
 risks. Joystick mode only, like the handbrake drift. The wheels used to be grip and a tighter circle.

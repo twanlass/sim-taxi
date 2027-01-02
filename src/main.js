@@ -25,7 +25,7 @@ import { findZFighting, describeZFighting } from './util/zfight.js';
 import { createScene, sinkShadowCaster, setHazeTop, HAZE_TOP } from './game/scene.js';
 import { createRain, GRIP } from './game/rain.js';
 import { createStorm } from './game/storm.js';
-import { createComboMeter, comboScope, comboValue, formatMult } from './game/combometer.js';
+import { createComboMeter, comboScope, comboValue, driftLevel, formatMult } from './game/combometer.js';
 import { createSquall, RAMP, RAMP_CLASSIC, CELL_EDGE } from './game/squall.js';
 import { createLightning } from './game/lightning.js';
 import { createSnow, GRIP as SNOW_GRIP, SNOW_DARK, SNOW_HAZE, SNOW_ROUTE_OPACITY } from './game/snow.js';
@@ -4640,7 +4640,7 @@ traffic.onTaxiLand(({ x, z, yaw, v, deck, big, kind }) => {
   // The rear spoiler (shop part `spoiler`): it comes down going, on the drift's first kick. Steered by the
   // route there is no kick to hand it, and Loco fuel is what buys speed.
   const kick = wornParts.spoiler > 0 && !fares.state.gameOver && !traffic.taxi.crashed
-    ? landingKick({ v, big }, boostCruise(), SPEED) : null;
+    ? landingKick({ v, big }, freeDrive?.tune.loco ?? boostCruise(), SPEED) : null;
   if (kick && freeDrive && !botSteers) {
     freeDrive.kick(kick.seconds, kick.speed);
     traffic.taxi.v = Math.max(traffic.taxi.v, kick.speed);
@@ -12798,7 +12798,10 @@ function tick() {
         onArrive: () => boost.topUp(fuel),
       });
       haptic('drift-kick');
-      landCombo('drift', car.driftTier);
+      const level = driftLevel(car);
+      // Short of the sparks it pays the meter nothing, but a thrill seeker who asked for a drift has had one.
+      if (level) landCombo('drift', level);
+      else if (fares.job()) fares.moveLanded('drift');
       // Harder up a chain, as the plume is (`locoFlame` below): the tier has to be felt, since
       // nothing writes it on screen.
       controller.kickShake((0.5 + 0.12 * (car.kickCharge ?? 0)) * DRIFT_CHAIN.flame[tier]);
