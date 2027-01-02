@@ -3503,6 +3503,10 @@ flies without. Traced: `ambienttrace airtrails`, 480 samples, the same to the la
 garage's parts. `LocoFlame` has the blue plume, and `GasBoostArc` in `UI/ControlsView.swift` is the fuel arc as its
 clock: the app had never drawn that arc, its tank being bottomless. `?gasboost=classic` is not here.
 
+The free oil slick one stop in three deals (game/gascard.js) is `GasCard` beside it in `Game/Upgrades.swift`, dealt from
+the `gasBoost` hook in `Game.swift` and drawn by `GasCardView` in `UI/GarageMenuView.swift` out of the garage's own card art.
+`-gascard always` deals one at every stop.
+
 **Proof**: `tools/errandtrace` from the gas station's kerb, compiled in the cloud: the lot, the traffic, the
 charge and the events match the web to 1e-9 up to the depot's visit. That visit now starts 0.17 off the web's, which
 it did before this: the start pose has moved on the web since the app's data was baked. **Uncompiled**: `Game.swift`

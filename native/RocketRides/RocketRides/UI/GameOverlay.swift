@@ -77,6 +77,7 @@ struct GameOverlay: View {
                     RideChipView(model: model, layout: layout).away(model.stripsUp)
                     if LoadDiscs.on { LoadDiscsView(model: model, layout: layout).away(model.stripsUp) } else { CargoDock(model: model, layout: layout).away(model.stripsUp) }
                     ItemSlotView(model: model, controls: controls, layout: layout).away(model.stripsUp)
+                    GasCardView(live: model.gasCardLive).opacity(model.replaying || model.gameOver ? 0 : 1).away(model.stripsUp)
                     #if os(iOS)
                     ControlsTouchLayer(layout: layout, live: controlsLive, shop: model.shopUp ? ShopButton.rect(layout) : nil,
                                        item: model.item.id.flatMap { partOf($0) }?.tap == true && model.item.left == nil ? layout.itemHit : nil,

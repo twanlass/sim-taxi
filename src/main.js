@@ -202,6 +202,7 @@ import { headlineFor, CLOSE as CLOSE_MISS } from './game/headlines.js';
 import { createPrinter, loadPressFonts } from './game/newsprint.js';
 import { createShiftStrips, freshFor } from './game/shiftstrips.js';
 import { createEventPrize, prizeHop } from './game/eventprize.js';
+import { createGasCard, gasCardDue } from './game/gascard.js';
 import { initGameCenter, submitArcadeScore } from './util/gamecenter.js';
 import { createSnapshot, PHOTO, STILL_ASPECT } from './game/polaroid.js';
 import { createSpotter, createShelf, createReel, wreckMoment, END_HOLD } from './game/highlights.js';
@@ -2259,6 +2260,20 @@ const burgerRun = driveThru
 // under `?gasboost=classic` 2.4s there is the pour's own length from empty (half a tank a second,
 // `POUR_RATE` in boost.js) plus a beat, so the dial is full before the car pulls away. By default there is
 // no pour to wait for: the whole visit is 2 to 3 seconds (`GAS_RUSH`).
+// Some stops deal a free oil slick as well (game/gascard.js), into an empty item slot and with nothing stopped for it.
+const gasCardRng = makeRng(runSeed + 7451);
+const gasCard = gasBoost && garageShopOn && !shot ? createGasCard({
+  taxiAt: () => projectToScreen(traffic.taxiGroup.position.x, 1.2, traffic.taxiGroup.position.z),
+  slotAt: () => itemSlot.middle(),
+  onTurn: () => haptic('card'),
+  onLand: (id) => {
+    // Something else may have been fitted on the way: what is carried is never knocked off for a free one.
+    if (fares.state.gameOver || itemOn(wornParts)) return;
+    garageParts.fit([id]);
+    wearParts();
+    haptic('fit');
+  },
+}) : null;
 const GAS_ENTER_CHANCE = 0.2;
 const GAS_DWELL = 4.0;
 const GAS_TAXI_DWELL = gasBoost ? GAS_RUSH_DWELL : 2.4;
@@ -2305,6 +2320,7 @@ const gasRun = gasLot
         popEarning(-fares.charge(GAS_BOOST_PRICE));
         popLabel('Turbo gas!');
         haptic('burger');
+        if (gasCard && !gasCard.isUp() && gasCardDue(gasCardRng, itemOn(wornParts), window.location.search)) gasCard.deal();
         return;
       }
       const missing = Math.min(tankMissing(), money / GAS_PRICE);
@@ -11825,6 +11841,7 @@ function resetRun({ toTitle = false } = {}) {
   letterHunt?.reset();
   eventPaper = null;
   eventPrize?.reset();
+  gasCard?.reset();
   prizeLesson?.close();
   prizeLesson = null;
   prizePose = null;
@@ -12510,6 +12527,10 @@ function tick() {
   const bottomless = steerOn && !fuelLimited;
   if (bottomless) boost.state.fuel = BOOST_DURATION;
   tickGasBoost(dt);
+  if (gasCard?.isUp()) {
+    // The end of the shift stands the city still under it, so it is in hand before that rather than hung in the air.
+    if (fares.state.gameOver) gasCard.reset(); else if (shiftDone?.isUp()) gasCard.finish(); else gasCard.update(dt);
+  }
   document.body.classList.toggle('fuel-bottomless', bottomless);
   boost.setTrickle(!combinedGas());
   // The tank running dry under a held pill drops the car from Loco to gas speed (`combinedGas`);
@@ -15213,6 +15234,7 @@ window.__taxi = {
   },
   shiftStrips,
   eventPrize,
+  gasCard,
   /** The polaroid's print as it stands, for tools/smoke.mjs: which grab it came from, or -1. */
   photoRank: () => snapshot?.rank() ?? -1,
   /** The closing iris: ms into its beat, or -1 when it is not up (`?iris=classic`, or no ending yet). */

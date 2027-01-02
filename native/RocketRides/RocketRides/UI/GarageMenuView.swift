@@ -84,7 +84,7 @@ private enum CardArt {
             draw(c)
         }
     }
-    static func front(_ row: GarageRow, _ price: String, poor: Bool, _ scale: CGFloat) -> CGImage? {
+    static func front(_ row: GarageRow, _ price: String?, poor: Bool, _ scale: CGFloat) -> CGImage? {
         card(scale) { c in
             let mid = GarageDeck.CARD.w / 2
             let art = CGRect(x: 9, y: 9, width: 240, height: 240)
@@ -106,7 +106,8 @@ private enum CardArt {
             for (i, line) in row.does.enumerated() {
                 text(line.trimmingCharacters(in: .whitespaces), 20, Ink.soft, x: mid, top: 293 + CGFloat(i) * 26, line: 26, weight: 500)
             }
-            // The price tag, hung off the corner of the picture.
+            // The price tag, hung off the corner of the picture. One that was given has none.
+            guard let price else { return }
             c.translateBy(x: 141 + 66, y: 18 + 31)
             c.rotate(by: 4 * .pi / 180)
             c.translateBy(x: -66, y: -31)
@@ -212,6 +213,65 @@ private func depth(_ far: CGFloat) -> CATransform3D {
     var t = CATransform3DIdentity
     t.m34 = -1 / far
     return t
+}
+
+/// The card a gas stop deals on its way to the item slot (game/gascard.js): `GasCard` says where, this draws it.
+struct GasCardView: View {
+    @ObservedObject var live: GasCardLive
+    var body: some View { GasCardLayers(pose: live.pose).allowsHitTesting(false).accessibilityHidden(true) }
+}
+private struct GasCardLayers: UIViewRepresentable {
+    let pose: GasCard.Pose?
+    func makeUIView(context: Context) -> GasCardSheet { GasCardSheet() }
+    func updateUIView(_ view: GasCardSheet, context: Context) { view.show(pose) }
+}
+private final class GasCardSheet: UIView {
+    /// Painted the first time one is dealt and kept: it is the same card every time.
+    private var made: (root: CALayer, front: CALayer, back: CALayer, foil: FoilBack?)?
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private func make() -> (root: CALayer, front: CALayer, back: CALayer, foil: FoilBack?) {
+        // Never drawn past half its size on a phone, so this is already sharper than the screen.
+        let scale: CGFloat = 2
+        let size = CGSize(width: GarageDeck.CARD.w + 2 * CardArt.MARGIN, height: GarageDeck.CARD.h + 2 * CardArt.MARGIN)
+        let part = partOf(GasCard.ID)
+        let row = GarageRow(id: GasCard.ID, name: part?.name ?? "", does: part?.does ?? [], price: nil)
+        let root = CALayer(), back = plain(size)
+        root.bounds.size = size
+        let front = plain(size, CardArt.front(row, nil, poor: false, scale))
+        var foil: FoilBack?
+        if GarageDeck.FOIL_BACK {
+            let f = FoilBack(scale)
+            f.layer.position = CGPoint(x: CardArt.MARGIN + 8, y: CardArt.MARGIN + 8)
+            back.addSublayer(f.layer)
+            foil = f
+        }
+        back.addSublayer(plain(size, CardArt.back(scale)))
+        root.addSublayer(back)
+        root.addSublayer(front)
+        layer.addSublayer(root)
+        return (root, front, back, foil)
+    }
+    func show(_ pose: GasCard.Pose?) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let pose else { made?.root.isHidden = true; return }
+        let card = made ?? make()
+        made = card
+        card.root.isHidden = false
+        card.front.isHidden = pose.flip < 0
+        card.back.isHidden = pose.flip >= 0
+        if pose.flip < 0 { card.foil?.aim(pose.shine.x, pose.shine.y) }
+        card.root.position = CGPoint(x: pose.x, y: pose.y)
+        card.root.setAffineTransform(CGAffineTransform(rotationAngle: CGFloat(pose.r * .pi / 180))
+            .scaledBy(x: CGFloat(pose.s * max(0.02, abs(pose.flip))), y: CGFloat(pose.s)))
+    }
 }
 
 /// A card's layers: its front, and its back while it has one to show.
