@@ -193,6 +193,9 @@ export const PALETTE = {
   brick: '#A06A57',
   glass: '#7B93A8',
   slate: '#767B85',
+  // The brownstones (city/brownstones.js), a brown a house from the +X end of the row. Not in BUILDING_COLORS:
+  // the generator never draws one.
+  brownstone: ['#9C6450', '#B08566', '#8A5547'],
   roof: '#565A61',
   rooftop: '#6B6F76',
 

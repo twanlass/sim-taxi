@@ -98,6 +98,13 @@ square (25 blocks); the extra row is what stops the river costing the map a stre
 block's own lots are still drawn and then thrown away, the way the roadside block's are, so a swap
 moves nothing else. Only an ordinary built block can take one; `planSwaps` throws on any other.
 
+E5, across from the skatepark, has a pair of **brownstones** (`homes` in `BLOCK_SWAPS`, `city/brownstones.js`; Tyler,
+2027-01-01: "Place once by the skate park to start"). They are background buildings, so the windows, frames and roof are
+the generator's own (`facadeQuads`, `windowFrames`, `lippedCap`), about 300 triangles a house, and the row adds a stoop, a
+deep cornice and a brown a house (`PALETTE.brownstone`). `planRow` fits the row to the block's **drawn** kerb (`kerbOf`) and keeps
+the walk every building keeps: E5's corner is cut by the Y's curve, and a row fitted to `bounds` stood 1.4 out over
+it. A square block holds three, E5 two. The pigeon keeper has the end house's roof ([below](#the-pigeon-keeper)).
+
 Two blocks can trade buildings (`BLOCK_TRADES`; Tyler, 2026-12-30: "Swap these two buildings (this way the cop car at
 the donut shop is visible)"). On 296 B3 and C3 do: the donut shop was behind the L train on C3, with its cruiser out of
 sight, and the three buildings with the helipad were on B3. Each lot is still built where it was, into the scratch
@@ -1443,10 +1450,10 @@ It is scenery: nothing about it can be tapped, hit or scored. `?pigeons=classic`
 
 **The roof is picked after the city is built**, by rule and `hash01` like the crane's, so no
 generator's draws move. The deck has to hold the shed, the keeper and the birds clear of whatever the
-building already put up there, and it can't be the helipad's, the crane's or a billboard's. About
+building already put up there, and it can't be the helipad's, the crane's or a billboard's. A city with
+brownstones has it on theirs (`prefer`; Tyler, 2027-01-02), as seed 296 does, the app's included. About
 nine cities in ten have one, the app's included. A water tower on the chosen roof comes down (`cleared`,
-split out of the building's parts before they are merged): the app's city had one right beside the keeper, and the two
-read as one clump. The whole deck then goes in `deck.keep`, so the
+split out of the building's parts before they are merged): one beside the keeper reads as one clump with them. The whole deck then goes in `deck.keep`, so the
 park flocks don't roost on it.
 
 **The loop is about a minute.** Eleven mostly white birds strut and peck while the keeper scatters
