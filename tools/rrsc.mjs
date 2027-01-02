@@ -885,7 +885,8 @@ export function compact(dump, { merge = null } = {}) {
   };
   h.geometries.forEach((g, i) => {
     if (used.has(i)) for (const [k] of fields(g)) move(g, k);
-    else { for (const [k] of fields(g)) g[k] = 0; g.vertices = 0; g.indices = 0; }
+    // Every field the app's decoder insists on, had it or not: it refuses the whole file over one that is missing.
+    else { for (const [k] of fields(g)) g[k] = 0; Object.assign(g, { vertices: 0, indices: 0, position: 0, normal: 0, color: 0, index: 0 }); }
   });
   for (const [o, k] of others) move(o, k);
   dump.blob = Buffer.concat(chunks);

@@ -15,6 +15,7 @@ import { chooseCraneSite } from './crane.js';
 import { chooseLoftSite, PIGEONS_CLASSIC } from './pigeonloft.js';
 import { planLTrain } from '../game/ltrain.js';
 import { flatironParts } from './flatiron.js';
+import { brownstoneRow } from './brownstones.js';
 import {
   GLASS_RECESS, RECESS_PIER, WALLS_CLASSIC, WALL_STYLE, fillWalls as fillFacade, frameMesh, patchWalls, recessShell, stampWall,
   windowFrames,
@@ -195,7 +196,7 @@ export const INTERIORS_CLASSIC = typeof location !== 'undefined'
 // arithmetic was measured against (`cornerSeen`, the bank, the garage door) does not move — only
 // the deck drops, and everything on a roof stands on `deck`, so the furniture, the helipad and
 // the roosting pigeons go down with it.
-export const LIP_W = 0.28;
+const LIP_W = 0.28;
 export const ROOF_SINK = 0.22;
 
 /**
@@ -2102,7 +2103,12 @@ export function createBuildings(rng, blocks) {
 
   // The blocks a building was put on by hand (city/blockswaps.js), whose own lots were ghosts above.
   // ...and the industry across the west ring road, which is on no block at all.
-  for (const { parts: built, x, z, r } of [...blocks.filter((b) => b.swap).map(swapParts), ...edgeLotParts()]) {
+  const homes = blocks.filter((b) => b.swap?.homes).map((b) => brownstoneRow(b, blocks.bends, paneSink));
+  for (const { parts: built, x, z, r } of [
+    ...blocks.filter((b) => b.swap && !b.swap.homes).map(swapParts),
+    ...homes,
+    ...edgeLotParts(),
+  ]) {
     const rand = hash01(x, z);
     for (const part of built) stampEntry(part, x, z, rand);
     parts.push(...built);
@@ -2150,7 +2156,10 @@ export function createBuildings(rng, blocks) {
   const lLine = planLTrain();
   const line = [];
   if (lLine) for (let a = lLine.from; a <= lLine.to; a += 2) line.push(lLine.world(a));
-  const loft = chooseLoftSite(towers, {
+  // On the brownstones where a city has them (Tyler, 2027-01-02: "Maybe our new brownstone near the skate park?").
+  const homeRoofs = homes.map((h) => h.tower);
+  const loft = chooseLoftSite([...towers, ...homeRoofs], {
+    prefer: homeRoofs,
     taken: [site, vet?.roof, donut?.roof, craneDeck, ...boardDecks].filter(Boolean), pad, billboards, crane, line,
   });
   // That roof's water tower comes down: it stood between the camera and the keeper. Its draws are spent

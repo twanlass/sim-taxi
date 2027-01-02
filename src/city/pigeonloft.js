@@ -53,12 +53,13 @@ export const toWorld = (at, u, v) => (at.yaw
   : { x: at.x + u, z: at.z + v });
 
 /**
- * The roof with the best place for it, or null. `taken` is decks already spoken for.
+ * The roof with the best place for it, or null. `taken` is decks already spoken for, and a roof in `prefer`
+ * that has room wins outright.
  *
  * The shed stands against one of the two edges the camera is furthest from, its front to the camera,
  * and the keeper in front of it beside the landing board.
  */
-export function chooseLoftSite(towers, { taken = [], pad = null, billboards = [], crane = null, line = [] } = {}) {
+export function chooseLoftSite(towers, { taken = [], prefer = [], pad = null, billboards = [], crane = null, line = [] } = {}) {
   const found = [];
   for (const t of towers) {
     const deck = t.deck;
@@ -93,7 +94,8 @@ export function chooseLoftSite(towers, { taken = [], pad = null, billboards = []
   const key = (c) => -Math.min(c.deck.cw * c.deck.cd, 40) * 0.2 - c.w * 2 + (c.lapY - c.deck.deck)
     + (Math.max(Math.abs(c.deck.cx) / HALF_SPAN_X, Math.abs(c.deck.cz) / HALF_SPAN_Z) > OUTER ? 6 : 0)
     + standing(c.deck).length * 1.2 + hash01(c.deck.cx * 0.41, c.deck.cz * 0.67);
-  const best = found.map((c) => ({ c, k: key(c) })).sort((a, b) => a.k - b.k)[0].c;
+  const liked = found.filter((c) => prefer.includes(c.t));
+  const best = (liked.length ? liked : found).map((c) => ({ c, k: key(c) })).sort((a, b) => a.k - b.k)[0].c;
   const { t, deck, at, w, keeper, lapY } = best;
   const keep = standing(deck).map(({ x0, x1, z0, z1 }) => ({ x0, x1, z0, z1 }));
   const cleared = deck.keep.flatMap((k) => k.parts ?? []);
@@ -133,8 +135,9 @@ function fit(deck) {
             ? { x: x0 + DEPTH + back, z: z0 + w / 2 + along, yaw }
             : { x: x0 + w / 2 + along, z: z0 + DEPTH + back, yaw };
           if (!free(rect(at, -w / 2, w / 2, -DEPTH, BOARD_OUT))) continue;
-          // The keeper: in front of the wire end first, then past either end of the shed.
-          for (const [u, v] of [[w / 2 + 0.95, 0.6], [w / 2 + 0.3, 2.1], [w / 2 - 0.5, 1.6], [-w / 2 - 0.85, 0.5], [-w / 2 + 0.5, 1.7]]) {
+          // The keeper: in front of the wire end first, then past either end of the shed, and
+          // last level with its front, which is all the room a house's roof has (city/brownstones.js).
+          for (const [u, v] of [[w / 2 + 0.95, 0.6], [w / 2 + 0.3, 2.1], [w / 2 - 0.5, 1.6], [-w / 2 - 0.85, 0.5], [-w / 2 + 0.5, 1.7], [-w / 2 - 1, 0.1]]) {
             const p = toWorld(at, u, v);
             const r = STAND / 2;
             if (free({ x0: p.x - r, x1: p.x + r, z0: p.z - r, z1: p.z + r })) return { at, w, keeper: p };
