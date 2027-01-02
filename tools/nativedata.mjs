@@ -24,6 +24,28 @@ const check = (name, ok, detail = '') => {
   else console.log(`FAIL ${name}${detail ? `: ${detail}` : ''}`);
 };
 
+// The app decodes each header whole, and one missing field refuses the file: the load bar stops a quarter of the way
+// and the game never starts. It shipped on 2027-01-02, off six emptied geometries with no `position` that nothing
+// even drew. What is required is read out of the Swift, so a field added there is asked for here.
+{
+  const swift = ['Scene', 'Kit'].map((f) => readFileSync(new URL(`../native/RocketRides/RocketRides/Render/${f}.swift`, import.meta.url), 'utf8')).join('\n');
+  const number = (v) => typeof v === 'number' && Number.isFinite(v);
+  const is = {
+    Int: Number.isInteger, Float: number, Double: number, Bool: (v) => typeof v === 'boolean', String: (v) => typeof v === 'string',
+    '[Float]': (v) => Array.isArray(v) && v.every(number), '[Int]': (v) => Array.isArray(v) && v.every(Number.isInteger),
+  };
+  for (const [struct, list] of [['Geometry', 'geometries'], ['Draw', 'draws'], ['Texture', 'textures'], ['KitNodeData', 'nodes']]) {
+    const body = swift.match(new RegExp(`struct ${struct}: Decodable \\{([\\s\\S]*?)\\n *\\}`))?.[1].replace(/\/\/.*/g, '') ?? '';
+    const fields = [...body.matchAll(/\b(?:let|var) (\w+): ([\w[\]]+)(\??)/g)].filter(([, , type]) => is[type]);
+    check(`${struct}'s fields are read out of the Swift`, fields.some(([, , , opt]) => !opt));
+    for (const [file, header] of [['city', city], ['kit', kit]]) {
+      const bad = (header[list] ?? []).flatMap((x, i) => fields
+        .filter(([, k, type, opt]) => (x[k] == null ? !opt : !is[type](x[k]))).map(([, k]) => `${i}.${k}`));
+      check(`${file}.bin: the app can read every one of its ${list}`, !bad.length, `${bad.length} bad, first ${bad.slice(0, 4).join(', ')}`);
+    }
+  }
+}
+
 check('one seed', city.seed === kit.seed, `city ${city.seed}, kit ${kit.seed}`);
 
 /** A mesh's sway runs cover it end to end, `[start, count, x, z]` each. */
