@@ -7775,13 +7775,13 @@ function kerbInFrame(fare) {
 
 // The robo-taxis' arrival (Tyler, 2027-01-01: "a little cutscene when the shift comes around where we introduce them, and we'll
 // have them sort of kind of flood out of the depot onto the streets"). When the strips that say "New this shift: Robo-taxis"
-// have been tapped away it is a cut to the depot's mouth, the fleet up the ramp and off both ways (`introduce`, game/robotaxi.js),
+// have been tapped away it is a cut to the depot's mouth, one of each body up the ramp and off both ways (`introduce`, game/robotaxi.js),
 // and a cut back to wherever the taxi is: on the brake in the street, or behind the garage door, which waits (`shiftHoldsDoor`).
 // The shift's clock is held for it, and a tap on the city ends it early.
 //
 // Two cuts rather than a ride across town, since the depot is in the map's far corner. Everybody but the robo-taxis is moved off
 // those blocks behind the first black (`clearAround`): with traffic in the street they came out one at a time, waiting for gaps.
-const ROBO_INTRO_SECS = 10;
+const ROBO_INTRO_SECS = 8;
 // Where the camera looks, from the mouth, and how wide: in on the ramp, then back and along the street as they spread out.
 const ROBO_INTRO_FROM = { x: -4, z: 0, zoom: 13 };
 const ROBO_INTRO_TO = { x: 0.4, z: 0.6, zoom: 18.5 };
