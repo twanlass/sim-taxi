@@ -36,7 +36,7 @@ export const SHOP_PAGES = Object.freeze({
     alt: 'A taxi slides round a corner, through a mailbox, and shoots off down the street',
     headline: 'NEW MOVE: DRIFT BOOST',
     line: 'Your new *Chromies* do more than shine.',
-    steps: ['Brake into a corner', 'Slide it round', 'Hit the gas for a *boost*'],
+    steps: ['Brake into a corner', 'Slide it round', 'Let go for a *boost*'],
     at: [0.35, 0.8, 1.65],
     loop: 2.9,
   },

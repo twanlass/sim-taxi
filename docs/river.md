@@ -406,7 +406,8 @@ turns the hop into a launch (`car.hopBig`), from the same trigger point, and the
 Gravity is one constant, `AIR_G` = 192 u/s², and the taxi leaves the hump with its own speed and a
 vertical pop of 62·√(v/31) u/s, so the flight's length goes as v^1.5 and its apex as v. Both
 constants are pinned so a tier-1 kick (31 u/s) flies the old `DRIFT_LAUNCH_LEN` = 20 by
-`DRIFT_LAUNCH_HEIGHT` = 10; a tier-3 kick (37.6) flies ~27 by 12, a slow launch (24) ~14 by 7.7. The
+`DRIFT_LAUNCH_HEIGHT` = 10; a tier-3 kick (37.6) flies ~27 by 12, a slow launch (24) ~14 by 7.7. In Joystick
+mode every kick is 29 u/s (`DRIFT_KICK`): ~18 by 9.4. The
 apex is held between 7 and 13. Over the arc the height is the parabola, the body points 0.45 of the
 way along its velocity (so it turns over fastest at the apex, like anything thrown), the barrel roll
 spins at a constant rate that grows with the speed and goes the way the drift threw the tail, and

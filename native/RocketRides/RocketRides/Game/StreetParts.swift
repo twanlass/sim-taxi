@@ -25,7 +25,7 @@ private let LAND_HOP = 0.35
 /// a barricade or a kerb gets a shorter one than Big Air. `top` is the taxi's Loco speed, `cruise` its speed off it.
 func landingKick(v: Double, big: Bool, top: Double, cruise: Double) -> (seconds: Double, speed: Double)? {
     if !big && v <= cruise { return nil }
-    return (big ? DRIFT_CHAIN.carry[0] : LAND_HOP, max(v, top * DRIFT_CHAIN.exit[0]))
+    return (big ? DRIFT_CHAIN.carry[0] : LAND_HOP, max(v, top * DRIFT_KICK))
 }
 
 // A car about to be hit nose first is punched clear of the taxi's line instead, and the taxi pays

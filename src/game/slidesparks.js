@@ -6,13 +6,14 @@ import { color } from '../palette.js';
 
 /**
  * What a power slide on the chrome wheels has charged (`DRIFT_CHARGE`, game/freedrive.js), off both rear
- * wheels: plain sparks at first, then a colour a step, thicker each time, with a pop as each step lands.
+ * wheels: nothing at first, then orange, blue and pink sparks, thicker each time, with a pop as each step
+ * lands (the order is Tyler's, 2027-01-02, and so is the plain drift showing none).
  * The colour is the whole read-out, so it is said twice. The sparks alone were not enough: they are
  * additive and bloomed, and filmed at play zoom the blue and the orange both came out near white. So a
  * flat flare in the plain colour stands at each wheel as well, outside the bloom.
  */
 const TINTS = [null, 'slideCharge1', 'slideCharge2', 'slideCharge3'].map((name) => name && color(name));
-const PER_S = [30, 60, 80, 110];     // sparks, both wheels together
+const PER_S = [0, 60, 80, 110];      // sparks, both wheels together
 const BACK = 1.15;                   // the rear wheels, world units off the taxi's middle
 const SIDE = 0.95;
 const FLARE = [0, 0.8, 1.05, 1.35];  // the flare's size at each step

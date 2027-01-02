@@ -322,7 +322,7 @@ import {
 } from '../src/game/boost.js';
 import { createBoostMeter } from '../src/game/boostmeter.js';
 import * as fuelArc from '../src/game/fuelarc.js';
-import { createComboMeter, comboScope, comboValue, COMBO_MAX } from '../src/game/combometer.js';
+import { createComboMeter, comboScope, comboValue, driftLevel, COMBO_MAX } from '../src/game/combometer.js';
 import { ORDER_LINES } from '../src/game/ordertalk.js';
 import { createSfx, SHIPPED_MIX, SFX_EVENTS, SOUNDS, LOOPS, RADIO, radioBetween, DRIVE_THRU_SECONDS, DRIVE_THRU_TAIL, GROUPS, BUSES, MIX_PARENT, monitorPass } from '../src/game/sfx.js';
 import MIX_FILE from '../assets/audio/mix.json' with { type: 'json' };
@@ -28399,6 +28399,11 @@ let chopperOrder; // likewise
   const stunt = m.land('stuntman');
   check('smashing a roadworks barricade is Stuntman, a whole step',
     stunt?.label === 'Stuntman' && stunt.added === 1 && m.state.mult === 2, `${stunt?.label} +${stunt?.added}`);
+
+  const levels = [0, 1, 2, 3].map((kickCharge) => driftLevel({ driftTier: 3, kickCharge, kickPlain: false }));
+  check('a drift pays the meter from the first sparks up, and where nothing charges by its chain',
+    levels.join() === '0,1,2,3' && driftLevel({ driftTier: 2 }) === 2 && driftLevel({ driftTier: 2, kickCharge: 0, kickPlain: true }) === 2
+      && levels.slice(1).map((l) => comboValue('drift', l).step).join() === '0.5,1,1.5', levels.join(' '));
 
   m = createComboMeter();
   for (let k = 0; k < 10; k += 1) m.land('launch');

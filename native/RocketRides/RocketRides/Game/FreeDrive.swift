@@ -471,6 +471,7 @@ struct FreeTuning {
     var iceTurn = 2.5
     var iceAngle = 48.0
     var driftHoldMin = 0.12
+    var driftHoldMax = DRIFT_HOLD_MAX
     var driftKick = 1.0
     var kickPower = 1.0
     var kickTime = 1.0
@@ -531,14 +532,18 @@ struct Gear: Equatable { var armor = 0.0, top = 1.0, pull = 1.0, loco = 1.0, loc
 
 /// The chrome wheels' power slide (shop part `tyres`): a handbrake held on past `driftHoldMin` keeps
 /// charging the drift's kick, in three steps shown by the sparks off the rear wheels (SlideSparks.swift),
-/// and the gas pays the step it had reached. `at` is seconds of charge; `margin` and `carry` multiply
-/// the kick's speed over the Loco top and how long it holds. Only a car whose course is still coming
+/// and the gas pays the step it had reached. `at` is seconds of charge; `carry` multiplies how long the
+/// kick holds, which is all a step buys. Only a car whose course is still coming
 /// round to the stick charges (`ICE_CORNERING`), or a brake held down a straight would be a full charge.
 enum DRIFT_CHARGE {
     static let at = [0.25, 0.5, 0.8]
-    static let margin = [1, 1.15, 1.3, 1.5]
-    static let carry = [1, 1.4, 1.9, 2.5]
+    static let carry = [1, 1.6, 2.3, 3]
 }
+/// The kick's speed, as a multiple of the Loco top, whatever the step or the chain.
+let DRIFT_KICK = 1.2
+/// The longest one drift may be held, seconds. Then it ends by itself and pays what it had earned, and the
+/// press that held it neither brakes that kick nor starts another slide.
+let DRIFT_HOLD_MAX = 3.5
 
 /// The slowest speed a full-rate turn asks more of the tyres than they have (the tools').
 func slideOnset(_ tune: FreeTuning, _ top: Double) -> Double {
@@ -681,6 +686,11 @@ final class FreeDrive {
     private var chainTier = 0
     private var chainLapse = 0.0
     private var driftT = 0.0
+    // How long the drift has lasted in all, and whether the brake still down is the press that ran one out.
+    private var driftAge = 0.0
+    private var pressSpent = false
+    // When a drift last kicked on the brake's release with the gas up, -1 once the gas has been touched.
+    private var paidLetGo = -1.0
     private var uturnLeft = 0.0
     private var uturnDir = 1.0
     private var uturnRest = 0.0
@@ -1719,10 +1729,14 @@ final class FreeDrive {
         let top = (tune.loco ?? locoSpeed()) * fitted.top * fitted.loco
         // Whether a drift pays its kick: the shop's chrome wheels are what unlocks it (`gearFor`, Upgrades.swift).
         let pays = tune.driftKick != 0 && fitted.kick
+        // The brake, but for a press that ran a drift out: that one leaves the kick it set off alone.
+        if !taxi.braking { pressSpent = false }
+        let overheld = pressSpent && kickLeft > 0
+        let braking = taxi.braking && !overheld
         if kickLeft > 0 {
             kickLeft -= dt
-            if taxi.braking || taxi.stun > 0 || kickLeft <= 0 {
-                kickSpentAt = taxi.braking || taxi.stun > 0 ? nil : taxi.travelled
+            if braking || taxi.stun > 0 || kickLeft <= 0 {
+                kickSpentAt = braking || taxi.stun > 0 ? nil : taxi.travelled
                 kickLeft = 0
                 chainLapse = DRIFT_CHAIN.window
             }
@@ -1731,7 +1745,7 @@ final class FreeDrive {
             if chainLapse <= 0 { chainTier = 0 }
         }
         let assistRad = tune.assistDeg * Double.pi / 180
-        let canReverse = taxi.braking && !(taxi.stun > 0) && tune.reverseSpeed > 0 && (tune.reverseStick == 0 || pulledBack())
+        let canReverse = braking && !(taxi.stun > 0) && tune.reverseSpeed > 0 && (tune.reverseStick == 0 || pulledBack())
         let stoppedOrBacking = v < 0 || abs(v) < STOPPED_V
         if v >= STOPPED_V && taxi.braking { reverseArmed = false }
         else if stoppedOrBacking && !canReverse { reverseArmed = true }
@@ -1741,14 +1755,14 @@ final class FreeDrive {
         if reversing { taxi.stalled = false }
         // The handbrake: a drift under the brake (or a U-turn) keeps its speed. (`driftHold` is on.)
         let handbrake = drifting && (taxi.braking || uturnLeft > 0)
-        let held = !reversing && ((taxi.braking && !handbrake) || taxi.stalled || taxi.stun > 0)
+        let held = !reversing && ((braking && !handbrake) || taxi.stalled || taxi.stun > 0)
         // `gasPedal` is on: no cruise. (Off, hands off holds `cruise` and Loco is a boost on top.)
         let loco = !held && locoHeld()
         // A drift kick in hand, or just spent, flies off a bridge on either pedal.
         func kickInHand() -> Bool {
             kickLeft > 0 || (kickSpentAt != nil && taxi.travelled - kickSpentAt! <= DRIFT_LAUNCH_GRACE)
         }
-        let onPedal = loco || (!held && gasHeld())
+        let onPedal = loco || (kickLeft > 0 && !held) || (!held && gasHeld())
         let want = reversing ? -tune.reverseSpeed : held ? 0 : handbrake ? v : loco ? top : gasHeld() ? min(tune.gasTop * fitted.top, top) : creepWant()
         if reversing {
             v = v > want ? max(want, v - tune.reverseAccel * dt) : min(want, v + tune.brake * dt)
@@ -1902,7 +1916,7 @@ final class FreeDrive {
         }
         stickWas = pushOn
         var passing: Double? = nil
-        if !assist || aimTail || drifting || taxi.braking || uturnLeft > 0 || taxi.stun > 0 { pass = nil; flicked = nil }
+        if !assist || aimTail || drifting || braking || uturnLeft > 0 || taxi.stun > 0 { pass = nil; flicked = nil }
         else { passing = passAssist(pushOn ? debug.corrected ?? target : nil, v, dt) }
         if passing != nil {
             // The pass has the wheel: the push is spent on it, and what follows reads the next one from here.
@@ -1918,29 +1932,30 @@ final class FreeDrive {
             endFlick()
         }
         // Not with the brake down: a brake and a flick is a handbrake turn, the drift's to decide.
-        if passing == nil && pushOn && !aimTail && !drifting && !taxi.braking && uturnLeft <= 0 && tune.reverseCone > 0 {
+        if passing == nil && pushOn && !aimTail && !drifting && !braking && uturnLeft <= 0 && tune.reverseCone > 0 {
             followRoll(target!, push!.len)
             flickTurn(target!, dt)
             if carryOn == 0 { target = favourCorner(target!) }
         } else {
             rollStick = nil
             rolled = 0
-            if pushOn || drifting || taxi.braking || flickT > 0 || carryOn != 0 { endFlick() }
+            if pushOn || drifting || braking || flickT > 0 || carryOn != 0 { endFlick() }
             else { turnAge += dt; if turnAge > FLICK_GAP { endFlick() } }
         }
         clock += dt
         let asking = drifting && uturnLeft <= 0 ? target != nil && abs(iceErr) > ICE_CORNERING
             : (target != nil && abs(freeWrap(target! - yaw)) > ASK_OFF) || abs(spin) > ASK_SPIN
 
-        // A drift that paid: the next tier's kick, out at `DRIFT_CHAIN.exit` times the top for
+        // A drift that paid: the next tier's kick, out at `DRIFT_KICK` times the top for
         // `DRIFT_CHAIN.carry` seconds, through the game's own `taxi.drifts` counter.
         func kickTier() {
-            chainTier = min(chainTier + 1, DRIFT_CHAIN.exit.count)
+            chainTier = min(chainTier + 1, DRIFT_CHAIN.carry.count)
             let level = chargeLevel()
             charge = 0
-            kickV = top * (1 + (DRIFT_CHAIN.exit[chainTier - 1] - 1) * tune.kickPower * DRIFT_CHARGE.margin[level])
+            kickV = top * (1 + (DRIFT_KICK - 1) * tune.kickPower)
             kickLeft = DRIFT_CHAIN.carry[chainTier - 1] * tune.kickTime * DRIFT_CHARGE.carry[level]
             taxi.kickCharge = level
+            taxi.kickPlain = !fitted.slide
             v = max(v, kickV)
             taxi.driftTier = chainTier
             taxi.drifts = taxi.drifts + 1
@@ -1971,17 +1986,24 @@ final class FreeDrive {
                 uturnRest = max(0.15 * Double.pi, Double.pi - abs(cornerSwept))
                 uturnLeft = uturnRest / Double.pi * UTURN_TIME
                 taxi.freeUturns = taxi.freeUturns + 1
+                driftAge = 0
             }
-            let secondTap = taxi.braking && !brakeWas && tapLetGo >= 0 && clock - tapLetGo <= UTURN_WINDOW && tune.uturn != 0
+            // A drift let go of has already kicked, so the press after it is the half turn only if the gas has
+            // not been touched since; on the gas it is the next drift of a chain.
+            if paidLetGo >= 0 && onGas { paidLetGo = -1 }
+            let secondTap = taxi.braking && !brakeWas && tune.uturn != 0
+                && ((tapLetGo >= 0 && clock - tapLetGo <= UTURN_WINDOW) || (paidLetGo >= 0 && clock - paidLetGo <= UTURN_WINDOW))
             // The second tap need not be turning, nor at `driftMinV`: the first one really braked.
-            if !drifting && taxi.braking && tune.drift != 0 && !(taxi.stun > 0)
+            if !drifting && taxi.braking && !pressSpent && tune.drift != 0 && !(taxi.stun > 0)
                 && (secondTap ? v >= DRIFT_END_V : entryV >= tune.driftMinV && asking) {
                 drifting = true
                 unwind = 0
                 driftT = 0
+                driftAge = 0
                 driftLetGo = -1
                 swept = abs(cornerSwept)
                 tapLetGo = -1
+                paidLetGo = -1
                 driftPress = brakeDownAt
                 iceDir = 0
                 iceErr = target.map { freeWrap($0 - yaw) } ?? 0
@@ -2012,12 +2034,24 @@ final class FreeDrive {
             } else if drifting && !taxi.braking {
                 if driftLetGo < 0 { driftLetGo = clock }
                 unwind = asking ? 0 : unwind + dt
-                if onGas && tune.driftKick != 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 && taxi.stun == 0 {
+                // The release itself pays on the chrome wheels; without them, or short of the 30°, it takes the gas.
+                if (onGas || (pays && brakeWas)) && tune.driftKick != 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 && taxi.stun == 0 {
                     drifting = false
+                    if !onGas { paidLetGo = clock }
                     payDrift()
                 } else if unwind > DRIFT_UNWIND {
                     drifting = false
                     chainTier = 0
+                }
+            }
+            // Held as long as one may be (`DRIFT_HOLD_MAX`). With neither pedal down it only ends.
+            if drifting && uturnLeft <= 0 && tune.driftHoldMax > 0 {
+                driftAge += dt
+                if driftAge >= tune.driftHoldMax {
+                    drifting = false
+                    pressSpent = taxi.braking
+                    if (taxi.braking || onGas) && tune.driftKick != 0 && swept >= DRIFT_HOLD_KICK_DEG * Double.pi / 180 && taxi.stun == 0 { payDrift() }
+                    else { chainTier = 0 }
                 }
             }
         }

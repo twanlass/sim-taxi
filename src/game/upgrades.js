@@ -72,7 +72,7 @@ export const PARTS = Object.freeze([
   { id: 'jet', name: 'Rocket engine', kind: 'useful', cost: 150, does: ['Faster-er'], spot: 'trunk', short: 'rocket', needs: 'engine',
     about: 'A rocket sunk into a steel trunk. It fires with Loco Mode, and paints your hood red.', built: true },
   { id: 'tyres', name: 'Chromies', kind: 'useful', cost: 60, does: ['Bigger badder drifts'], spot: 'wheels', short: 'chrome', odds: 3,
-    about: 'Brake through a turn, then hit the gas for a boost. The longer you hold the drift, the bigger it gets.', built: true },
+    about: 'Brake through a turn, then let go for a boost. The longer you hold the drift, the longer it lasts.', built: true },
   { id: 'monster', name: 'Chonkers', kind: 'useful', cost: 60, does: ['Flattens cars'], spot: 'wheels', short: 'monsters', shift: true,
     about: 'Flatten cars on a job to build your multiplier. Not trucks. They wear out in one shift.', built: true },
   { id: 'glove', name: 'Sucker punch', kind: 'useful', cost: 60, does: ['Clears your path'], shift: true,
