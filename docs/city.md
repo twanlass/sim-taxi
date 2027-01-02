@@ -1451,8 +1451,7 @@ It is scenery: nothing about it can be tapped, hit or scored. `?pigeons=classic`
 **The roof is picked after the city is built**, by rule and `hash01` like the crane's, so no
 generator's draws move. The deck has to hold the shed, the keeper and the birds clear of whatever the
 building already put up there, and it can't be the helipad's, the crane's or a billboard's. A city with
-brownstones has it on theirs (`prefer`; Tyler, 2027-01-02), as seed 296 does. The app's map was baked before they were built, so its keeper stands on
-the roof beside the garage until the next re-bake. About
+brownstones has it on theirs (`prefer`; Tyler, 2027-01-02), as seed 296 does, the app's included. About
 nine cities in ten have one, the app's included. A water tower on the chosen roof comes down (`cleared`,
 split out of the building's parts before they are merged): one beside the keeper reads as one clump with them. The whole deck then goes in `deck.keep`, so the
 park flocks don't roost on it.
