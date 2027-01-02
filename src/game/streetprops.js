@@ -189,7 +189,7 @@ export function planStreetProps(rng, blocks, keepOut = []) {
   const net = cityNetwork();
   const candidates = [];
   for (const lane of net.lanes) {
-    if (!lane.path || lane.path.kind !== 'line' || lane.edge.oneway) continue;
+    if (!lane.path || lane.path.kind !== 'line' || lane.edge.oneway || lane.edge.bare) continue;
     if (lane.length < MIN_LANE || isRigLane(lane.id)) continue;
     const t = lane.path.tangentAt(0);
     // Running +Z, so its kerb — on its right — is the +X face of the block to its west.

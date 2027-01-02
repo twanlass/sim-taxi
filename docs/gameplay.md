@@ -3904,11 +3904,29 @@ which is theirs alone, none in 5, then two, three, three and four ([the shift pl
 whole fleet keener, the ones already out included: 0.12 more of `ROBO_SPEED` per shift from the
 race's 1.42, capped at 1.8 (an ordinary car's cruise, so they never tailgate traffic), and the
 all-way-stop halt cut by 15% of a car's a shift, down to 40% of it. A shift without them sends
-them off the road the way a surplus one leaves. `?wave=4` opens Arcade on shift 4 to test them. Off duty, in the break between shifts, they cruise
+them home the way a surplus one goes. `?wave=4` opens Arcade on shift 4 to test them. Off duty, in the break between shifts, they cruise
 and take nobody (`offDuty`), because the break's board belongs to its race or robbery. It is a rule of the shift, never of the taxi. All
 first guesses, for tuning. `?shiftrobos=classic` is Arcade with none, as it was from 2026-12-05;
 `?arcaderobos=classic` is the older race, with them on from the first drop-off. `soon` overrides the
 day and the mode.
+
+**They come from their depot and go home to it** (Tyler, 2027-01-01: "hook it up for robos to come and go naturally";
+game/roborun.js, the building in [city.md](city.md)). One joining the fleet drives up the ramp, waits with its nose at the kerb for
+a gap, and turns whichever way is the shorter drive to a waiting rider. One the shift has no more use for finishes its ride,
+drives across town and goes down the ramp; it can be rammed on the way like any other. The next shift's count
+holds from the moment the last one ends, so they have the break to get back in. On the ramp a car is staged
+(`stageCar`), like the taxi in its garage, so traffic cannot see it: it crosses the street only when that is empty, and
+cars coming up behind sit on their brakes until it is over (`holdBack`). Park the taxi across the mouth and they stay in.
+A written-off one is replaced out of the depot after the same 25 seconds. `?robodepot=classic` has them come on anywhere off
+screen and fade out where they stand, as they do in a city with no depot.
+
+**The first shift with them opens on a scene** (Tyler, 2027-01-01: "a couple of them come out of the garage and turn opposite directions,
+like they're going to start roaming the street"; `cueRoboIntro` in main.js, `introduce` in game/robotaxi.js). Once the strips saying "New this
+shift" are tapped away it cuts to the depot's mouth for eight seconds: one Blade, one Arrow and one Prism (Tyler, 2027-01-01: "I think we
+just need to show 1 of each taxi type") come up nose to tail and turn left and right by turns. That is three (`SHOW`) where
+the shift has two; the extra one is taken off behind the second black, so the street is no fuller for it. The ordinary cars near the mouth are moved elsewhere behind the first
+(`clearAround`). The shift's clock and the taxi are held, and a tap ends it. Coming out of the garage into that shift, it plays
+before the door opens.
 
 **Ram one with a rider in it and the rider pops out** (Tyler, 2026-12-24: "We should have the rider
 pop out so you can steal em"). The rider aboard, or one still climbing in, hops out of the stood-down

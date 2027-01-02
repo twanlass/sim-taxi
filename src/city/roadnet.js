@@ -22,7 +22,7 @@
 import {
   GRID_I, GRID_J, LANE, HALF_ROAD, DIR, isSegmentClosed, isXAxis, dirSign,
   riverBanks,
-  halfRoadX, halfRoadZ, laneOffX, laneOffZ, nodeX, nodeZ, bendNode, segmentBulge, segmentKey,
+  northRow, halfRoadX, halfRoadZ, laneOffX, laneOffZ, nodeX, nodeZ, bendNode, segmentBulge, segmentKey,
 } from './grid.js';
 import {
   lineCurve, arcFromBulge, bezierCurve, cubicCurve, rayIntersect, bearingOf, wrapAngle,
@@ -660,11 +660,19 @@ function bakeSignals(nodes, turns, laneById, chains, signal) {
     }
 
     // The ring is deliberately signal-free — traffic on it never stops, and traffic joining from
-    // a cross street yields into a gap. The corners never reach here: they are two ring streets
-    // with nothing between them to arbitrate, and the branch above has already claimed them.
+    // a cross street yields into a gap. A plain corner never reaches here: it is two ring
+    // streets with nothing between them to arbitrate, and the branch above has already claimed it.
     if (ringStreets.length === 1) {
       node.signal = null;
       node.priorityStreet = ringStreets[0].index;
+      continue;
+    }
+
+    // Two ring roads that do conflict: the ring road's old corner, where the north row (`northRow` in grid.js) carries
+    // one of them on. The one running through has priority, and the one that ends there gives way.
+    if (ringStreets.length === 2) {
+      node.signal = null;
+      node.priorityStreet = ringStreets.reduce((a, b) => (b.arms.length > a.arms.length ? b : a)).index;
       continue;
     }
 
@@ -918,10 +926,13 @@ export function roadNetFromGrid(layout, config = {}) {
   const dirZ = layout?.arterials?.dirZ ?? new Map();
 
   const nodes = [];
+  const top = northRow();
   for (let i = 0; i <= GRID_I; i++) {
-    for (let j = 0; j <= GRID_J; j++) {
+    for (let j = top; j <= GRID_J; j++) {
       nodes.push({
         id: gridNodeId(i, j), x: nodeX(i, j), z: nodeZ(i, j), gi: i, gj: j, ...bendNode(i, j),
+        // Give-way with a road on every side, or next to one: joining traffic looks into the box as well (`ringGapClear`).
+        ...(top < 0 && j <= 0 ? { boxFirst: true } : null),
       });
     }
   }
@@ -933,8 +944,10 @@ export function roadNetFromGrid(layout, config = {}) {
 
     // The ring is the outermost line *on this road's own axis*: an x-running road at line j is on
     // the ring when j is 0 or GRID_J, and a z-running one when i is 0 or GRID_I. One `GRID` read
-    // for both was right only while the two counts agreed.
-    const outer = line === 0 || line === (axis === 'x' ? GRID_J : GRID_I);
+    // for both was right only while the two counts agreed. With a row past the north ring road (`northRow`) the
+    // street behind it is ring as well, and the old ring road keeps its priority: every junction in the row is
+    // give-way, and none of them has a light or a stop sign.
+    const outer = line <= 0 || line === (axis === 'x' ? GRID_J : GRID_I);
     const arterial = axis === 'x' ? arterialX.has(line) : arterialZ.has(line);
     const klass = outer ? 'ring' : arterial ? 'arterial' : 'side';
     // Edges are always created in the +X / +Z direction, so a coordinated direction of +1 is
@@ -951,11 +964,13 @@ export function roadNetFromGrid(layout, config = {}) {
       // The side arms of the Y and the V are arcs (city/yjunction.js); every other street is straight.
       bulge: segmentBulge(i, j, axis === 'x' ? 0 : 1),
       segment: segmentKey(i, j, ni, nj),
+      // Past the ring road, where most of the lots are still empty: cars drive it, and nothing is staged on it.
+      bare: j < 0,
     });
   };
 
   for (let i = 0; i <= GRID_I; i++) {
-    for (let j = 0; j <= GRID_J; j++) {
+    for (let j = top; j <= GRID_J; j++) {
       if (i < GRID_I) addEdge(i, j, i + 1, j, 'x', j);   // road running along X, at line j
       if (j < GRID_J) addEdge(i, j, i, j + 1, 'z', i);   // road running along Z, at line i
     }

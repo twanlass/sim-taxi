@@ -1,5 +1,5 @@
 import {
-  GRID_I, GRID_J, PITCH, HALF_SPAN_X, HALF_SPAN_Z, lineX, lineZ, halfRoadX, halfRoadZ, lineIndexZ, rowIndexZ,
+  GRID_I, GRID_J, PITCH, HALF_SPAN_X, HALF_SPAN_Z, lineX, lineZ, halfRoadX, halfRoadZ, lineIndexZ, rowIndexZ, northRow,
   nextIntersection, opposite,
 } from '../city/grid.js';
 import { cityBends } from '../city/yjunction.js';
@@ -58,10 +58,10 @@ export function streetAt(px, pz) {
   // Out to the outer kerb of the ring road, which is the edge of the drivable map.
   const reachX = STREET_SLOP + Math.max(halfRoadZ(0), halfRoadZ(GRID_I));
   const reachZ = STREET_SLOP + Math.max(halfRoadX(0), halfRoadX(GRID_J));
-  if (Math.abs(x) > HALF_SPAN_X + reachX || Math.abs(z) > HALF_SPAN_Z + reachZ) return null;
+  if (Math.abs(x) > HALF_SPAN_X + reachX || z > HALF_SPAN_Z + reachZ || z < northRow() * PITCH - HALF_SPAN_Z - reachZ) return null;
 
   // A road running along X sits on a z line; one running along Z, on an x line.
-  const j = Math.min(GRID_J, Math.max(0, lineIndexZ(z)));
+  const j = Math.min(GRID_J, Math.max(northRow(), lineIndexZ(z)));
   const i = clampIdx(x, HALF_SPAN_X, GRID_I);
   const offX = Math.abs(z - lineZ(j));       // distance off the X road's centreline
   const offZ = Math.abs(x - lineX(i));       // distance off the Z road's centreline
@@ -74,7 +74,7 @@ export function streetAt(px, pz) {
     const i0 = cell(x, HALF_SPAN_X, GRID_I);
     return { a: { i: i0, j }, b: { i: i0 + 1, j } };
   }
-  const j0 = Math.min(GRID_J - 1, Math.max(0, rowIndexZ(z)));
+  const j0 = Math.min(GRID_J - 1, Math.max(northRow(), rowIndexZ(z)));
   return { a: { i, j: j0 }, b: { i, j: j0 + 1 } };
 }
 

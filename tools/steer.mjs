@@ -25,7 +25,7 @@ import { RIGHT, UP, VIEW_DIR } from '../src/game/camera.js';
 import {
   snapStick, stickPush, followCentre, createJoystick, KNOB_TRAVEL, DEAD_ZONE, STICK_FEEL,
 } from '../src/game/joystick.js';
-import { DIR, leftOf, lineX, lineZ, GRID_I, GRID_J, SIDEWALK_EXTRA, SANDBAR, halfRoadZ, riverBanks, riverRoadKerbs, BANK_LAND, isArterialX, isArterialZ, LANE, BLOCK, PITCH } from '../src/city/grid.js';
+import { DIR, leftOf, lineX, lineZ, northRow, GRID_I, GRID_J, SIDEWALK_EXTRA, SANDBAR, halfRoadZ, riverBanks, riverRoadKerbs, BANK_LAND, isArterialX, isArterialZ, LANE, BLOCK, PITCH } from '../src/city/grid.js';
 import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
 import { createTaxiMesh } from '../src/geometry/taxi.js';
 import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, NUDGE_BODY_MONSTER, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
@@ -868,7 +868,8 @@ taxi.stickNudge = 0;
       // On a city whose fog keeps to a line drawn by hand, the edge keeps to the line, and the roads stay open whatever it does.
       const loop = Array.from({ length: 24 }, (_, k) => {
         const a = (k / 24) * 2 * Math.PI;
-        return [70 * Math.cos(a), 95 * Math.sin(a)];   // round, so it cuts the ring road's corners off
+        // Round, so it cuts the ring road's corners off, and out past the last street to the north (`northRow`).
+        return [70 * Math.cos(a), (95 - (a > Math.PI ? northRow() * PITCH : 0)) * Math.sin(a)];
       });
       setEdgeFogLine(loop);
       const stops = loop.filter((_, k) => k % 6 === 0).map(([x, z]) => {
@@ -877,8 +878,8 @@ taxi.stickNudge = 0;
         while (corridors.inside((x / l) * r, (z / l) * r) && r < 150) r += 0.05;
         return edgeFogDist((x / l) * r, (z / l) * r) - FOG_LINE_AT;
       });
-      const ringOpen = [[0, 0], [0, GRID_J], [GRID_I, 0], [GRID_I, GRID_J]].every(([i, j]) => corridors.inside(lineX(i), lineZ(j)));
-      const cut = edgeFogDist(lineX(0), lineZ(0)) > FOG_LINE_AT + FOG_PAST;
+      const ringOpen = [[0, northRow()], [0, GRID_J], [GRID_I, northRow()], [GRID_I, GRID_J]].every(([i, j]) => corridors.inside(lineX(i), lineZ(j)));
+      const cut = edgeFogDist(lineX(0), lineZ(northRow())) > FOG_LINE_AT + FOG_PAST;
       setEdgeFogLine(fogLineOf(NATIVE_CITY));
       check('a fog line drawn by hand takes the edge with it, and shuts no road',
         stops.every((d) => Math.abs(d - FOG_PAST) < 0.4) && cut && ringOpen, `stops ${stops.map((d) => d.toFixed(2)).join(', ')} past it`);

@@ -131,6 +131,14 @@ city's mesh (`createPoliceYard`). The sheds come from the industrial kit (`city/
 rise with it and the taxi hits them. No road reaches them, so nobody hails or is dropped off there. The fog of war
 comes in to the backs of both (`FOG_LINES`, [below](#the-fog-line)), and their roofs stand up out of it.
 
+A row of five lots stands past the north ring road on 296 (`north` in `EDGE_LOTS`; Tyler, 2027-01-01: "extend the grid one
+row here"), one over each of A1 to E1. The robo-taxis' depot is on the first
+(`city/robodepot.js`): a car's nose lifted like a hood over a ramp down to the fleet, in a real hole in the ground (the lot's
+`pit`) that opens through the kerb onto the street, which the taxi cannot drive into. The robo-taxis come and go by it ([gameplay.md](gameplay.md#robo-taxis)). The other four are bare kerbs so far. The streets between them carry the city's own on, with one more
+behind (`northRowGround`, ground.js). They are road row -1 of the
+[network](roadnet.md#the-north-row), so traffic runs on them and the taxi can be sent there, but nobody hails and no race or roadworks is staged
+there while the lots are empty. The L and the fog line run on north past them (`coastNorth`, `FOG_LINES`).
+
 `?handmap=classic` turns off everything placed by hand; `?handmap=trades` keeps only the traded blocks. The
 [native app](native.md#the-map-shaped-by-hand-port-of-1185) has all of it, baked.
 

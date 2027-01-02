@@ -173,7 +173,7 @@ export function orbSpots() {
   const net = cityNetwork();
   const spots = [];
   for (const lane of net.lanes) {
-    if (lane.degenerate || lane.length < 9 || isLaneClosed(lane.id) || !laneOpen(lane)) continue;
+    if (lane.degenerate || lane.edge.bare || lane.length < 9 || isLaneClosed(lane.id) || !laneOpen(lane)) continue;
     const a = lane.path.at(lane.length * 0.4);
     const b = lane.path.at(lane.length * 0.6);
     const p = lane.path.at(lane.length / 2);

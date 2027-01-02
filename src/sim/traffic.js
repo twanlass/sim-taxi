@@ -26,7 +26,7 @@ import { bumperHinge, lampSocket, lampHang } from '../geometry/damage.js';
 import { mirrorGeometries, CAR_BODY_TOP } from '../geometry/mirrors.js';
 import {
   GRID_I, GRID_J, HALF_ROAD, LANE, PITCH, isXAxis, dirSign, dirYaw, leftOf, rightOf, opposite,
-  ringAxisAt, isUnsignalised, laneOffsetFor, riverBanks, BANK_LAND, halfRoadX, halfRoadZ, junctionReach,
+  ringAxisAt, isUnsignalised, northRow, laneOffsetFor, riverBanks, BANK_LAND, halfRoadX, halfRoadZ, junctionReach,
   nodeX, nodeZ,
 } from '../city/grid.js';
 import { deckHeightAt } from '../city/river.js';
@@ -228,7 +228,7 @@ export function edgeClass(i, j, d) {
   const line = axisIsX ? j : i;
   // The ring is the outermost line on this road's *own* axis: an x-running road is on it at
   // j = 0 or GRID_J, a z-running one at i = 0 or GRID_I.
-  const onOuter = line === 0 || line === (axisIsX ? GRID_J : GRID_I);
+  const onOuter = line <= 0 || line === (axisIsX ? GRID_J : GRID_I);
   if (onOuter) return { kind: 'ring', withWave: true };
 
   const arterialSet = axisIsX ? SIGNAL.arterialX : SIGNAL.arterialZ;
@@ -4148,8 +4148,9 @@ function spawnCars(rng, count, into = [], accept = null, truckChance = 0, classi
     // Z is the other way round. Both draws happen either way and in this order, so the random
     // stream is byte-for-byte what it was — every seeded measurement in the suite depends on that.
     const alongX = isXAxis(d);
-    const line = rng.int(0, alongX ? GRID_J : GRID_I);   // the road the car drives along
-    const seg = rng.int(0, (alongX ? GRID_I : GRID_J) - 1); // which gap between intersections
+    // From the north row's street in a city that has one; 0, and the same draw, in every other.
+    const line = rng.int(alongX ? northRow() : 0, alongX ? GRID_J : GRID_I);   // the road the car drives along
+    const seg = rng.int(alongX ? 0 : northRow(), (alongX ? GRID_I : GRID_J) - 1); // which gap between intersections
 
     // Target intersection is whichever end of the segment the car is heading for.
     const targetIndex = dirSign(d) > 0 ? seg + 1 : seg;
@@ -6000,11 +6001,12 @@ export function createTraffic(
     return revived;
   }
   /** One of them, mid-run: a car the monster wheels flattened (game/rollover.js). False if there was no room for it. */
-  function reviveCar(car) {
+  function reviveCar(car, accept = null) {
     const before = cars.length;
     spawnCars(rng, 1, cars, ({ lane, s }) => {
       if (closedLanes.has(lane.id)) return false;
       const at = lane.path.at(s);
+      if (accept && !accept(at)) return false;
       return Math.hypot(at.x - taxi.x, at.z - taxi.z) >= SPAWN_CLEARANCE;
     });
     if (cars.length === before) return false;
@@ -6017,6 +6019,18 @@ export function createTraffic(
     car.yaw = dirYaw(car.d);
     car.prevSteerYaw = car.yaw;
     return true;
+  }
+
+  /**
+   * Put the ordinary cars within `r` of a spot somewhere else in town, for a scene about to cut to it
+   * (main.js `startRoboIntro`). Only behind a black: they are gone between two frames.
+   */
+  function clearAround(x, z, r) {
+    for (const car of [...cars]) {
+      if (car.isTaxi || car.guest || car.police || car.crashed || car.staged || car.flat || car.parked) continue;
+      if (Math.hypot(car.x - x, car.z - z) > r) continue;
+      for (let n = 0; n < 6 && !reviveCar(car, (at) => Math.hypot(at.x - x, at.z - z) > r + 15); n++);
+    }
   }
 
   /** Whether a flat car can drive on from where it lies: true, false for not yet, or null for one taken off the road (game/rollover.js). */
@@ -6562,6 +6576,11 @@ export function createTraffic(
   /** The ring never stops, so a car joining it has to find a real gap. */
   function ringGapClear(car, approaching) {
     const node = net.nodeById.get(car.lane.to);
+    // A car part way round the junction is past its lane's end, so `streetIsClear` cannot see it. Where a street crosses
+    // the ring instead of ending at it (the north row, `boxFirst` in roadnet.js) that was 18 cars through each other in
+    // 1000 crossings, and 4 with this (tools/northrow.mjs). The ring's T-junctions, at 15, were tuned without it and keep that.
+    if (node.boxFirst && cars.some((other) => other !== car && !other.crashed && other.state === 'turn'
+      && other.turn?.node === node.id && net.laneById.get(other.turn.inLane)?.phase !== car.lane.phase)) return false;
     return streetIsClear(car, node.priorityStreet, RING_YIELD, approaching);
   }
 
@@ -9877,7 +9896,8 @@ export function createTraffic(
     /** Called with `{ x, z, yaw, v, deck }` on the frame the taxi's hop touches down. */
     onTaxiLand: (cb) => { landListeners.push(cb); },
     wreckShell, stats,
-    reviveWrecks, flatHasRoom, unflatten,
+    reviveWrecks,
+    clearAround, flatHasRoom, unflatten,
     reviveCar,
     trimToStart,
     wearSkin,
