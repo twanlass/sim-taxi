@@ -137,10 +137,11 @@ const ENTER_GAP = 8;
 /** ...and out of the depot, where they come up one behind the other, off duty or not. */
 const DEPOT_GAP = 3;
 /**
- * The scene that brings them in (`introduce`): this many up the ramp, turning left and right by turns. Two are the shift's;
- * the others are only for the look of it, and are gone when the scene is.
+ * The scene that brings them in (`introduce`): this many up the ramp, turning left and right by turns. One of each body
+ * (Tyler, 2027-01-01: "I think we just need to show 1 of each taxi type"; it was six, over ten seconds). Two are the
+ * shift's; the other is only for the look of it, and is gone when the scene is.
  */
-const SHOW = 6;
+const SHOW = FLEET_LOOKS.length;
 
 /** Seconds the first one of a race waits for a rider to come on beside (`spawnNear`), one a try. */
 const NEAR_TRIES = 6;
@@ -797,15 +798,16 @@ export function createRoboTaxis({
 
   /**
    * The scene a shift's first robo-taxis come on with (Tyler, 2027-01-01: "a couple of them come out of the garage and turn
-   * opposite directions, like they're going to start roaming the street"): every one of them up the ramp, left and right by
-   * turns, for main.js to point a camera at. The shift's own are the second pair out, so they are still in the street when
-   * it ends; the rest go with `endShow`, behind its cut. Nobody takes a rider while it is on.
+   * opposite directions, like they're going to start roaming the street"): one of each body up the ramp, left and right by
+   * turns, for main.js to point a camera at. The shift's own are the last out, so they are still in the street when it
+   * ends; the extra goes with `endShow`, behind its cut. Nobody takes a rider while it is on.
    */
   function introduce() {
     if (!depot || state.show) return false;
     for (const robo of robos) clearOff(robo);
-    const extras = robos.filter((r) => r.k >= fleet());
-    state.show = { next: 0, order: [...extras.slice(0, 2), ...robos.filter((r) => r.k < fleet()), ...extras.slice(2)] };
+    // The bodies are dealt round in order, so the first SHOW of them are one of each.
+    const cast = robos.slice(0, SHOW);
+    state.show = { next: 0, order: [...cast.filter((r) => r.k >= fleet()), ...cast.filter((r) => r.k < fleet())] };
     return true;
   }
   function showTick() {

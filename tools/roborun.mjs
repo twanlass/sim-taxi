@@ -99,11 +99,11 @@ traffic.clearAround(depot.drive.kerbX, depot.drive.z, 42);
 check('the scene starts on an empty street, and takes nobody off the road',
   traffic.cars.length === before && !traffic.cars.some((c) => !c.isTaxi && Math.hypot(c.x - depot.drive.kerbX, c.z - depot.drive.z) < 42));
 fleet.introduce();
-drive(10);
+drive(8);
 const seen = robos.filter((r) => r.car && r.car.x > depot.drive.kerbX);
-check('four are out of the mouth by the end of it, some each way, and more behind them',
-  seen.length >= 4 && seen.some((r) => r.car.z > depot.drive.z + 2) && seen.some((r) => r.car.z < depot.drive.z - 2)
-    && robos.filter((r) => r.car).length > seen.length, `${seen.length} out, ${robos.filter((r) => r.car).length} in all`);
+check('one of each body is out of the mouth by the end of it, some each way, and nobody else',
+  seen.length === 3 && new Set(seen.map((r) => r.rig.look)).size === 3 && seen.some((r) => r.car.z > depot.drive.z + 2) && seen.some((r) => r.car.z < depot.drive.z - 2)
+    && robos.filter((r) => r.car).length === seen.length, `${seen.length} out, ${robos.filter((r) => r.car).length} in all`);
 fleet.endShow();
 check('and only the shift\'s own stay', robos.filter((r) => r.car).every((r) => r.k < 2));
 drive(12);

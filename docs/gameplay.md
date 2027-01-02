@@ -3922,9 +3922,9 @@ screen and fade out where they stand, as they do in a city with no depot.
 
 **The first shift with them opens on a scene** (Tyler, 2027-01-01: "a couple of them come out of the garage and turn opposite directions,
 like they're going to start roaming the street"; `cueRoboIntro` in main.js, `introduce` in game/robotaxi.js). Once the strips saying "New this
-shift" are tapped away it cuts to the depot's mouth for ten seconds: they come up nose to tail and turn left and right by turns, with more
-still coming as it cuts back. Six are in it (`SHOW`) where the shift has two; the other four are taken off behind the
-second black, so the street is no fuller for it. The ordinary cars near the mouth are moved elsewhere behind the first
+shift" are tapped away it cuts to the depot's mouth for eight seconds: one Blade, one Arrow and one Prism (Tyler, 2027-01-01: "I think we
+just need to show 1 of each taxi type") come up nose to tail and turn left and right by turns. That is three (`SHOW`) where
+the shift has two; the extra one is taken off behind the second black, so the street is no fuller for it. The ordinary cars near the mouth are moved elsewhere behind the first
 (`clearAround`). The shift's clock and the taxi are held, and a tap ends it. Coming out of the garage into that shift, it plays
 before the door opens.
 
