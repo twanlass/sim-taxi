@@ -16,7 +16,7 @@ import { availableParallelism } from 'node:os';
 
 // Boot the browser-only modules in node before anything else. They construct fine outside a
 // browser, and a scope slip in scene.js shipped undetected because nothing headless imported it.
-const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/game/mapshape.js', '../src/game/fogline.js', '../src/game/fogshape.js', '../src/game/propplace.js', '../src/game/collisionview.js', '../src/city/placedprops.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shoppage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
+const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game/debugpanel.js', '../src/game/overdraw.js', '../src/game/matedit.js', '../src/game/tunesave.js', '../src/game/mapshape.js', '../src/game/fogline.js', '../src/game/fogshape.js', '../src/game/propplace.js', '../src/game/collisionview.js', '../src/city/placedprops.js', '../src/city/proclevers.js', '../src/geometry/taxi.js', '../src/game/daycard.js', '../src/game/shiftdone.js', '../src/game/shiftstart.js', '../src/game/shiftstrips.js', '../src/game/eventprize.js', '../src/game/newsprint.js', '../src/game/headlines.js', '../src/game/frontpage.js', '../src/game/shoppage.js', '../src/game/shiftmeter.js', '../src/game/shiftpaper.js', '../src/game/shiftclock.js', '../src/game/nearmiss.js', '../src/game/days.js',
   '../src/game/faremarker.js', '../src/geometry/person.js', '../src/geometry/people.js', '../src/geometry/blockperson.js', '../src/geometry/blockmoves.js', '../src/game/neighbors.js', '../src/game/routeline.js',
   '../src/game/pathdrag.js', '../src/game/steer.js', '../src/game/joystick.js', '../src/game/steerline.js', '../src/game/freedrive.js', '../src/game/drivetune.js', '../src/game/drivedebug.js', '../src/game/wallviz.js', '../src/game/gamepad.js', '../src/game/keysteer.js', '../src/util/orientation.js', '../src/game/steertip.js', '../src/game/sfx.js', '../src/game/audiopanel.js', '../src/game/soundrings.js',
   '../src/game/soundpins.js', '../src/game/phoneframe.js', '../src/game/quicktips.js', '../src/game/quicktips.js',
@@ -49,7 +49,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/geometry/crate.js', '../src/game/flatbed.js',
   '../src/geometry/ramptruck.js', '../src/game/ramptruck.js',
   '../src/geometry/truckdoors.js', '../src/game/boxspill.js',
-  '../src/geometry/firetruck.js', '../src/game/fire.js',
+  '../src/geometry/firetruck.js', '../src/game/fire.js', '../src/geometry/ambulance.js', '../src/game/ambulance.js',
   '../src/geometry/garbage.js', '../src/game/garbage.js', '../src/game/plow.js', '../src/geometry/plow.js',
   '../src/geometry/robotaxi.js', '../src/geometry/robofleet.js', '../src/game/spillrun.js', '../src/game/robotaxi.js', '../src/game/robodebug.js',
   '../src/city/river.js', '../src/city/sandbar.js', '../src/city/harbor.js', '../src/geometry/bridge.js',
@@ -94,6 +94,12 @@ const TOOLS = [
   // The Edit mode's Save button rewrites `*_DEFAULTS` in the source (tools/tune-save.mjs). Run
   // against the real files in memory: every target still exists, every leaf reads back.
   { name: 'tunesave', args: ['tools/tunesave.mjs'],   pick: /(\d+\/\d+) checks passed/ },
+  // The streets round the lots past the north ring road (`northRow`, city/grid.js): cars drive every one, keep off each
+  // other in the junctions, and the taxi can be sent there and back.
+  { name: 'roborun', slow: 5, args: ['tools/roborun.mjs'], pick: /(\d+\/\d+) checks passed/ },
+  // The ambulance (game/ambulance.js): a skater hurt, fetched, wheeled into the hospital and back with a cast.
+  { name: 'ambulance', slow: 10, args: ['tools/ambulance.mjs'], pick: /^(all good|\d+ failed)/m },
+  { name: 'northrow', slow: 20, args: ['tools/northrow.mjs'], pick: /(\d+\/\d+) checks passed/ },
   // Every fare's deadline is budgeted from `estimateSeconds`, so its error is a difficulty knob
   // whether or not anyone tuned it. If this is red, the soak's numbers are measuring the drift.
   { name: 'eta',     slow: 15, args: ['tools/eta.mjs', '40', '3'],

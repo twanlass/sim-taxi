@@ -520,6 +520,10 @@ export const PALETTE = {
   roboLit: '#F4FDFF',
   roboCabin: '#7FCFDB',
   roboArc: '#BFE9FF',
+  // Its depot's ramp (city/robodepot.js): the deck, and the walls from the street down to the light at the bottom.
+  roboDepotDeck: '#2A3038',
+  roboDepotDark: '#18222C',
+  roboDepotLight: '#3FB9CC',
   // A robo-taxi the taxi rammed, standing down (game/robotaxi.js DOWN_SECONDS): its lamps blink this.
   roboDown: '#FF8A1F',
   // Ghost outline (geometry/ghostoutline.js): the silver itself, already at the lightness the
@@ -641,6 +645,28 @@ export const PALETTE = {
   policeDoor: '#3D8BFF',
   policeRoof: '#9AA3A8',
   policeNavy: '#22386B',
+  // The hospital (city/hospital.js): white, with one coral accent on both halves. Its crosses are teal because a red
+  // one is a protected emblem.
+  hospitalWhite: '#F2F0EA',
+  hospitalFrame: '#C9CCCB',
+  hospitalGlass: '#3F7F92',
+  hospitalCoral: '#E4674A',
+  hospitalTeal: '#2F8F86',
+  hospitalRoof: '#9AA3A8',
+  hospitalRed: '#D9433B',
+  hospitalPad: '#4A5059',
+  hospitalPadRing: '#F0C23B',
+  // The ambulance and its crew (geometry/ambulance.js) wear the hospital's colors; these are the rest.
+  ambulanceGhost: '#F3B0A0',
+  stretcherFrame: '#8D969C',
+  castWhite: '#F4F2EC',
+  stretcherPillow: '#DCE7E8',
+  paramedicTrousers: '#2C3A4A',
+  paramedicShoe: '#1F1D22',
+  paramedicSkinA: '#D9A47C',
+  paramedicHairA: '#3A241A',
+  paramedicSkinB: '#6B4430',
+  paramedicHairB: '#1C1614',
   // The city's flag (city/cityflag.js).
   cityFlagSky: '#2E8FE6',
   cityFlagGold: '#F7C52B',
@@ -905,6 +931,12 @@ export const PALETTE = {
   paparazziBody: '#1C1E23',
   // Their camera flashes: the glint's star in a cold white, a flashgun rather than the sun.
   paparazziFlash: '#F2F6FF',
+  // The photographer standing out of the roof (geometry/shooter.js): a pale shirt the black car sets off.
+  shooterShirt: '#F4EBDD',
+  shooterSkin: '#D9986B',
+  shooterHair: '#3A2418',
+  shooterCamera: '#2A2D34',
+  shooterLens: '#5B86B8',
   curseText: '#F6F2FA',
   curseRim: '#241C2E',
 

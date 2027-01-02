@@ -131,11 +131,25 @@ export function carryMap(kit, fresh) {
     mine[key] = theirs[key];
     changed.push(key);
   }
+  // Where the roofs the paint reflects lie (their heights are Data/fares.json's), and the fog bank's edge.
+  const [a, b] = [kit, fresh].map((k) => k.header.look);
+  for (const [part, key] of [['gloss', 'cityBox'], ['edgeFog', 'consts']]) {
+    if (same(a[part][key], b[part][key])) continue;
+    a[part][key] = b[part][key];
+    changed.push(key === 'consts' ? 'fog' : key);
+  }
   // How worn the roads are, a picture of the whole map.
   const [was, is] = [kit, fresh].map((k) => k.header.look.roadPaint);
-  if (was.width !== is.width || was.height !== is.height) throw new Error('kitmap: the road wear is another size: re-bake the kit (tools/kit.mjs)');
   const size = is.width * is.height * 4;
-  if (kit.blob.compare(fresh.blob, is.offset, is.offset + size, was.offset, was.offset + size) !== 0) {
+  if (was.width !== is.width || was.height !== is.height) {
+    // The map has grown or shrunk. The new picture goes on the end, and the old one's bytes are handed to `compact` as a geometry nobody draws.
+    // In pieces, since `compact` takes any one number that size for an offset it was not told of.
+    for (let n = 0; n < was.width * was.height; n += 2e5) kit.header.geometries.push({ vertices: 0, indices: Math.min(2e5, was.width * was.height - n), index: was.offset + n * 4 });
+    kit.header.look.paint.uRoadPaintBox = fresh.header.look.paint.uRoadPaintBox;
+    kit.header.look.roadPaint = { ...is, offset: kit.blob.length };
+    kit.blob = Buffer.concat([kit.blob, fresh.blob.subarray(is.offset, is.offset + size)]);
+    changed.push('roadPaint');
+  } else if (kit.blob.compare(fresh.blob, is.offset, is.offset + size, was.offset, was.offset + size) !== 0) {
     fresh.blob.copy(kit.blob, was.offset, is.offset, is.offset + size);
     changed.push('roadPaint');
   }

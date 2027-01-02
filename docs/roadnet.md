@@ -229,6 +229,17 @@ Three rules the V needed ([city.md](city.md#the-v-intersection)), each asked for
 The stem and one arm pair as a street, so the light has two phases. From the stem the arms are a left and
 a right, and the left gives way to whatever comes down the right arm.
 
+## The north row
+
+The streets round the lots past the north ring road ([city.md](city.md)) are a row of junctions at `j = -1` (`northRow` in
+grid.js), which `lineZ(-1)` already puts one pitch on. `GRID_J` and every loop from 0 still mean the city proper, so fares, parks
+and blocks stay off it, and `(i, j, d)` lookups work on it unchanged. Its edges are `bare`: cars drive them, and the race, the
+roadworks, the ramp trucks, the title's words, the letters and the kerb props all skip them while the lots are empty.
+
+The street behind the lots is ring, and the old ring road stays ring, so no junction in the row has a light or a stop sign. At the
+two old corners both streets are ring and now conflict: the one running through has priority. Traffic joining here also waits for
+cars already in the box (`boxFirst`), which the ring's T-junctions do not ask. `tools/northrow.mjs` drives it.
+
 ## What isn't done yet
 
 **`ground.js` still meshes from `blockBounds`** rather than from the faces this module already

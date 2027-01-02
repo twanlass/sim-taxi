@@ -55,6 +55,8 @@ final class Game {
     /// main.js's glue round the street's smashes: the combo, the fuel, the shake, the dust (Game/SmashWire.swift).
     private(set) lazy var smashPay = makeSmashPay()
     private(set) var fire: Fire?
+    /// The hospital's ambulance and the skater it comes for (Game/Ambulance.swift).
+    private(set) var ambulance: Ambulance?
     private(set) var garbage: Garbage?
     /// The robo-taxis (Game/RoboTaxis.swift). Which rider one is after goes unmarked, as the web's
     /// default does (main.js `roboClaimShown`).
@@ -430,7 +432,7 @@ final class Game {
                 n.bind(kit)
                 neighbors = n
             }
-            // Two black cars on the taxi's tail for a celebrity's ride. Shaken off, the celebrity tips,
+            // Four black cars round the star at the kerb, then on the taxi's tail for a celebrity's ride. Shaken off, the celebrity tips,
             // paid at the drop-off with the fare.
             paparazzi = Paparazzi(traffic: traffic, rng: Rng(Int(runSeed) + 61),
                                   seen: { [unowned self] x, z, margin in self.story?.inShot(x, z, margin) ?? true },
@@ -839,6 +841,22 @@ final class Game {
                     soon: UserDefaults.standard.string(forKey: "fire") == "soon",   // `?fire=soon`
                     rainAt: { [unowned self] x, z in self.weather?.squall?.rainAt(x, z) ?? 0 },
                     rainSoon: { [unowned self] x, z, ahead in self.weather?.squall?.rainSoon(x, z, ahead) ?? 0 })
+        // After the fire, on the same terms, and never while one is out. `-ambulance classic|soon` is the web's `?ambulance=`.
+        let ambulanceMode = UserDefaults.standard.string(forKey: "ambulance")
+        if ambulanceMode != "classic", let skaters, let rig = peopleRig {
+            let a = Ambulance(kit: kit, data: AmbulanceData.load(street), rng: Rng(run + 617), traffic: traffic, skaters: skaters, watch: watch,
+                              blocked: { [unowned self] in
+                                  traffic.taxi.staged || (self.story?.getaway() ?? false) || (self.fares?.state.gameOver ?? false)
+                                      || (self.fire?.active() ?? false) || self.story?.race?.state.phase == "racing"
+                              },
+                              soon: ambulanceMode == "soon")
+            if a.plan != nil {
+                let missing = a.bind(rig)
+                if !missing.isEmpty { print("[native] ambulance: the kit lacks \(missing.prefix(6)) (\(missing.count)): re-bake it") }
+                ambulance = a
+            }
+        }
+        if ambulance == nil { for name in ["ambulance", "ambulance-crew"] { kit?.node(name)?.visible = false } }
         // main.js L2850: the diesel puffs out of the stack, off the shared dust pool (its own stream).
         garbage = Garbage(kit: kit, rng: Rng(run + 731), traffic: traffic, plan: GarbagePlan.load(street), rig: GarbageRig.load(street),
                           routing: GarbageRouting(
@@ -1484,7 +1502,8 @@ final class Game {
         var shiftCars: Int? = nil
         if !ShiftPlan.classic, let flow, flow.wavesOn(), flow.waves.timed {
             let n = flow.waves.state.wave
-            shiftCars = ShiftPlan.cars(total: Int(Difficulty.TUNING.carsStart), cops: patrolsFor(n), robos: shiftRobos(n).count)
+            shiftCars = ShiftPlan.cars(total: Int(Difficulty.TUNING.carsStart), cops: patrolsFor(n),
+                                       robos: shiftRobos(n).count + (paparazzi?.room() ?? 0))
         }
         applyCarRamp(traffic, delivered: fares?.state.delivered ?? 0, shiftCars: shiftCars)
         story?.applyPressure()
@@ -1529,12 +1548,14 @@ final class Game {
         hydrants?.update(dt, body,
                          1 - wSmoothstep(weather?.look.sunIntensity ?? 2.6, 0.3, 2.6))
         fire?.update(dt)
+        ambulance?.update(dt)
         garbage?.update(dt)
         snowScene?.updatePlow(dt)                              // L9716
         robotaxis?.update(dt)                                // main.js L10427: its skins are posed by the traffic step
         offDuty?.update(dt)                                  // the breaks' events (main.js L10867), before the race they may offer
         story?.afterStreet(dt)                               // story: the race (L9715)
-        paparazzi?.update(dt, fares.flatMap { $0.state.gameOver ? nil : $0.carrying() })
+        let star = fares.flatMap { $0.state.gameOver ? nil : $0.state.fares.first { $0.special == .celeb && $0.stage == "waiting" } }
+        paparazzi?.update(dt, fares.flatMap { $0.state.gameOver ? nil : $0.carrying() }, star, star.map(kerbFor))
         if debugPickup { debugDriveToRider(dt) }
         onTick?(dt)
         shell?.update(dt)                                    // L9728, L9895-9925: the tutorial, the depot's line, the order talk
@@ -2097,9 +2118,10 @@ final class Game {
             }
             debrisShown = true
         }
-        roadwork?.pose(); flatbed?.pose(); fire?.pose(); garbage?.pose(); robotaxis?.pose()
+        roadwork?.pose(); flatbed?.pose(); fire?.pose(); ambulance?.pose(); garbage?.pose(); robotaxis?.pose()
         if let rampTrucks { for lamp in kit.all("ramp-truck-beacon") { lamp.visible = rampTrucks.lit } }
         peopleRig?.write()
+        skaters?.poseCasts()
         boombox?.write()
         if let look = weather?.look {
             snowScene?.pose(look: look, sway: fx?.treeSway)
@@ -2112,7 +2134,7 @@ final class Game {
         pigeons?.pose(kit: kit)
         if let fares { faresPose?.pose(fares) }
         errands?.pose(kit: kit)
-        paparazzi?.pose(kit: kit)                            // the photographers' flashes
+        paparazzi?.pose(kit: kit, aside: crash?.replaying ?? false)   // the photographers and their flashes
         offDuty?.pose(kit: kit)
         if let look = weather?.look {
             // The city's lights (main.js `rainLightsOn`, L2949), the panes included: only in a city with
@@ -2153,6 +2175,7 @@ final class Game {
         if let r = story?.race, let g = kit.node("race-rival") { ghostGroups.append((r.tapeRoot, g)) }
         if let o = garbage, let g = kit.node("garbage-truck") { ghostGroups.append((o.tapeRoot, g)) }
         if let o = fire, let g = kit.node("fire-engine") { ghostGroups.append((o.tapeRoot, g)) }
+        if let o = ambulance, let g = o.group { ghostGroups.append((o.tapeRoot, g)) }
         if let o = snowScene, let g = kit.node("snowplow") { ghostGroups.append((o.tapeRoot, g)) }
         for robo in robotaxis?.robos ?? [] { if let g = robo.kitGroup { ghostGroups.append((robo.tapeRoot, g)) } }
         carGhosts.pose(kit: kit, groups: ghostGroups)
@@ -2176,7 +2199,9 @@ final class Game {
         if rivalLine.visible { out["rival-line"] = rivalLine.geometry }
         if let kit { PeopleSkins.geometries(kit, into: &out) }
         if let neighbors { out[Neighbors.KEY] = neighbors.geometry() }
+        if paparazzi?.shooting ?? false { out[Shooter.KEY] = Shooter.geometry }
         if let pigeons { out[PigeonKeeper.KEY] = pigeons.geometry() }
+        if skaters?.castShown ?? false { out[Skaters.CAST_KEY] = Skaters.castGeometry }
         // The special riders' glyphs, while one is up (Game/RiderGlyph.swift).
         for slot in fares?.slots ?? [] {
             guard slot.marker.groupVisible, let kind = slot.marker.glyph else { continue }

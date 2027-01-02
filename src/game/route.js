@@ -1,4 +1,4 @@
-import { GRID_I, GRID_J, rightOf, leftOf, opposite, isXAxis, dirSign, riverRow, BANK_LAND, PITCH } from '../city/grid.js';
+import { GRID_I, GRID_J, northRow, rightOf, leftOf, opposite, isXAxis, dirSign, riverRow, BANK_LAND, PITCH } from '../city/grid.js';
 import { cityNetwork, gridNodeId } from '../city/roadnet.js';
 import { riverCrossing } from '../city/river.js';
 
@@ -517,7 +517,7 @@ export function junctionAhead(car, steps) {
     const d = car.route?.[k] ?? car.route?.at(-1) ?? from.d;
     if (isXAxis(d)) i += dirSign(d); else j += dirSign(d);
   }
-  return { i: Math.max(0, Math.min(GRID_I, i)), j: Math.max(0, Math.min(GRID_J, j)) };
+  return { i: Math.max(0, Math.min(GRID_I, i)), j: Math.max(northRow(), Math.min(GRID_J, j)) };
 }
 
 /**

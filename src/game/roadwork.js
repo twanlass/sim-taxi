@@ -805,7 +805,7 @@ export function createRoadwork(rng, scene, camera = null, { keepClear = [] } = {
   function place(taxi, cars = [], busy = []) {
     if (state.phase !== 'waiting') return false;
     const net = cityNetwork();
-    const open = net.edges.filter((edge) => eligible(edge, taxi, cars, busy));
+    const open = net.edges.filter((edge) => !edge.bare && eligible(edge, taxi, cars, busy));
     if (!open.length) return false;
     const hidden = open.filter(offScreen);
     build(rng.pick(hidden.length ? hidden : open));

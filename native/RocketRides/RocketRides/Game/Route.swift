@@ -223,7 +223,7 @@ func junctionAhead(_ car: Car, _ steps: Int) -> (i: Int, j: Int) {
         let d = k < car.route.count ? car.route[k] : (car.route.last ?? from.d)
         if isXAxis(d) { i += Int(dirSign(d)) } else { j += Int(dirSign(d)) }
     }
-    return (max(0, min(GRID_I, i)), max(0, min(GRID_J, j)))
+    return (max(0, min(GRID_I, i)), max(northRow(), min(GRID_J, j)))
 }
 let UTURN_LEGS = 2
 func turnsRound(_ car: Car, _ target: (i: Int, j: Int)) -> Bool {

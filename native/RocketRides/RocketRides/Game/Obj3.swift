@@ -505,6 +505,8 @@ final class T3Rig {
             if n.parent >= 0, let kp = byNode[n.parent], kp !== o.parent {
                 // Re-parented on the web: the same world transform, under the kit's parent.
                 // Computed aside: the logic's own matrices go stale as three's do, and stay so.
+                // And out of sight with whatever it was put into (a skater in the back of an ambulance).
+                n.visible = T3Rig.seen(o)
                 let d = (T3Rig.world(kp).inverted() * T3Rig.world(o)).decompose()
                 set(n, d.position, d.quaternion, d.scale)
             } else {
@@ -520,7 +522,10 @@ final class T3Rig {
         byNode[node.index] = object
     }
 
-    private static func world(_ o: T3Object) -> T3Mat4 {
+    /// Shown, and everything it hangs from with it.
+    static func seen(_ o: T3Object) -> Bool { o.visible && (o.parent.map(seen) ?? true) }
+
+    static func world(_ o: T3Object) -> T3Mat4 {
         let m = T3Mat4(position: o.position, quaternion: o.quaternion, scale: o.scale)
         if let p = o.parent { return world(p) * m }
         return m

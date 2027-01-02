@@ -26,7 +26,7 @@ export const KINDS = {
 };
 const SMASH = 'rgb(255, 214, 60)';
 /** How far out from the middle of the map is painted, a tile's side, and the grid the field is read on, in units. */
-const SPAN = 104;
+const SPAN = 120;
 export const TILE = 8;
 const CELL = 0.25;
 /** Canvas pixels to a unit, and how wide the line along a wall is, in units. */

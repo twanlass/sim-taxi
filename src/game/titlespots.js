@@ -187,7 +187,7 @@ function streets(bikes) {
   const net = cityNetwork();
   const byEdge = new Map();
   for (const lane of net.lanes) {
-    if (lane.degenerate || lane.path?.kind !== 'line') continue;
+    if (lane.degenerate || lane.edge.bare || lane.path?.kind !== 'line') continue;
     const a = lane.path.at(0);
     const b = lane.path.at(lane.length);
     const axis = Math.abs(a.x - b.x) < 1e-3 ? 'z' : Math.abs(a.z - b.z) < 1e-3 ? 'x' : null;

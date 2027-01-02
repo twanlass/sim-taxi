@@ -182,6 +182,14 @@ private func planStraight(_ line: Int?, _ ns: Bool) -> LTrainPlan? {
     for side in [-1.0, 1.0] {
         let end = K.LINE_END(ends[side < 0 ? 0 : 1])
         var x = firstOffshore
+        // Over the north row it is still in the street: a bent clear of each junction where an island's noses would
+        // be, and on its own pitch from past the street behind.
+        if ns && side > 0 && northRow() < 0 {
+            let clear = MEDIAN_END_GAP + K.COLUMN_NOSE
+            columns.append(-lineZ(0) + halfRoadX(0) + clear)
+            columns.append(-lineZ(-1) - halfRoadX(-1) - clear)
+            x = -lineZ(-1) + halfRoadX(-1) + K.RING_CLEAR
+        }
         while x < end { columns.append(side * x); x += K.OFFSHORE_PITCH }
     }
     columns.sort()

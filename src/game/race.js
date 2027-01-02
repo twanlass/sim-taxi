@@ -148,7 +148,7 @@ const DRIVE_IN_MAX = 8;
 // unit at a time while the racer waited for the box and the turner waited for the racer. Over 129
 // headless taxi wins, 4 never got the racer to the taxi before DRIVE_IN_MAX and 7 more took 3 to 7s
 // — "You won!" came up with the racer stood in a crosswalk a block short. Further out than this the
-// racer's own junction hold (`sirenHold`, sim/traffic.js) keeps the cross street at its line.
+// racer's own junction hold (`sirenHolds`, sim/traffic.js) keeps the cross street at its line.
 const ARRIVAL_BOX_CLEAR = 12;
 // The racer's pace on the drive-in: quick, but short of race pace. At RIVAL_CHASE it came through
 // the corner at 21.7 and needed 6.7 units to stop on a lane that gives it 6 — on the brake the
@@ -751,7 +751,7 @@ export function createRace({
     const net = cityNetwork();
     const out = [];
     for (const lane of net.lanes) {
-      if (lane.degenerate || isLaneClosed(lane.id)) continue;
+      if (lane.degenerate || lane.edge.bare || isLaneClosed(lane.id)) continue;
       const a = net.nodeById.get(lane.from);
       const b = net.nodeById.get(lane.to);
       if (!a || !b) continue;
@@ -838,7 +838,7 @@ export function createRace({
 
   /** Could a start go on this lane, with the rival level with the taxi on the other one? */
   function pullable(lane) {
-    if (!lane || lane.degenerate || isLaneClosed(lane.id)) return false;
+    if (!lane || lane.degenerate || lane.edge.bare || isLaneClosed(lane.id)) return false;
     const net = cityNetwork();
     const a = net.nodeById.get(lane.from);
     const b = net.nodeById.get(lane.to);

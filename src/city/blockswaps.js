@@ -12,6 +12,7 @@ import { BIG_CITY, edgeLots } from './grid.js';
 import { YJUNCTION_CLASSIC } from './yjunction.js';
 import { BASE, KITS, rowBlock } from './lots/kits.js';
 import { STRUCTURES } from './lots/structures.js';
+import { hospitalParts, hospitalWingParts } from './hospital.js';
 import { policeStationParts } from './policestation.js';
 
 export const BLOCK_SWAPS = {
@@ -58,7 +59,10 @@ export const RIVER_BENDS = {
  * the street by `deep` with its roller door to the city, under a sawtooth roof (`saw`) or a flat one with a stack.
  * `col` is one of the kit's own (`KITS.industrial.cols`). A row at the back is taller than the one before it,
  * or the camera never sees it. The buildings are the taxi's to run into like any other.
- * `fence` is a run of chain link along z (city/chainlink.js).
+ * `fence` is a run of chain link along z (city/chainlink.js). `north` is a lot past the north ring road instead: the
+ * island, the L and the painted streets run on round those (`coastNorth`, grid.js; `northRowGround`, ground.js). `pit` is a
+ * hole in one of those for a ramp down from the street, cut through the kerb on its +X side.
+ * `trees` are where its trees stand, `[x, z]` (`createProps`).
  */
 export const EDGE_LOTS = {
   296: [
@@ -75,6 +79,22 @@ export const EDGE_LOTS = {
       { shed: 'hi', x: -80.05, z: -58.1, along: 9.4, deep: 6.4, col: '#8F5846', saw: true },
       { shed: 'hi', x: -80.05, z: -48.2, along: 8.4, deep: 6.4, col: '#9B9A92', saw: false },
     ] },
+    // A row past the north ring road, one lot over each of A1 to E1 and as wide, with the grid's own 14.3 to its depth
+    // (Tyler, 2027-01-01: "extend the grid one row here ... can you add some empty curb spots first? start with a grid").
+    // The robo-taxis' depot is on the first (city/robodepot.js); the hospital on the last two, and the rest are bare kerbs until their buildings are picked. The streets round them are paint: no traffic is routed there yet.
+    { north: true, x0: -53.75, x1: -39.45, z0: -97.2, z1: -82.9, builds: [
+      { structure: 'robodepot', x: -46.6, z: -90.05 },
+    ], pit: { x0: -50.2, x1: -39.45, z0: -93.55, z1: -86.55 } },
+    { north: true, x0: -30.45, x1: -16.15, z0: -97.2, z1: -82.9, builds: [] },
+    { north: true, x0: -7.15, x1: 5.82, z0: -97.2, z1: -82.9, builds: [] },
+    // The hospital (city/hospital.js), a half on each of the last two with its bridge over the street between them, where
+    // Tyler ringed them (2027-01-01). The first lot is narrower, so that half stands off its street side, not its middle.
+    { north: true, x0: 17.48, x1: 30.45, z0: -97.2, z1: -82.9, builds: [
+      { structure: 'hospital', x: 23.3, z: -90.05, along: 10.6 },
+    ], trees: [[18.9, -84.4], [18.9, -88.6]] },
+    { north: true, x0: 39.45, x1: 53.75, z0: -97.2, z1: -82.9, builds: [
+      { structure: 'hospitalWing', x: 46.6, z: -90.05, along: 10.6 },
+    ], trees: [[46, -85.6], [50.2, -85.2]] },
   ],
 };
 
@@ -93,7 +113,7 @@ export const LAY_BYS = {
  * It starts from +X and goes round by +Z. A city without one keeps the fog to its ring road.
  */
 export const FOG_LINES = {
-  296: [[72.4, 11.7], [68.7, 25.4], [68.7, 42.3], [68.7, 59.3], [67.4, 76.2], [55.6, 87.7], [38.8, 88.9], [21.9, 88.9], [5, 88.9], [-12, 88.9], [-29, 88.9], [-45.9, 88.9], [-59.4, 86.4], [-73.2, 74.4], [-76.5, 58.7], [-78.5, 44.3], [-96.7, 23.2], [-86.4, 2.7], [-75.7, -8.9], [-75.2, -16.4], [-71.8, -40.8], [-77.1, -57.7], [-69, -73.6], [-62.1, -86.3], [-45.8, -88.9], [-28.9, -88.9], [-11.9, -88.9], [5, -88.9], [22, -88.9], [38.9, -88.9], [55.7, -87.6], [67.4, -76.1], [68.7, -59.2], [68.7, -42.2], [68.7, -25.3], [68.7, -8.4]],
+  296: [[72.4, 11.7], [68.7, 25.4], [68.7, 42.3], [68.7, 59.3], [67.4, 76.2], [55.6, 87.7], [38.8, 88.9], [21.9, 88.9], [5, 88.9], [-12, 88.9], [-29, 88.9], [-45.9, 88.9], [-59.4, 86.4], [-73.2, 74.4], [-76.5, 58.7], [-78.5, 44.3], [-96.7, 23.2], [-86.4, 2.7], [-75.7, -8.9], [-75.2, -16.4], [-71.8, -40.8], [-77.1, -57.7], [-69, -73.6], [-68.7, -91.5], [-62.1, -109.6], [-45.8, -112.2], [-28.9, -112.2], [-11.9, -112.2], [5, -112.2], [22, -112.2], [38.9, -112.2], [55.7, -110.9], [67.4, -99.4], [68.7, -80], [68.7, -59.2], [68.7, -42.2], [68.7, -25.3], [68.7, -8.4]],
 };
 
 /**
@@ -195,11 +215,12 @@ const tidy = (parts) => {
   return parts;
 };
 
-const ON_LOTS = { ...STRUCTURES, police: policeStationParts };
+const ON_LOTS = { ...STRUCTURES, police: policeStationParts, hospital: hospitalParts, hospitalWing: hospitalWingParts };
 
 /** What stands on the lots across the ring road, one `{ parts, x, z, r }` a building. */
 export function edgeLotParts() {
-  return edgeLots().flatMap((lot) => lot.builds.map((b) => {
+  // The depot is a model of its own: it glows, and it is in the cars' paint (`createRoboDepot`).
+  return edgeLots().flatMap((lot) => lot.builds.filter((b) => b.structure !== 'robodepot').map((b) => {
     // A shed is built with its door to +Z, and the city is to the east of it.
     const parts = b.structure ? ON_LOTS[b.structure]()
       : KITS.industrial.kit[b.shed](b.along, b.deep, { chance: () => b.saw }, b.col).map((g) => g.rotateY(Math.PI / 2));

@@ -234,7 +234,7 @@ from spreading the offsets, not from slowing the cycle. Cycle is now **16s** wit
 Checked in this order, first match wins:
 
 1. `priorityJunction` — the boosting taxi's next junction
-2. `sirenHold` — the junction a chasing patrol is about to reach (see
+2. `sirenHolds` — the junction a chasing patrol, a racer or an engine on a call is about to reach (see
    [a siren gets the lights](#a-siren-gets-the-lights))
 3. `node.signal === null` — the ring, its corners, or anything with nothing to arbitrate
 4. the normal phase for this junction
@@ -2864,9 +2864,10 @@ manners and spawned on the nearest lane off screen:
 
 - **A share of the chase.** On the way in it drives with `car.chase = 0.6` — a fraction of what a
   chasing cop gets from the same field: its cruise ceiling lifted (a truck's 5.5 u/s to 10.6, a touch
-  over a car's 8.5), the car in front pulling out of its way (the guest loop beside the cops' in
-  `clearAhead`), and the licence to cross a red on a provably empty junction, with all of that
-  licence's fencing. Cleared to 0 the moment it parks.
+  over a car's 8.5) and the car in front pulling out of its way (the guest loop beside the cops' in
+  `clearAhead`). Cleared to 0 the moment it parks.
+- **The stop signs are for everybody else.** On the way in the engine is `onCall`, and nobody has to
+  be taught to get out of its way: see [An engine on a call](#an-engine-on-a-call).
 - **Spawned upstream, not nearby.** `enterGuest` ranks lanes by straight-line distance, and the
   nearest lane off screen was as often as not pointed the wrong way — one engine spawned 22 units
   from the fire drove 107 to reach it, a five-leg lap. `dispatch` walks the network backwards from
@@ -2924,6 +2925,36 @@ while parked and nothing inside it; a car planted at the head of the lane stoppi
 closed and priced up while parked with nothing coming in; the ladder within 2° of the fire and every
 jet mote landing within 1.2 of the facade's plane; the fire put out by the water rather than timing
 out; and the engine retired with the lane reopened.
+
+## The ambulance
+
+`src/game/ambulance.js` for the event, `src/geometry/ambulance.js` for the ambulance and the stretcher, and the `care`
+half of `game/skaters.js` for the skater. With the taxi within 42 of [the skatepark](city.md#a-skatepark), a skater hangs
+up on the end of the rail and does not get up. The other waves from the deck. The ambulance drives in with its lights
+going, two paramedics wheel a stretcher across the park, lift the skater on, wheel them back and drive them to
+[the hospital](city.md#buildings-placed-by-hand), where they go in under EMERGENCY. Some time later, with the taxi far off,
+the skater is back on the deck with a cast on one arm.
+
+The first call is 40 to 75 s in and the rest 200 to 320 s apart, and it holds while the intro, a robbery, a fire or a race is on.
+It pays nothing and asks nothing of the player.
+
+- **A guest in traffic, on the fire engine's terms**: `enterGuest`, `wearSkin`, `guestWreck`, `onCall` and `chase` 0.6 on
+  a call, `roadblock` to stop, and the lane it stands in shut and priced up under its own key (`'ambulance'`). At the hospital the
+  lane beside it is shut too while they cross it.
+- **Parked under the hospital's bridge between calls**, its lane shut. The one cheat: on a call it does not come from
+  there. The two are at opposite ends of the map, half a minute apart, so it is taken off and comes on out of sight two to six
+  legs from the park. The drive back is real, about 35 s. The call waits 5 s after the fall, so the friend is seen waving first.
+- **It stops on the hospital's far side of the street with its back to the camera.** By the door, everything at its back doors was
+  hidden behind the ambulance itself and the wing.
+- **The crew dive out of the taxi's way** ([scatter](city.md#out-of-the-taxis-way)). The stretcher cannot, so a hit rolls it
+  off, skater and all, and the crew run after it and carry on.
+- **If it cannot get there** in 50 s, the skater walks it off.
+- **Teal crosses**, as on the hospital: the red cross is a protected emblem. **No siren sound**: the only recording there is belongs to
+  the police.
+
+`?ambulance=soon` has somebody fall as soon as the taxi is near; `?ambulance=classic` has none of it.
+`__taxi.ambulance.call()` starts one. `tools/ambulance.mjs` plays it start to finish four times, then with the taxi driven through the
+stretcher, then with nobody able to come.
 
 ## The drive-through
 
@@ -3841,7 +3872,7 @@ both boxes, at least 6 units from any car, and with no reds run after it.
 
 ### A siren gets the lights
 
-`sirenHold` in `sim/traffic.js`. While the patrol is chasing, the junction it is driving into — once
+`sirenHolds` in `sim/traffic.js`. While the patrol is chasing, the junction it is driving into — once
 it is within `SIREN_HOLD_REACH` (30) of its line — reads green for its axis and red across it,
 through the same layer the boosting taxi's own hold uses (and the taxi's outranks it at the one
 junction they could both want). It is invisible on the lamps, like the taxi's.
@@ -3861,6 +3892,33 @@ the hold making the chase *worse*: 4 of 10).
 
 With the hold in place a patrol catches a taxi off the pill every time; what the pill buys against
 it is the table above.
+
+### An engine on a call
+
+`onCall` on a car (sim/traffic.js), set by `game/fire.js` from the moment the engine comes onto the map
+until it parks or is sent home. It is a flag and not a fire-engine rule, so anything else with a
+blue light can wear it. It takes the same hold as the patrol (`sirenHolds`, one junction a holder),
+and a little more:
+
+- **Cross traffic waits at its line**, whoever got there first, and nobody turns right on red in front
+  of it. The boosting taxi's own hold still outranks it. A taxi on rails waits like any car; one
+  driven by the stick can do what it likes.
+- **Two junctions, not one.** It also holds the junction after the next one on its route, once that is within
+  the same 30 units. A block is 14 long, so a hold taken on arriving in the lane is about a second's
+  notice, and a car that had just set off was still in the box.
+- **The oncoming lane too, when it turns left**, as the taxi's hold does, and until it is out of the box.
+- **It slows for a box that is not going to be empty in time**, and rolls on as it clears.
+- **It corners 1.6 times quicker than a box truck** (`CALL_CORNER`). At a truck's pace it ran the sign
+  and then sat in the junction for four or five seconds with everybody waiting.
+- **It gives up its junctions after 4 seconds standing still** (`CALL_PATIENCE`): with the taxi parked
+  across the lane it wants, it would otherwise shut the crossing street for as long as the taxi stayed.
+
+Lights off, it is a truck: going home it stops at every sign.
+
+Measured on the shipped city over 40 calls in 24 cars, 79 junctions: stopped at 68 of them before and
+11 now, nearly all of them the first junction it meets, off screen. Called to parked went from a median
+12.7s to 6.8s (worst 23.8 to 14.5). The probe stages it at twelve junctions against a car that gets to
+its line first, with the same engine off its call as the control.
 
 ### Pulling over for the fake siren
 

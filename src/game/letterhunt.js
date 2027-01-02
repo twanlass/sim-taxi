@@ -76,7 +76,7 @@ export function letterStreets({ clear = () => true, blocked = [] } = {}) {
   const medians = medianRuns();
   const byEdge = new Map();
   for (const lane of net?.lanes ?? []) {
-    if (lane.degenerate || lane.path?.kind !== 'line') continue;
+    if (lane.degenerate || lane.edge.bare || lane.path?.kind !== 'line') continue;
     if (!byEdge.has(lane.edge.id)) byEdge.set(lane.edge.id, []);
     byEdge.get(lane.edge.id).push(lane);
   }

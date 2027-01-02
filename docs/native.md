@@ -189,8 +189,9 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-titleat <t>` | Stills aid: the title's first `t` seconds run in fixed steps (the slide's clock at exactly t after round(60 t) frames, the traffic running behind it), whatever `-still` says about skipping the title. Prints a `[title]` line with the clock and the camera. The web's twin is `tools/titlestills.mjs`, which holds every `requestAnimationFrame` and hands them out one at a time. `shots/title.jpg`. |
 | `-titleplay <p>` | With `-titleat`: then Arcade is pressed (no backstory), and the frames run until the camera has covered `p` (0 to 1) of the way from where the slide had it to the depot door, or until the opening's approach hands over, whichever is first. `[title] play +n progress …` says where it stopped. |
 | `-bust <s>` | Test aid (Game/GameStory.swift `StoryDebug`): `s` seconds after the handover, `bustByPolice` as if a cruiser had rammed the taxi's right flank at 12 u/s: the dent, the shove, the pull-in under the iris and the Busted! ending. Prints `[story] -bust`. No web twin (`bustByPolice` is not on `__taxi`). |
-| `-crashguest <1\|race\|garbage\|fire\|plow>` | With `-crash`: the taxi is driven into a guest car only: any (`1`), or that owner's (the street racer with `-race 1`, the garbage truck with `-garbage soon`, the fire engine with `-fire soon`, the plow with `-snow 0.6 -plow 1`), for a still of its wreck ([Guest cars' wrecks](#guest-cars-wrecks-and-the-replays-other-cars-native-wrecks)). The `[crash]` line names which. |
+| `-crashguest <1\|race\|garbage\|fire\|ambulance\|plow>` | With `-crash`: the taxi is driven into a guest car only: any (`1`), or that owner's (the street racer with `-race 1`, the garbage truck with `-garbage soon`, the fire engine with `-fire soon`, the plow with `-snow 0.6 -plow 1`), for a still of its wreck ([Guest cars' wrecks](#guest-cars-wrecks-and-the-replays-other-cars-native-wrecks)). The `[crash]` line names which. |
 | `-garbage soon`, `-fire soon` | As `?garbage=soon` and `?fire=soon`: the garbage truck's first run, or a fire and its engine, a few seconds in. |
+| `-ambulance classic\|soon` | As `?ambulance=`: none, or a skater hurt as soon as the taxi is near the park. |
 | `-uipreview sirenglow\|robberyglow\|replayflash`, `-flashat <p>` | The screen's washes alone over `-uibg black` (the HUD away): a lit cruiser off the right edge, the getaway's six blooms at full strength (`RobberyGlow.update(1, true, 0.05)`), the replay's white flash held at progress `p` (default 0.25). `shots/small-looks-2.jpg`. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up. |
 | `-reducedmotion 1` | As the system's Reduce Motion (`prefers-reduced-motion: reduce` on the web): the iris never closes on an ending, the run-end card comes straight up, the startup screen is its quick fade alone. |
@@ -727,7 +728,7 @@ each a Swift file of the same name in `Game/`, each traced against the web to ze
 | `game/fire.js` (seven fires, the engine, a rain-out) | `Fire.swift` | 390 315 | 0 | 1.9e-6 |
 | `game/garbage.js` (the round, two wrecks, every lane shut) | `Garbage.swift` | 849 773 | 8.9e-16 | 3.8e-6 |
 | `game/robotaxi.js` (shifts 3 to 8, 17 rams, 3 wrecks) | `RoboTaxis.swift` | 899 394 | 2.8e-13 | 3.8e-6 |
-| `game/paparazzi.js` (eight celebrities, 2 wrecks) | `Paparazzi.swift` | 57 426 | 2.8e-13 | none |
+| `game/paparazzi.js` (eight celebrities, 2 wrecks, `--run 7`) | `Paparazzi.swift` | 97 261 | 1.0e-12 | none |
 
 Node and pool diffs are float32 (the kit's precision); the tolerance is 1e-9 for state and 1e-5 for
 nodes and pools. The knock-over props (`game/streetprops.js`) came in on the integration line as
@@ -3758,10 +3759,13 @@ says which shifts have a group fare, a thrill seeker or a celebrity.
   re-bake). `FaresPose` hides it, or it hangs as a second icon over whoever has that slot. `faretrace Data/sim.json
   Data/fares.json Data/kit.bin` fails if one still shows; `... spill` in the kit's place checks that riders tipped out
   of rammed robo-taxis never share a corner.
-- **`Game/Paparazzi.swift`** is the celebrity's two black cars. They have no mesh of their own here: they
+- **`Game/Paparazzi.swift`** is the celebrity's four black cars (`-paparazzi classic` for two). They have no mesh of their own here: they
   are extra instances in the traffic's pools, past every slot traffic uses, painted black, and a wrecked
   one keeps a slot of its own so the crash replay's tape has it. The flashes are copies of the fender
-  glint's quad with a fatter core, which `Shaders.metal` reads from the node's second parameter.
+  glint's quad with a fatter core, which `Shaders.metal` reads from the node's second parameter, and so are the
+  pools of light they throw on the road. The photographer out of each side window (`Shooter`, same file) is a copy of a kit
+  suitcase wearing vertices built in code, so nothing needs baking; the crash replay puts them away, as its tape has
+  only the pools.
 - **The band wears their hue** at pickup: a special rider is marked directed as they get in, as the web's
   `dispatchToDropoff` does for every rider. The app does not do that for ordinary riders (it never has).
 - **The thrill seeker's three asks**: `THRILL_MOVES`, with main.js's `smashed` as `ShellWire.smashed` (through
@@ -3772,7 +3776,9 @@ says which shifts have a group fare, a thrill seeker or a celebrity.
 **Proof**: `tools/faretrace` has six more runs (`special*`: dealt by the shifts, then each kind forced, with
 moves landing, patience running out and a crash). The board, clocks, pay, tips, glyphs and friends match
 the web: 378 768 lines, none different. `native/RocketRides/tools/streettrace/run.sh paparazzi` runs twelve minutes of real
-traffic: 8 celebrities, 5 shook them off, 258 flashes, 2 wrecks; 54 343 lines, state 2.3e-13.
+traffic: 8 celebrities, each waiting at a kerb first. With four cars (2027-01-01), `--run 7` and `--run 9` match (97 261 lines and
+95 603, state 1.4e-12); 296 and 8 match for over nine minutes, until an ordinary car held at a junction sets off one frame
+later in the app. The photographers and the taxi are the same on both sides at that frame, and the cause in the traffic is not found.
 
 **Seen** in the simulator on 2026-12-26 (iPhone; Apple TV compiled only), which found what no trace can: the
 cars' slots ran past the end of the renderer's buffer, so they were never drawn (`uploadInstances` now packs
@@ -4086,3 +4092,23 @@ shed empty and the roof without its water tower, since both are baked into `city
 
 **Proof**: `tools/ambienttrace.mjs pigeons`, six minutes of every bird, the pole, the rag and the keeper's hands, within 2e-13.
 Never drawn on a Mac or a phone.
+
+## The north row, the hospital and the ambulance (port of #1204's map and #1211)
+
+The north row of streets and lots came over in the bake, with the hospital, its bridge, glass and sign and the robo-taxi
+depot's building standing in `city.bin`. What the code had to learn is that the map is taller than the rows it was written for:
+`Sim/Grid.swift`, `Sim/RoadNet.swift`, `Sim/Traffic.swift` and the events that place things by row (`Game/LTrain.swift`,
+`Race`, `Spook`, `Roadwork`). `Game/Arrest.swift` has #1204's fix for a cop driving into the one just taken out of traffic.
+
+- **The robo-taxis do not use the ramp yet.** `game/roborun.js` and the scene on their first shift are web only: in the app
+  they still come on off screen, and the depot is a building.
+- **The ambulance** ([traffic.md](traffic.md#the-ambulance)) is `Game/Ambulance.swift`, and the skater's fall, the ride on the
+  stretcher and the cast are the `care` in `Game/Skaters.swift`. `-ambulance soon` starts one near the park,
+  `-ambulance classic` has none. It is on the fire engine's terms: a taped guest the taxi can wreck.
+- **Its models are grafted, with `--still`.** Without it the van went in with no mesh: it moves between the dump's two
+  passes, and the crew's fifty draws hid that from the count. `tools/kitgraft.mjs` now refuses a name that draws nothing.
+- **The signs have no halo**, like the vet's and the donut shop's: the kit carries the city's bloom for billboards only.
+- `tools/streettrace/ambulance.mjs` and `TraceAmbulance.swift` play the same 330 s on both sides, with the taxi driven through
+  the stretcher and into the ambulance: state within 2e-11, nodes within 4e-6. The traffic, arrest and street traces
+  match on the new map too. `Sim/` and `Game/` were compiled in the cloud, the drawing code was not, and it has
+  not been seen running.
