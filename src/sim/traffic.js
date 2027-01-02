@@ -8,10 +8,10 @@ import { FADED_SHELL } from '../game/vanish.js';
 import { PALETTE, color } from '../palette.js';
 import { KERB_H, roundedRectShape } from '../city/ground.js';
 import {
-  CAR_SCALE, WHEEL_R, CHASSIS_LIFT, SILL_Y, wheelAnchors, wheelGeometry, wheelGeometries, archedBodyGeometries,
+  CAR_LOOK_CLASSIC, CAR_SCALE, WHEEL_R, CHASSIS_LIFT, SILL_Y, wheelAnchors, wheelGeometry, wheelGeometries, archedBodyGeometries, convexGrid,
 } from '../geometry/wheels.js';
 import {
-  lightPodGeometry, brakeLightAnchors, turnSignalAnchors, turnSignalShapes, LIGHT_PODS,
+  lightPodGeometry, carLampGeometries, brakeLightAnchors, brakeLightShapes, turnSignalAnchors, turnSignalShapes, LIGHT_PODS,
   brakeLightMaterial, turnSignalMaterial,
   sirenPodGeometry, sirenRedAnchor, sirenBlueAnchor, sirenRedMaterial, sirenBlueMaterial, sirenOn,
   sirenBaseGeometry, sirenBaseAnchor,
@@ -3753,6 +3753,57 @@ const CABIN_Y = 1.45 + CHASSIS_LIFT;         // its centre
 /** The roof: what a light bar is bolted to. */
 export const CABIN_TOP = CABIN_Y + CABIN_H / 2;
 
+// The glass, raked at both ends and drawn in a little to the roof (Tyler, 2027-01-02: "add a little bit of rake
+// to the windshields and reverse rake to the rear"). How far the roof's edge stands inside the foot's.
+export const SCREEN_RAKE = CAR_LOOK_CLASSIC ? 0 : 0.42;
+export const REAR_RAKE = CAR_LOOK_CLASSIC ? 0 : 0.34;
+const SIDE_RAKE = 0.07;
+
+/**
+ * The cabin from `t0` to `t1` of its height, `skin` outside the glass: rounded corners, and the top edge eased
+ * over by `ease`. Non-indexed.
+ */
+function cabinLoft(t0, t1, { skin = 0, ease = 0.06, top = CABIN_TOP } = {}) {
+  const foot = CABIN_TOP - CABIN_H;
+  const ring = (y, inset) => {
+    const t = (y - foot) / CABIN_H;
+    const x1 = CABIN_X + CAR_LEN / 4 - SCREEN_RAKE * t + skin - inset;
+    const x0 = CABIN_X - CAR_LEN / 4 + REAR_RAKE * t - skin + inset;
+    const z = CAR_W * 0.43 - SIDE_RAKE * t + skin - inset;
+    const r = Math.max(0.1 - inset, 0.03);
+    const pts = [];
+    for (const [sx, sz, a0] of [[1, 1, 0], [0, 1, 90], [0, -1, 180], [1, -1, 270]]) {
+      for (const d of [0, 45, 90]) {
+        const a = ((a0 + d) * Math.PI) / 180;
+        pts.push(new THREE.Vector3((sx ? x1 - r : x0 + r) + r * Math.cos(a), y, sz * (z - r) + r * Math.sin(a)));
+      }
+    }
+    return [...pts, pts[0]];
+  };
+  const y0 = foot + CABIN_H * t0;
+  const y1 = t1 === 1 ? top : foot + CABIN_H * t1;
+  const mid = new THREE.Vector3(CABIN_X + (REAR_RAKE - SCREEN_RAKE) / 2, y1, 0);
+  const lid = ring(y1, ease);
+  return convexGrid([ring(y0, 0), ring(y1 - ease, 0), ring(y1 - ease * 0.3, ease * 0.3), lid, lid.map(() => mid)],
+    new THREE.Vector3(mid.x, (y0 + y1) / 2, 0));
+}
+const CAR_ROOF = typeof location === 'undefined' ? 'posts' : new URLSearchParams(location.search).get('carroof') ?? 'posts';
+
+/** A painted post up one corner of the glass, foot to roof. */
+function cabinPost(sx, sz) {
+  const foot = CABIN_TOP - CABIN_H;
+  const P = 0.055;
+  const at = (t) => [CABIN_X + sx * (CAR_LEN / 4 - 0.05) - (sx > 0 ? SCREEN_RAKE : -REAR_RAKE) * t, sz * (CAR_W * 0.43 - 0.05 - SIDE_RAKE * t)];
+  const ring = (t) => {
+    const [x, z] = at(t);
+    const y = foot + CABIN_H * t;
+    const p = [[P * 1.4, P * 1.4], [-P * 1.4, P * 1.4], [-P * 1.4, -P * 1.4], [P * 1.4, -P * 1.4]].map(([a, b]) => new THREE.Vector3(x + a, y, z + b));
+    return [...p, p[0]];
+  };
+  const [x, z] = at(0.5);
+  return convexGrid([ring(0), ring(0.95)], new THREE.Vector3(x, foot + CABIN_H / 2, z));
+}
+
 export function carGeometry({ bumpers = true, wheels = true } = {}) {
   // Body is left white so the per-instance colour tints it; the glass is dark enough that the
   // same multiply leaves it dark whatever colour the car is.
@@ -3765,12 +3816,20 @@ export function carGeometry({ bumpers = true, wheels = true } = {}) {
 
   // Body sits clear of the wheels so they actually show below the sill, and is arched over each
   // axle so the front pair has a well to steer in (geometry/wheels.js).
-  parts.push(...archedBodyGeometries(CAR_LEN, CAR_W, 0.78 + CHASSIS_LIFT, 0.8, new THREE.Color(1, 1, 1)));
+  parts.push(...archedBodyGeometries(CAR_LEN, CAR_W, 0.78 + CHASSIS_LIFT, 0.8, new THREE.Color(1, 1, 1), { soft: true }));
 
-  const cabin = bodyBox(CAR_LEN * 0.5, CABIN_H, CAR_W * 0.86, 0.12);
-  cabin.translate(CABIN_X, CABIN_Y, 0);
-  const glass = bakeColor(cabin, color('carGlass'));
-  parts.push(setFinish(SMOOTH_BODY ? softenNormals(glass) : glass, FINISH.GLASS));
+  if (CAR_LOOK_CLASSIC) {
+    const cabin = bodyBox(CAR_LEN * 0.5, CABIN_H, CAR_W * 0.86, 0.12);
+    cabin.translate(CABIN_X, CABIN_Y, 0);
+    const glass = bakeColor(cabin, color('carGlass'));
+    parts.push(setFinish(SMOOTH_BODY ? softenNormals(glass) : glass, FINISH.GLASS));
+  } else {
+    const white = new THREE.Color(1, 1, 1);
+    const metal = CAR_ROOF !== 'glass';
+    parts.push(setFinish(softenNormals(bakeColor(cabinLoft(0, metal ? 0.9 : 1), color('carGlass')), 50), FINISH.GLASS));
+    if (metal) parts.push(setFinish(softenNormals(bakeColor(cabinLoft(0.8, 1, { skin: 0.03 }), white), 50), FINISH.PAINT));
+    if (CAR_ROOF === 'posts') for (const sx of [1, -1]) for (const sz of [1, -1]) parts.push(setFinish(bakeColor(cabinPost(sx, sz), white), FINISH.PAINT));
+  }
   // Wing mirrors (geometry/mirrors.js), white for the tint like the body: just behind the cabin's
   // sheer front at CABIN_X + CAR_LEN / 4.
   parts.push(...mirrorGeometries({
@@ -3778,6 +3837,7 @@ export function carGeometry({ bumpers = true, wheels = true } = {}) {
     paint: new THREE.Color(1, 1, 1),
   }));
 
+  parts.push(...carLampGeometries(CAR_LEN, CAR_W));
   if (wheels) parts.push(...wheelGeometries(CAR_LEN, CAR_W));
   if (bumpers) parts.push(...bumperGeometries(CAR_LEN, CAR_W));
 
@@ -3803,6 +3863,11 @@ export function carGeometry({ bumpers = true, wheels = true } = {}) {
 const CAB_SKIN = 0.02;
 const CAB_ROOF = 0.12;
 export function policeCabGeometry() {
+  // On the raked cabin, its roof over again, `CAB_SKIN` outside whatever roof that has.
+  if (!CAR_LOOK_CLASSIC) {
+    const cap = bakeColor(cabinLoft(1 - CAB_ROOF / CABIN_H, 1, { skin: 0.03 + CAB_SKIN, top: CABIN_TOP + CAB_SKIN }), color('policeCab'));
+    return srcTag(setFinish(softenNormals(cap, 50), FINISH.PAINT), 'src/sim/traffic.js · policeCabGeometry (the white roof cap)');
+  }
   const cab = bodyBox(
     CAR_LEN * 0.5 + 2 * CAB_SKIN, CAB_ROOF + CAB_SKIN, CAR_W * 0.86 + 2 * CAB_SKIN, 0.12 + CAB_SKIN);
   cab.translate(CABIN_X, CABIN_Y + CABIN_H / 2 - CAB_ROOF / 2 + CAB_SKIN / 2, 0);
@@ -3848,7 +3913,7 @@ export function truckCabGeometry({ bumpers = true } = {}) {
   const white = new THREE.Color(1, 1, 1);
   const cabDark = color('carGlass');
 
-  parts.push(...archedBodyGeometries(TRUCK_LEN, TRUCK_W, TRUCK_BASE_Y, 0.8, white));
+  parts.push(...archedBodyGeometries(TRUCK_LEN, TRUCK_W, TRUCK_BASE_Y, 0.8, white, { soft: true }));
 
   // The cab's side profile is a trapezoid: its front face leans back by TRUCK_RAKE over its height,
   // which is what gives the windscreen its slant. Extruded across the cab's width and centred on it.
@@ -3890,6 +3955,7 @@ export function truckCabGeometry({ bumpers = true } = {}) {
     top: mirrorTop, flank: TRUCK_W / 2, glass: cabW / 2, paint: white,
   }));
 
+  parts.push(...carLampGeometries(TRUCK_LEN, TRUCK_W));
   parts.push(...wheelGeometries(TRUCK_LEN, TRUCK_W));
   if (bumpers) parts.push(...bumperGeometries(TRUCK_LEN, TRUCK_W));
 
@@ -5012,9 +5078,11 @@ export function createTraffic(
   // tighter there, but the cars shrink with it). A third of those pixels change, by 12/255 on
   // average and 75/255 at the deepest.
   // Glossy paint: the sun glints off it and the city slides across it (`propMaterial({ gloss })`).
+  // Smooth for the round of the wheels; every other face has a flat normal of its own.
+  const SMOOTH = !CAR_LOOK_CLASSIC;
   const bodyGeometry = carGeometry({ bumpers: false });
   const mesh = neverCull(new THREE.InstancedMesh(
-    bodyGeometry, propMaterial({ gloss: { geometry: bodyGeometry, floor: SILL_Y } }), MAX_AMBIENT,
+    bodyGeometry, propMaterial({ gloss: { geometry: bodyGeometry, floor: SILL_Y }, smooth: SMOOTH }), MAX_AMBIENT,
   ));
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.castShadow = true;
@@ -5031,7 +5099,7 @@ export function createTraffic(
   // metal numbers on all four wheels rather than only the two baked into the body.
   const frontWheelGeometry = wheelGeometry();
   const wheelMesh = neverCull(new THREE.InstancedMesh(
-    frontWheelGeometry, propMaterial({ gloss: { geometry: frontWheelGeometry } }), MAX_AMBIENT * FRONT.length,
+    frontWheelGeometry, propMaterial({ gloss: { geometry: frontWheelGeometry }, smooth: SMOOTH }), MAX_AMBIENT * FRONT.length,
   ));
   wheelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   wheelMesh.castShadow = true;
@@ -5044,7 +5112,7 @@ export function createTraffic(
   // same PALETTE.carBody a car is (see paintTruck below).
   const cabGeometry = truckCabGeometry({ bumpers: false });
   const truckMesh = neverCull(
-    new THREE.InstancedMesh(cabGeometry, propMaterial({ gloss: { geometry: cabGeometry, floor: SILL_Y } }), MAX_AMBIENT),
+    new THREE.InstancedMesh(cabGeometry, propMaterial({ gloss: { geometry: cabGeometry, floor: SILL_Y }, smooth: SMOOTH }), MAX_AMBIENT),
   );
   truckMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   truckMesh.castShadow = true;
@@ -5055,7 +5123,7 @@ export function createTraffic(
   const TRUCK_FRONT = wheelAnchors(TRUCK_LEN, TRUCK_W).filter((a) => a.front);
   const truckWheelGeometry = wheelGeometry();
   const truckWheelMesh = neverCull(new THREE.InstancedMesh(
-    truckWheelGeometry, propMaterial({ gloss: { geometry: truckWheelGeometry } }), MAX_AMBIENT * TRUCK_FRONT.length,
+    truckWheelGeometry, propMaterial({ gloss: { geometry: truckWheelGeometry }, smooth: SMOOTH }), MAX_AMBIENT * TRUCK_FRONT.length,
   ));
   truckWheelMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   truckWheelMesh.castShadow = true;
@@ -5154,6 +5222,7 @@ export function createTraffic(
   for (const inst of [turnLeftMesh, turnRightMesh, truckTurnLeftMesh, truckTurnRightMesh]) {
     inst.userData.podShapes = turnSignalShapes();
   }
+  for (const inst of [brakeMesh, truckBrakeMesh]) inst.userData.podShapes = brakeLightShapes();
   // Headlights (Rain Mode). Lamps like the rest, so they are in `lightMeshes` and the bloom; their
   // count is synced to the brake pods' once a frame rather than at every site that resizes the fleet.
   const headMesh = lightMesh('carHeadlights', headlightMaterial,
@@ -5244,8 +5313,8 @@ export function createTraffic(
   for (const [model, build] of [['convertible', convertibleGeometry], ['westfalia', westfaliaGeometry]]) {
     const geometry = build(CAR_LEN, CAR_W);
     const classic = neverCull(new THREE.InstancedMesh(
-      // Smooth for the curl of the Westfalia's skis; every other face there has a flat normal of its own.
-      geometry, propMaterial({ gloss: { geometry, floor: SILL_Y }, smooth: model === 'westfalia' }), MAX_AMBIENT,
+      // Smooth for the wheels and the curl of the Westfalia's skis; every other face has a flat normal of its own.
+      geometry, propMaterial({ gloss: { geometry, floor: SILL_Y }, smooth: SMOOTH || model === 'westfalia' }), MAX_AMBIENT,
     ));
     classic.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     classic.castShadow = true;

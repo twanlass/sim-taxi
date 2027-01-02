@@ -119,7 +119,7 @@ import { createFire } from '../src/game/fire.js';
 import { clearCityOccluders } from '../src/game/sightline.js';
 import { createGraffiti, planGraffiti, MAX_PIECES as GRAFFITI_MAX } from '../src/city/graffiti.js';
 import { TRUCK_LEN, TRUCK_BOX_LEN, setBridgeAir, setBridgeStunt, setMegaFlip, MEGA_AIR_HEIGHT } from '../src/sim/traffic.js';
-import { archedBodyGeometries, archOutlines, archCeiling, WHEEL_W, ARCH_R } from '../src/geometry/wheels.js';
+import { archedBodyGeometries, archOutlines, archCeiling, wheelGeometry, WHEEL_W, ARCH_R } from '../src/geometry/wheels.js';
 import { CRATE, CRATE_REST_Y, CRATE_CHIP_REST_Y, DECK_TOP, DECK_REAR } from '../src/geometry/crate.js';
 import { createDust } from '../src/game/dust.js';
 import { createSkidMarks } from '../src/game/skidmarks.js';
@@ -158,7 +158,7 @@ import { createCollisions, TAXI_HP, bumpDamage, hitImpact, impactDamage, penetra
 import { createTaxiDamage, LAST_HIT } from '../src/game/taxidamage.js';
 import { createCarDamage } from '../src/game/cardamage.js';
 import { BODY_TOP } from '../src/geometry/damage.js';
-import { BUMPER_H as BUMPER_H_PROBE, bumperLength as bumperLengthProbe } from '../src/geometry/bumpers.js';
+import { BUMPER_Y, BUMPER_H as BUMPER_H_PROBE, bumperLength as bumperLengthProbe } from '../src/geometry/bumpers.js';
 import { createTaxiDoor } from '../src/game/taxidoor.js';
 import { createPolice, parkedCruiser, SPOT_RANGE, FADE_TIME } from '../src/sim/police.js';
 import { createDonutShop, donutGeometry, donutSignGeometry, DONUT_BODY_TRIS, RING_R as DONUT_RING_R, CORNER_CLEAR as DONUT_CORNER_CLEAR } from '../src/city/donutshop.js';
@@ -218,7 +218,7 @@ import {
   BLOOM_UNIFORMS, BLOOM_KINDS, refreshEmissive as bloomRefreshFor,
 } from '../src/game/bloom.js';
 import {
-  LIGHT_EMISSIVE, LIGHT_PODS, LIGHT_W, headlightAnchors, headlightGeometry, coneGeometry, turnSignalAnchors, turnSignalShapes,
+  LIGHT_EMISSIVE, LIGHT_PODS, LIGHT_W, LIGHT_H, LIGHT_Y, carLampGeometries, brakeLightAnchors, lightPodGeometry, headlightAnchors, headlightGeometry, coneGeometry, turnSignalAnchors, turnSignalShapes,
 } from '../src/geometry/lights.js';
 import { createDestinationPin, createPassengerPin } from '../src/geometry/marker.js';
 import { createPicker, choosePick } from '../src/game/pick.js';
@@ -16084,7 +16084,9 @@ function rideToPickup() {
       const headBox = headlightGeometry();
       headBox.computeBoundingBox();
       const headHalf = headBox.boundingBox.max.z;
-      worstGap = Math.min(worstGap, (front.z - frontHalf) - (head.z + headHalf));
+      // Beside it, or under it: whichever way they are apart.
+      const frontTall = (LIGHT_H * turnSignalShapes()[0].y) / 2;
+      worstGap = Math.min(worstGap, Math.max((front.z - frontHalf) - (head.z + headHalf), (head.y - headHalf) - (front.y + frontTall)));
       pairGap = Math.min(pairGap, 2 * (head.z - headHalf));
     }
     check('the headlight clears the front indicator, and the pair clears each other',
@@ -28421,6 +28423,71 @@ let chopperOrder; // likewise
   for (let k = 0; k < 10; k += 1) m.land('launch');
   check(`the meter stops at ×${COMBO_MAX}`, m.state.mult === COMBO_MAX && m.land('drift', 3).added === 0,
     `×${m.state.mult}`);
+}
+
+// --- The traffic's wheels and lamps (geometry/wheels.js, geometry/lights.js) ---------------------
+{
+  // Each unindexed triangle's outward direction, from its winding.
+  const faces = (geometry) => {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry;
+    const p = g.attributes.position;
+    const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const out = [];
+    for (let i = 0; i < p.count; i += 3) {
+      a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+      const mid = a.clone().add(b).add(c).divideScalar(3);
+      out.push({ mid, normal: b.clone().sub(a).cross(c.clone().sub(a)).normalize() });
+    }
+    return out;
+  };
+  const wheel = wheelGeometry();
+  const tris = faces(wheel);
+  // The flat rings and the cap face out along the axle; the tread faces out from it.
+  const wrong = tris.filter(({ mid, normal }) => {
+    const r = Math.hypot(mid.x, mid.y);
+    return r > WHEEL_R * 0.9 && Math.abs(mid.z) < WHEEL_W / 2 - 0.1
+      ? normal.x * mid.x + normal.y * mid.y <= 0 : normal.z * mid.z < -0.01;
+  }).length;
+  check("a traffic wheel is the taxi's stock one: no face inside out, under 400 triangles",
+    wrong === 0 && tris.length < 400, `${wrong} of ${tris.length} inside out`);
+
+  for (const [name, len, width] of [['car', CAR_LEN, CAR_W], ['truck', TRUCK_LEN, TRUCK_W]]) {
+    const lamps = carLampGeometries(len, width);
+    const discs = lamps.filter((g) => g.attributes.aFinish.getX(0) !== FINISH.TYRE);  // all but the grille
+    const reversed = discs.flatMap(faces).filter(({ mid, normal }) => normal.x * mid.x <= 0).length;
+    const pods = [...brakeLightAnchors(len, width), ...headlightAnchors(len, width)];
+    const pod = lightPodGeometry(); pod.computeBoundingBox();
+    const front = headlightGeometry(); front.computeBoundingBox();
+    // A lens that reached past its lit pod would hide the lamp, or ring it.
+    const proud = discs.filter((g) => {
+      g.computeBoundingBox();
+      const c = g.boundingBox.getCenter(new THREE.Vector3());
+      const at = pods.reduce((m, q) => (q.distanceTo(c) < m.distanceTo(c) ? q : m));
+      const box = (c.x > 0 ? front : pod).boundingBox;
+      return c.x > 0 ? g.boundingBox.max.x >= at.x + box.max.x : g.boundingBox.min.x <= at.x + box.min.x;
+    }).length;
+    const finish = new Set(discs.map((g) => g.attributes.aFinish.getX(0)));
+    check(`a ${name}'s lamps face out, sit behind the pods that light, and keep the paint off`,
+      discs.length === 8 && reversed === 0 && proud === 0
+        && [...finish].every((f) => f === FINISH.METAL || f === FINISH.MATTE),
+      `${discs.length} discs, ${reversed} reversed, ${proud} proud of a pod, finishes ${[...finish]}`);
+  }
+  {
+    // The rounded panel: nothing outside the box it was cut from, its skin facing out, its lamps on the flat of it.
+    const [panel] = archedBodyGeometries(CAR_LEN, CAR_W, 1.1, 0.8, new THREE.Color(1, 1, 1), { soft: true });
+    panel.computeBoundingBox();
+    const { min, max } = panel.boundingBox;
+    const boxed = Math.abs(max.x - CAR_LEN / 2) < 1e-6 && Math.abs(max.z - CAR_W / 2) < 1e-6 && Math.abs(max.y - 1.5) < 1e-6 && Math.abs(min.y - 0.7) < 1e-6;
+    const inward = faces(panel).filter(({ mid, normal }) => mid.y > 1.395 && normal.y < -0.01).length;
+    const edge = CAR_W / 2 - 0.05;
+    const wide = [...headlightAnchors(CAR_LEN, CAR_W), ...brakeLightAnchors(CAR_LEN, CAR_W)].filter((a) => Math.abs(a.z) + 0.15 > edge).length;
+    check('a rounded body keeps the plain one\'s size, faces out, and has its lamps on the flat of its ends',
+      boxed && inward === 0 && wide === 0, `${inward} faces down into the deck, ${wide} lamps over the edge`);
+  }
+  check('...and a lit lamp clears the chrome bumper under it',
+    LIGHT_Y - LIGHT_H / 2 > BUMPER_Y + BUMPER_H_PROBE / 2 - 0.05
+      && turnSignalAnchors(CAR_LEN, CAR_W, 1)[0].y - (turnSignalShapes()[0].y * LIGHT_H) / 2 > BUMPER_Y + BUMPER_H_PROBE / 2 - 0.01,
+    `lamp from ${(LIGHT_Y - LIGHT_H / 2).toFixed(2)}, bumper to ${(BUMPER_Y + BUMPER_H_PROBE / 2).toFixed(2)}`);
 }
 
 // --- Wheel wells (geometry/wheels.js) ------------------------------------------------------------

@@ -174,7 +174,7 @@ export function createAmbulanceMesh() {
   group.add(shell);
 
   const solid = (geometry, name) => {
-    const mesh = new THREE.Mesh(geometry, propMaterial({ gloss: { geometry, floor: SILL_Y } }));
+    const mesh = new THREE.Mesh(geometry, propMaterial({ gloss: { geometry, floor: SILL_Y }, smooth: true }));
     mesh.name = name;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -184,8 +184,7 @@ export function createAmbulanceMesh() {
   shell.add(body);
 
   const wheelGeo = wheelGeometry();
-  const wheelMat = propMaterial({ gloss: { geometry: wheelGeo } });
-  wheelMat.color.set(PALETTE.hospitalWhite);
+  const wheelMat = propMaterial({ gloss: { geometry: wheelGeo }, smooth: true });
   const wheels = wheelAnchors(AMB_LEN, AMB_W).filter((a) => a.front).map((a) => {
     const wheel = new THREE.Mesh(wheelGeo, wheelMat);
     wheel.name = `ambulance-wheel-${a.z < 0 ? 0 : 1}`;

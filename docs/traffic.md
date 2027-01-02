@@ -641,6 +641,32 @@ designed at, plus `CHASSIS_LIFT`, which is derived from `WHEEL_R` so the two can
 The result reads as a chunky toy car up close and as an ordinary car at play zoom, which is the
 zoom that matters.
 
+#### Wheels and lamps
+
+Every car wears the taxi's stock wheel, cut down to what shows at play zoom (`dishedWheel`): a tyre with a
+broken shoulder, a steel lip, a dished grey face, a domed chrome cap. Traffic, trucks, the camper, the racer, the paparazzi, the
+ramp truck, the fire engine, the ambulance, the garbage truck and the plow all take it from
+`geometry/wheels.js`. The taxi, the police car and the robo-taxis have wheels of their own. It costs 392
+triangles a steered wheel and 252 a fixed one, which has a face on the outside only.
+
+Both ends of a car carry glass (`carLampGeometries`, `geometry/lights.js`): two headlights with a grille between
+them, and two red tail lamps. They are baked into the body, so they are no draw call, and each sits inside the pod
+that lights over it. A sedan went from 1,336 triangles to 1,964 with all of it. The lenses are
+`METAL` and `MATTE`, [the two finishes the fleet's paint is kept off](rendering.md#car-finishes--propmaterial-gloss--in-utilgeojs).
+`LIGHT_Y` moved up with them, 0.55 to 0.88: every lit lamp had its lower half behind the chrome bumper.
+They stand at the corners, 1.2 apart, so the front indicator is under the headlight rather than beside it
+(`SIGNAL_UNDER`), and each pod is cut to its lens by a scale (`brakeLightShapes`, `turnSignalShapes`).
+
+The body is rounded (`softPanel`, `geometry/wheels.js`): the deck rolls over into the flanks and the ends in two
+facets a curve, under soft normals. Only the edges the camera sees have any, so it is about 50 triangles on a car
+(Tyler, 2027-01-02: "a little bit of roundness"). The traffic car, the box truck and the convertible ask for it (`soft`);
+the service trucks do not, since their bands and doors lie flat on the plain slab.
+`EDGE_R` has to stay under the 0.13 the arches leave below the deck.
+
+The cabin (`cabinLoft`, `sim/traffic.js`) leans in at both ends and has a painted roof on four pillars, so a car is
+its own color on top. All glass until then. A car comes to 2,222 triangles. The wing mirrors are chrome, as the taxi's are.
+`?carlook=classic` has the flat hubcaps and the bare ends back.
+
 The wheels don't **roll**, on purpose. At cruise a 0.32-radius wheel turns 0.44 rad per frame at
 60fps against a facet every 0.79 rad on an 8-sided cylinder — past the half-facet point, so it
 would strobe backwards. A 5px wheel spinning the wrong way is worse than one that doesn't spin.
