@@ -49,7 +49,7 @@ const BOOT = ['../src/game/scene.js', '../src/game/splitshadow.js', '../src/game
   '../src/geometry/crate.js', '../src/game/flatbed.js',
   '../src/geometry/ramptruck.js', '../src/game/ramptruck.js',
   '../src/geometry/truckdoors.js', '../src/game/boxspill.js',
-  '../src/geometry/firetruck.js', '../src/game/fire.js',
+  '../src/geometry/firetruck.js', '../src/game/fire.js', '../src/geometry/ambulance.js', '../src/game/ambulance.js',
   '../src/geometry/garbage.js', '../src/game/garbage.js', '../src/game/plow.js', '../src/geometry/plow.js',
   '../src/geometry/robotaxi.js', '../src/geometry/robofleet.js', '../src/game/spillrun.js', '../src/game/robotaxi.js', '../src/game/robodebug.js',
   '../src/city/river.js', '../src/city/sandbar.js', '../src/city/harbor.js', '../src/geometry/bridge.js',
@@ -97,6 +97,8 @@ const TOOLS = [
   // The streets round the lots past the north ring road (`northRow`, city/grid.js): cars drive every one, keep off each
   // other in the junctions, and the taxi can be sent there and back.
   { name: 'roborun', slow: 5, args: ['tools/roborun.mjs'], pick: /(\d+\/\d+) checks passed/ },
+  // The ambulance (game/ambulance.js): a skater hurt, fetched, wheeled into the hospital and back with a cast.
+  { name: 'ambulance', slow: 10, args: ['tools/ambulance.mjs'], pick: /^(all good|\d+ failed)/m },
   { name: 'northrow', slow: 20, args: ['tools/northrow.mjs'], pick: /(\d+\/\d+) checks passed/ },
   // Every fare's deadline is budgeted from `estimateSeconds`, so its error is a difficulty knob
   // whether or not anyone tuned it. If this is red, the soak's numbers are measuring the drift.

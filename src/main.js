@@ -178,6 +178,7 @@ import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
 import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, SQUARE_KINDS, STREETPROPS_MODE } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
+import { createAmbulance } from './game/ambulance.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import {
   planRampTrucks, createRampTrucks, rampTruckLaunches, rampTruckCapsules, parkRampTrucks, underRampTruck,
@@ -4733,6 +4734,18 @@ const fire = createFire({
 });
 // The engine's bar blooms at the cruiser's strength; the flames bloom on their own (`flame`).
 for (const mesh of fire.emissiveMeshes) markEmissive(mesh, 'siren');
+
+// A skater goes down at the skatepark and the hospital's ambulance comes for them — see game/ambulance.js. On
+// the fire engine's terms, and never while one is out. Only in a city with both the park and the hospital.
+// `?ambulance=classic` has none of it, `?ambulance=soon` has somebody fall over as soon as the taxi is near.
+const ambulanceParam = new URLSearchParams(window.location.search).get('ambulance');
+const ambulance = shot || ambulanceParam === 'classic' ? null : createAmbulance({
+  rng: makeRng(runSeed + 617), scene, traffic, skaters, hospital: hospital?.at, watch: scatterWatch,
+  blocked: () => traffic.taxi.staged || Boolean(robbery?.state.active) || fares.state.gameOver
+    || fire.active() || race?.state.phase === 'racing',
+  soon: ambulanceParam === 'soon',
+});
+if (ambulance?.plan) for (const mesh of ambulance.emissiveMeshes) markEmissive(mesh, 'siren');
 
 // The street race: with the cab empty, a violet racer turns up and tails the
 // taxi, calling out the stakes (game/race.js). Tap it and the screen cuts to the two of them side by
@@ -12933,6 +12946,7 @@ function tick() {
   // After the traffic step too: the engine's pose is written by it, and the ladder and the jet are
   // aimed off that pose.
   fire.update(dt);
+  ambulance?.update(dt);
   // After the traffic step for the same reason: the bags are aimed at the hopper where it now is.
   garbage.update(dt);
   plow.update(dt);
@@ -14978,6 +14992,8 @@ window.__taxi = {
   crush: crushLanding,
   /** The building fire and its engine. `fire.ignite()` starts one now; `state`, `engine`. */
   fire,
+  /** The ambulance and the hurt skater (game/ambulance.js). `ambulance.call()` starts one now; `state`. */
+  ambulance,
   /** The parked ramp trucks (game/ramptruck.js): `plan` is where they stand, `cones`. */
   rampTrucks,
   /** The bag piles and the garbage truck. `garbage.spawn()` brings the truck on now; `piles`, `state`. */

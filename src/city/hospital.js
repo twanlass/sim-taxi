@@ -188,5 +188,5 @@ export function createHospitalBridge({ y, at = standing('hospital'), wing = stan
   const group = new THREE.Group();
   group.name = 'hospital';
   group.add(mesh, glass, sign);
-  return { group, mesh, glass, sign };
+  return { group, mesh, glass, sign, at };
 }

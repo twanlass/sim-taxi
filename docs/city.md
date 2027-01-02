@@ -137,7 +137,7 @@ row here"), one over each of A1 to E1. The robo-taxis' depot is on the first
 `pit`) that opens through the kerb onto the street, which the taxi cannot drive into. The robo-taxis come and go by it ([gameplay.md](gameplay.md#robo-taxis)). The hospital
 (`city/hospital.js`; the same day) is on the last two: a white building with a tall coral sign on the one, a round-cornered wing with a helipad
 on the other, and a glass bridge over the street between them. The bridge is a mesh of its own, out of the city's, because the
-taxi's walls come off a height field of that and would close the street under it. The glass is one
+taxi's walls come off a height field of that and would close the street under it. [The ambulance](traffic.md#the-ambulance) is parked under it. The glass is one
 unbroken strip a floor, on the skyline's window shader with its streaks of sky and no rooms behind. The two lots between are bare kerbs so far. The streets between them carry the city's own on, with one more
 behind (`northRowGround`, ground.js). They are road row -1 of the
 [network](roadnet.md#the-north-row), so traffic runs on them and the taxi can be sent there, but nobody hails and no race or roadworks is staged
@@ -1877,6 +1877,8 @@ each other's way by construction.
   board, the drop-ins, a bail's runaway board and the bigger crouch-and-pop all read. The grind
   sparks read as a flicker of orange off the rail or the coping — the bloom does most of that work.
   The 5-0/nosegrind tilt, the nose manual and the board stood beside a waiter are close-up details.
+
+- **Now and then one is hurt** and [the ambulance](traffic.md#the-ambulance) fetches them (`care`). Nobody else drops in while the crew is there.
 
 `?skaters=classic` is the solo rider below, as it was before the session. Each rider is still a
 pendulum on the lane's surface (`surfaceAt`), pumped on entering the flat so the far end peaks

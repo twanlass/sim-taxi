@@ -2926,6 +2926,36 @@ closed and priced up while parked with nothing coming in; the ladder within 2° 
 jet mote landing within 1.2 of the facade's plane; the fire put out by the water rather than timing
 out; and the engine retired with the lane reopened.
 
+## The ambulance
+
+`src/game/ambulance.js` for the event, `src/geometry/ambulance.js` for the ambulance and the stretcher, and the `care`
+half of `game/skaters.js` for the skater. With the taxi within 42 of [the skatepark](city.md#a-skatepark), a skater hangs
+up on the end of the rail and does not get up. The other waves from the deck. The ambulance drives in with its lights
+going, two paramedics wheel a stretcher across the park, lift the skater on, wheel them back and drive them to
+[the hospital](city.md#buildings-placed-by-hand), where they go in under EMERGENCY. Some time later, with the taxi far off,
+the skater is back on the deck with a cast on one arm.
+
+The first call is 40 to 75 s in and the rest 200 to 320 s apart, and it holds while the intro, a robbery, a fire or a race is on.
+It pays nothing and asks nothing of the player.
+
+- **A guest in traffic, on the fire engine's terms**: `enterGuest`, `wearSkin`, `guestWreck`, `onCall` and `chase` 0.6 on
+  a call, `roadblock` to stop, and the lane it stands in shut and priced up under its own key (`'ambulance'`). At the hospital the
+  lane beside it is shut too while they cross it.
+- **Parked under the hospital's bridge between calls**, its lane shut. The one cheat: on a call it does not come from
+  there. The two are at opposite ends of the map, half a minute apart, so it is taken off and comes on out of sight two to six
+  legs from the park. The drive back is real, about 35 s.
+- **It stops on the hospital's far side of the street with its back to the camera.** By the door, everything at its back doors was
+  hidden behind the ambulance itself and the wing.
+- **The crew dive out of the taxi's way** ([scatter](city.md#out-of-the-taxis-way)). The stretcher cannot, so a hit rolls it
+  off, skater and all, and the crew run after it and carry on.
+- **If it cannot get there** in 50 s, the skater walks it off.
+- **Teal crosses**, as on the hospital: the red cross is a protected emblem. **No siren sound**: the only recording there is belongs to
+  the police.
+
+`?ambulance=soon` has somebody fall as soon as the taxi is near; `?ambulance=classic` has none of it.
+`__taxi.ambulance.call()` starts one. `tools/ambulance.mjs` plays it start to finish four times, then with the taxi driven through the
+stretcher, then with nobody able to come.
+
 ## The drive-through
 
 `game/drivethru.js`. The lot, the lane and the building are the city's — see

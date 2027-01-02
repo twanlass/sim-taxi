@@ -652,6 +652,17 @@ export const PALETTE = {
   hospitalRed: '#D9433B',
   hospitalPad: '#4A5059',
   hospitalPadRing: '#F0C23B',
+  // The ambulance and its crew (geometry/ambulance.js) wear the hospital's colors; these are the rest.
+  ambulanceGhost: '#F3B0A0',
+  stretcherFrame: '#8D969C',
+  castWhite: '#F4F2EC',
+  stretcherPillow: '#DCE7E8',
+  paramedicTrousers: '#2C3A4A',
+  paramedicShoe: '#1F1D22',
+  paramedicSkinA: '#D9A47C',
+  paramedicHairA: '#3A241A',
+  paramedicSkinB: '#6B4430',
+  paramedicHairB: '#1C1614',
   // The city's flag (city/cityflag.js).
   cityFlagSky: '#2E8FE6',
   cityFlagGold: '#F7C52B',
