@@ -32,6 +32,13 @@ enum ShellBridge {
         feedNewMove(game, model)
         // In 180 steps, not every frame: a published value redraws the controls.
         model.put(\.gasBoost, (game.gasBoost.fraction() * 180).rounded(.up) / 180)
+        if game.gasCard.isUp(), let layout = model.layout {
+            let at = game.traffic.taxi, slot = layout.itemSlot.mid
+            model.gasCardLive.put(game.gasCard.pose(taxi: game.screenPoint(at.x, 1.2, at.z), slot: SIMD2(Double(slot.x), Double(slot.y)),
+                                                    short: Double(min(size.width, size.height))))
+        } else {
+            model.gasCardLive.put(nil)
+        }
         guard let shell = game.shell else { return }
         func screen(_ p: SIMD2<Double>) -> CGPoint { CGPoint(x: p.x, y: p.y) }
         let robberTalk = game.story?.robberLineOpen ?? false

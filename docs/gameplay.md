@@ -5835,6 +5835,11 @@ main.js lays them over the parts fitted at the garage.
   the fuel arc with nothing to show, **the arc is the boost's clock**, running down (`body.gas-boost`).
 - **$5 flat, never on credit.** A till short of it is not taken in: the tap is refused, and a taxi driven by
   hand just drives across the forecourt. Where there is a tank (`?fuel=limited`), the stop fills it too.
+- **One stop in three also deals a free [oil slick](#the-item-slot)** (`game/gascard.js`; Tyler, 2027-01-02: "give it a chance
+  that you draw the oil slick card"). Nothing stops for it and there is nothing to press, since it comes in the middle
+  of a shift: a Mystery Card comes up out of the taxi, turns over beside the item slot and drops into it, two seconds in all.
+  **Only with the slot empty** (`gasCardDue`): the taxi carries one item, and a free $30 one must not knock a $100 extra life
+  off it. At `GAS_CARD_ODDS` (3) an oil slick costs about $15 of gas on average against $30 in the garage. `?gascard=classic` never deals one.
 
 **The visit is 2 to 3 seconds**, from the kerb to back on the road (2.5 measured). `GAS_RUSH` is how fast the lot
 runs for the taxi: 11 u/s in the lane, `GAS_RUSH_DWELL` (0.45s) at the pump, rolling out onto the road at up to 14. Cars already in there are

@@ -164,6 +164,8 @@ final class Game {
     let boost = Boost()
     /// What a stop at the gas station bought (game/gasboost.js).
     let gasBoost = GasBoost()
+    /// The free oil slick some stops deal as well (game/gascard.js).
+    private(set) lazy var gasCard = GasCard(Rng(Int(runSeed) + 7451))
     private var pedal: String?
     private var pending = 0.0
     static let step = 1.0 / 60
@@ -382,6 +384,14 @@ final class Game {
             let worn = PartsWire(game: self, rig: partsRig)
             parts = worn
             freeDrive?.gear = { [unowned self] in self.gasBoost.gear(worn.owned.gear()) }
+            gasCard.onTurn = { [unowned self] in self.onSound?(.haptic("card")) }
+            gasCard.onLand = { [unowned self] id in
+                // Something else may have been fitted on the way: what is carried is never knocked off for a free one.
+                if fares?.state.gameOver ?? false || worn.item.id != nil { return }
+                worn.owned.fit([id])
+                worn.wear()
+                self.onSound?(.haptic("fit"))
+            }
             hoopers?.dancing = dancingAt
             var o = FareSystem.Options()
             o.magnet = worn.magnet
@@ -703,7 +713,10 @@ final class Game {
             opening: { [unowned self] in self.opening },
             tankMissing: { [unowned self] in max(0, 1 - (self.boost.state.fuel + self.boost.state.pending) / BOOST_DURATION) },
             topUp: { [unowned self] in self.boost.topUp($0) },
-            gasBoost: { [unowned self] in self.gasBoost.start() },
+            gasBoost: { [unowned self] in
+                self.gasBoost.start()
+                if let parts = self.parts { self.gasCard.stopped(carrying: parts.item.id) }
+            },
             flyEnergy: { [unowned self] amount in       // energybits.js HANDOFF, no sparks (bottomless)
                 _ = self.timers.setTimeout({ [weak self] in self?.boost.topUp(amount) }, 1000)
             },
@@ -1272,7 +1285,7 @@ final class Game {
                 case .cutToDoor: opening?.cutToDoor()
                 case .offAir: titleCam.backToTitle()         // L8941: `titleFramed = false; storyCam = null`
                 case .titleReopen: titleCam.title.reopen()   // titlescreen.js `reopen`: the drift's clock from 0
-                case .boostReset: boost.reset(); gasBoost.reset()
+                case .boostReset: boost.reset(); gasBoost.reset(); gasCard.reset()
                 case .weatherTurnReset: weather?.reset()   // the tick begins it again (main.js L9482)
                 case .plowReset: snowScene?.reset()
                 // main.js L8830-8833: the cars the run spawned (the extra cruisers, the guests' ambient
@@ -1462,6 +1475,8 @@ final class Game {
         let gear = gasBoost.gear(parts?.owned.gear() ?? Gear())
         taxi.motor = gear.top * gear.loco
         taxi.gasBoost = gasBoost.active()
+        // The end of the shift stands the city still under it, so it is in hand before that.
+        if fares?.state.gameOver ?? false { gasCard.reset() } else if shiftDone.card != nil || shiftStrips.isUp(.done) { gasCard.finish() } else { gasCard.update(dt) }
         boost.setTrickle(false)
         taxi.boost = boost.isEngaged() && !taxi.staged
         taxi.boostEasing = boost.isCoolingDown()

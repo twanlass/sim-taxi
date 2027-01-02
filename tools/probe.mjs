@@ -82,7 +82,8 @@ import { createCarWash } from '../src/city/carwash.js';
 import { createGasStation, gasStationSite } from '../src/city/gasstation.js';
 import { gasPriceFor, GAS_PRICE, kerbFor } from '../src/game/fares.js';
 import { createGasBoost, GAS_BOOST_TIME, GAS_RUSH, GAS_RUSH_DWELL } from '../src/game/gasboost.js';
-import { createTaxiParts as taxiParts, gearFor as gasGearFor } from '../src/game/upgrades.js';
+import { gasCardDue, GAS_CARD } from '../src/game/gascard.js';
+import { createTaxiParts as taxiParts, gearFor as gasGearFor, itemOn } from '../src/game/upgrades.js';
 import { createPartLoss } from '../src/game/partloss.js';
 import { collectPanes, entrances, lampKeepOff, streetLamps } from '../src/game/citylights.js';
 import { GAS_MODE, LOT_Y, ROADSIDE_MODE, roadsideCorner, roadsideKind } from '../src/city/roadside.js';
@@ -2083,6 +2084,17 @@ if (GAS_MODE !== 'classic') {
       before === stock && on.top === rod.top && on.pull === rod.pull && on.slide === stock.slide
         && over.top > rod.top && over.pull > rod.pull && over.top < rod.top ** 2 && full === 1 && !b.active() && b.gear(rod) === rod,
       `top ${on.top}, over a hot rod ${over.top.toFixed(2)}`);
+  }
+
+  // The free oil slick (game/gascard.js): one stop in three, and never over an item the taxi is carrying already.
+  {
+    const rng = makeRng(8), N = 3000;
+    let dealt = 0, over = 0;
+    for (let n = 0; n < N; n++) { dealt += gasCardDue(rng, null); over += gasCardDue(rng, 'life', '?gascard=always'); }
+    check('gas card: an oil slick at one stop in three, never into a full slot, never under classic',
+      Math.abs(dealt / N - 1 / 3) < 0.03 && over === 0 && itemOn({ [GAS_CARD]: 1 }) === GAS_CARD
+        && !gasCardDue({ chance: () => true }, null, '?gascard=classic') && gasCardDue({ chance: () => false }, null, '?gascard=always'),
+      `${dealt} of ${N}, ${over} over another item`);
   }
 
   if (tripSite) {

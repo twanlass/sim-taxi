@@ -278,6 +278,8 @@ final class HUDModel: ObservableObject {
     let anchorLive = AnchorLive()
     /// hitcue.js (`-hitcue`): the chip over the roof and the red edge, while one is up.
     let hitCueLive = HitCueLive()
+    /// The card a gas stop has just dealt, while it is out (game/gascard.js).
+    let gasCardLive = GasCardLive()
     /// replay.js `cutFlash`: bumped on each of the crash replay's cuts; the white flash plays once.
     @Published var replayFlash = 0
 
@@ -725,6 +727,10 @@ final class AnchorLive: ObservableObject {
 
 /// hitcue.js's two cues, observed by HitCueView alone. `chip`: where the bar's bottom-centre sits
 /// on screen, its scale and opacity, the white and the red widths (0...1), and whether it is low.
+final class GasCardLive: ObservableObject {
+    @Published var pose: GasCard.Pose? = nil
+    func put(_ next: GasCard.Pose?) { if next != pose { pose = next } }
+}
 final class HitCueLive: ObservableObject {
     struct Chip: Equatable { var at: CGPoint; var scale: Double; var opacity: Double; var fill: Double; var lost: Double; var low: Bool }
     @Published var chip: Chip? = nil

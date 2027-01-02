@@ -67,6 +67,27 @@ const LAY = {
   tall: { a: { x: 35, y: 96, w: 320, h: 78 }, b: { x: 179, y: 170, w: 176, h: 50 }, card: { x: 195, y: 450, s: 0.86 }, yes: { x: 22, y: 640, w: 190, h: 52 }, no: { x: 222, y: 645, w: 150, h: 46 } },
 };
 
+/** A shop card on its own, out of the garage: its look under the element `scope` names. */
+export const cardCss = (scope) => `
+${scope} .gc-card { position: absolute; left: 0; top: 0; width: ${CARD.w}px; height: ${CARD.h}px; color: ${CARD_COLORS.ink}; will-change: transform; filter: drop-shadow(0 12px 12px rgba(0, 0, 0, .42)); }
+${scope} :is(.gc-front, .gc-rear) { position: absolute; inset: 0; box-sizing: border-box; border-radius: 21px; background: ${CARD_COLORS.card}; text-align: center; }
+${scope} .gc-art { position: absolute; left: 9px; top: 9px; width: 240px; height: 240px; border-radius: 15px; background-image: url("${CARD_DOTS}"); background-size: 100% 100%; overflow: hidden; }
+${scope} .gc-art img { position: absolute; inset: 0; width: 100%; height: 100%; }
+${scope} .gc-name { position: absolute; left: 0; right: 0; top: 257px; font-size: 30px; line-height: 34px; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; }
+${scope} .gc-does { position: absolute; left: 0; right: 0; top: 293px; font-size: 20px; line-height: 26px; font-weight: 500; color: ${CARD_COLORS.soft}; white-space: nowrap; }
+${BACK_CSS.replaceAll('#garage-ui', scope)}`;
+/** ...and the card, `id`'s, its front and then its back. Whoever moves it says which of the two shows. */
+export function cardNode(id) {
+  const part = partOf(id);
+  const card = el('div', 'gc-card');
+  card.innerHTML = `<div class="gc-front"><div class="gc-art" style="background-color:${CARD_COLORS[part.kind]}"><img alt="" draggable="false" src="${cardPicture(id)}"></div>
+    <div class="gc-name"></div><div class="gc-does"></div></div><div class="gc-rear"></div>`;
+  card.querySelector('.gc-name').textContent = part.name;
+  card.querySelector('.gc-does').textContent = part.does[0];
+  foilBack(card);
+  return card;
+}
+
 const CSS = `
 #event-prize { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 46; }
 body.steer-stick #event-prize { pointer-events: none; }
@@ -85,13 +106,7 @@ body.is-paused #event-prize { visibility: hidden; }
 #event-prize .prize-pick::after { content: ''; position: absolute; inset: -10px -9px; }
 #event-prize .is-leaving .prize-pick { pointer-events: none; animation: none; opacity: 0; scale: .9; transition: opacity .12s, scale .12s; }
 #event-prize .is-leaving .prize-pick.is-picked { scale: 1.08; transition: opacity .2s .08s, scale .08s; }
-#event-prize .gc-card { position: absolute; left: 0; top: 0; width: ${CARD.w}px; height: ${CARD.h}px; color: ${CARD_COLORS.ink}; will-change: transform; filter: drop-shadow(0 12px 12px rgba(0, 0, 0, .42)); }
-#event-prize :is(.gc-front, .gc-rear) { position: absolute; inset: 0; box-sizing: border-box; border-radius: 21px; background: ${CARD_COLORS.card}; text-align: center; }
-#event-prize .gc-art { position: absolute; left: 9px; top: 9px; width: 240px; height: 240px; border-radius: 15px; background-image: url("${CARD_DOTS}"); background-size: 100% 100%; overflow: hidden; }
-#event-prize .gc-art img { position: absolute; inset: 0; width: 100%; height: 100%; }
-#event-prize .gc-name { position: absolute; left: 0; right: 0; top: 257px; font-size: 30px; line-height: 34px; font-weight: 700; letter-spacing: -.5px; white-space: nowrap; }
-#event-prize .gc-does { position: absolute; left: 0; right: 0; top: 293px; font-size: 20px; line-height: 26px; font-weight: 500; color: ${CARD_COLORS.soft}; white-space: nowrap; }
-${BACK_CSS.replaceAll('#garage-ui', '#event-prize')}
+${cardCss('#event-prize')}
 `;
 
 /**
@@ -247,12 +262,7 @@ export function createEventPrize({ taxiAt, garageAt, onEquip = () => {}, onHit =
       cash.append(billPile(44), el('span', '', `$${earned}`));
       b.append(cash);
 
-      const card = el('div', 'gc-card');
-      card.innerHTML = `<div class="gc-front"><div class="gc-art" style="background-color:${CARD_COLORS[part.kind]}"><img alt="" draggable="false" src="${cardPicture(id)}"></div>
-        <div class="gc-name"></div><div class="gc-does"></div></div><div class="gc-rear"></div>`;
-      card.querySelector('.gc-name').textContent = part.name;
-      card.querySelector('.gc-does').textContent = part.does[0];
-      foilBack(card);
+      const card = cardNode(id);
       card.style.visibility = 'hidden';
       const yes = button('Equip', true, lay.yes, PALETTE.pressYellow, 61, -2);
       const no = button('Use later', false, lay.no, PALETTE.pressPaper, 33, 1.5);

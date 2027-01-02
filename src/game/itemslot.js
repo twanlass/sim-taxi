@@ -133,6 +133,14 @@ export function createItemSlot(el, { onTap = () => false } = {}) {
       el.setAttribute('aria-label', taps ? `Use ${partOf(id).name}` : `Item: ${partOf(id).name}`);
       el.hidden = false;
     },
+    /** The middle of it on the screen, in CSS px, whether or not there is one to see. */
+    middle() {
+      const { hidden } = el;
+      el.hidden = false;
+      const at = el.getBoundingClientRect();
+      el.hidden = hidden;
+      return { x: at.left + at.width / 2, y: at.top + at.height / 2 };
+    },
     /** As if it were tapped: a key, or a gamepad's button. */
     tap,
     /** It has gone off and is still going: `u` is how much of it is left, 1 to 0. The marker behind the headline runs out with it. */

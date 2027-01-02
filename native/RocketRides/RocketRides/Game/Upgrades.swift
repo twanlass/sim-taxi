@@ -172,6 +172,70 @@ final class GasBoost {
     }
 }
 
+/// game/gascard.js: the free oil slick one gas stop in `ODDS` deals into an empty item slot. Nothing stops for it: up out
+/// of the taxi face down, over beside the slot, and into it. This is when and where; `GasCardView` draws it.
+final class GasCard {
+    static let ID = "oil", ODDS = 3.0
+    /// `GAS_CARD_BEATS`, in ms.
+    private static let OUT = 250.0, RISE = 420.0, TURN = 620.0, TURNED = 260.0, DIVE = 1750.0, HIT = 2080.0
+    /// `-gascard classic` never deals one, `-gascard always` always does.
+    private static let pin = UserDefaults.standard.string(forKey: "gascard")
+    /// The middle of the card on the screen, in points, its size, its tilt in degrees, and how far over it is:
+    /// -1 face down, 1 face up. `shine` is the foil's turn and the glare's way across (`aimBack`).
+    struct Pose: Equatable { var x, y, s, r, flip: Double, shine: SIMD2<Double> }
+
+    private let rng: Rng
+    private var ms: Double? = nil, turned = false
+    var onTurn: () -> Void = {}, onLand: (String) -> Void = { _ in }
+    init(_ rng: Rng) { self.rng = rng }
+
+    func isUp() -> Bool { ms != nil }
+    func reset() { ms = nil }
+    /// A stop was paid for, with `carrying` in the slot. Draws from `rng` only when one might be dealt.
+    func stopped(carrying: String?) {
+        guard ms == nil, carrying == nil, GasCard.pin != "classic" else { return }
+        if GasCard.pin == "always" || rng.chance(1 / GasCard.ODDS) { ms = 0; turned = false }
+    }
+    func update(_ dt: Double) {
+        guard let was = ms else { return }
+        let now = was + dt * 1000
+        ms = now
+        if !turned && now >= GasCard.TURN { turned = true; onTurn() }
+        if now >= GasCard.HIT { finish() }
+    }
+    /// In the slot this moment, wherever it had got to.
+    func finish() {
+        guard ms != nil else { return }
+        ms = nil
+        onLand(GasCard.ID)
+    }
+    /// `draw` in gascard.js, on a screen whose short side is `short`, or nil with nothing to draw yet.
+    func pose(taxi: SIMD2<Double>, slot: SIMD2<Double>, short: Double) -> Pose? {
+        guard let ms, ms >= GasCard.OUT else { return nil }
+        func clamp01(_ v: Double) -> Double { max(0, min(1, v)) }
+        let card = GarageDeck.CARD, size = min(1, short * 0.42 / card.h)
+        var x = slot.x - size * card.w * 0.5 - 44
+        var y = max(size * card.h * 0.5 + 12, slot.y - size * card.h * 0.22)
+        var s = size, r = -4.0
+        let u = clamp01((ms - GasCard.OUT) / GasCard.RISE), d = clamp01((ms - GasCard.DIVE) / (GasCard.HIT - GasCard.DIVE))
+        if d > 0 {
+            let way = d * d
+            x += (slot.x - x) * way
+            y += (slot.y - y) * way - sin(d * .pi) * 26
+            s *= 1 - 0.75 * way
+            r = -4 + 16 * d
+        } else if u < 1 {
+            let way = 1 - pow(1 - u, 3)
+            x = taxi.x + (x - taxi.x) * way
+            y = taxi.y + (y - taxi.y) * way - sin(way * .pi) * 24
+            s *= 0.1 + 0.9 * way
+            r = -4 + (1 - way) * 160
+        }
+        let flip = -cos(clamp01((ms - GasCard.TURN) / GasCard.TURNED) * .pi)
+        return Pose(x: x, y: y, s: s, r: r, flip: flip, shine: SIMD2(20 + ms * 0.12, (ms / 900).truncatingRemainder(dividingBy: 1)))
+    }
+}
+
 let PARTS_KEY = "simtaxi.parts"
 /// A 1 or a 0 each, one to a spot, the last one named. A car saved when the parts had levels keeps
 /// the ones it had.
