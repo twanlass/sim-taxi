@@ -212,7 +212,7 @@ export function headlightAnchors(len, width) {
 const LAMP_SIDES = 12;
 const LENS_OUT = 0.022;
 const BEZEL_OUT = 0.011;
-const TAIL_K = 1.5;                  // over 1, so it is red on a tail in the shade too
+const TAIL_K = 1.5;                  // over 1, for a clear red in the sun; the shadow tint takes it to plum in the shade, as it does any red
 
 /** @param {{ grille?: boolean }} [opts]  `grille: false` for a nose with something of its own there. */
 export function carLampGeometries(len, width, { grille = true } = {}) {
