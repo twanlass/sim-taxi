@@ -4631,7 +4631,7 @@ traffic.onTaxiLand(({ x, z, yaw, v, deck, big, kind }) => {
   // The rear spoiler (shop part `spoiler`): it comes down going, on the drift's first kick. Steered by the
   // route there is no kick to hand it, and Loco fuel is what buys speed.
   const kick = wornParts.spoiler > 0 && !fares.state.gameOver && !traffic.taxi.crashed
-    ? landingKick({ v, big }, boostCruise(), SPEED) : null;
+    ? landingKick({ v, big }, freeDrive?.tune.loco ?? boostCruise(), SPEED) : null;
   if (kick && freeDrive && !botSteers) {
     freeDrive.kick(kick.seconds, kick.speed);
     traffic.taxi.v = Math.max(traffic.taxi.v, kick.speed);

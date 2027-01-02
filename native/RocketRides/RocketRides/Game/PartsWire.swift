@@ -386,7 +386,7 @@ final class PartsWire {
         game.traffic.onTaxiLand { [unowned self] e in
             let taxi = game.traffic.taxi
             guard owned.level("spoiler") > 0, !(game.fares?.state.gameOver ?? false), !taxi.crashed,
-                  let k = landingKick(v: e.v, big: e.big, top: boostCruise(), cruise: SPEED) else { return }
+                  let k = landingKick(v: e.v, big: e.big, top: game.freeDrive?.tune.loco ?? boostCruise(), cruise: SPEED) else { return }
             if let drive = game.freeDrive {
                 drive.kick(k.seconds, k.speed)
                 taxi.v = max(taxi.v, k.speed)

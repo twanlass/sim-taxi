@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CAR_LEN, CAR_W, TRUCK_LEN, DRIFT_CHAIN, airborneHeight } from '../sim/traffic.js';
+import { DRIFT_KICK } from './freedrive.js';
 import { GLOVE } from '../geometry/boxingglove.js';
 import { TAXI_SCALE } from '../geometry/taxi.js';
 import { createCarForces, createSpring } from './partsprings.js';
@@ -31,7 +32,7 @@ export const PART_IDS = Object.freeze(['bar', 'engine', 'jet', 'tyres', 'monster
  */
 export function landingKick({ v, big }, top, cruise) {
   if (!big && v <= cruise) return null;
-  return { seconds: big ? DRIFT_CHAIN.carry[0] : LAND_HOP, speed: Math.max(v, top * DRIFT_CHAIN.exit[0]) };
+  return { seconds: big ? DRIFT_CHAIN.carry[0] : LAND_HOP, speed: Math.max(v, top * DRIFT_KICK) };
 }
 const LAND_HOP = 0.35;
 

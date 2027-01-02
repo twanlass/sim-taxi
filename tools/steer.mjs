@@ -28,7 +28,7 @@ import {
 import { DIR, leftOf, lineX, lineZ, northRow, GRID_I, GRID_J, SIDEWALK_EXTRA, SANDBAR, halfRoadZ, riverBanks, riverRoadKerbs, BANK_LAND, isArterialX, isArterialZ, LANE, BLOCK, PITCH } from '../src/city/grid.js';
 import { TAXI_HALF_L, TAXI_HALF_W } from '../src/game/scatter.js';
 import { createTaxiMesh } from '../src/geometry/taxi.js';
-import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, NUDGE_BODY_MONSTER, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING } from '../src/game/freedrive.js';
+import { createFreeDrive, nudgeRoundPosts, NUDGE_MARGIN, NUDGE_BODY, NUDGE_BODY_MONSTER, createCollider, roadCorridors, screenToGround, headingToStick, magnet, stickMagnet, FREE_TUNING, DRIFT_KICK } from '../src/game/freedrive.js';
 import { turnHeading, turnReach, TAP_DEG, RAMP } from '../src/game/keysteer.js';
 import { throughTurn, FOG_PAST } from '../src/game/freedrive.js';
 import { fogLineOf } from '../src/city/blockswaps.js';
@@ -1062,7 +1062,7 @@ taxi.stickNudge = 0;
       check('garage parts: a fitted car is faster and quicker off the line', fitted.top > stock.top && fitted.half < stock.half,
         runs.map((r) => `${r.top.toFixed(1)}u/s ${r.half?.toFixed(2)}s`).join(' | '));
       // The chrome wheels' power slide (`DRIFT_CHARGE`): the longer the handbrake is held through a slide,
-      // the longer and faster the kick, against no kick at all on stock wheels (Tyler, 2026-12-28); and a brake
+      // the longer the kick, at one speed, against no kick at all on stock wheels (Tyler, 2026-12-28); and a brake
       // held down a straight charges nothing.
       const slide = (wearing, hold, deg = 90, back = Infinity) => {
         let push = null;
@@ -1084,13 +1084,25 @@ taxi.stickNudge = 0;
         if (deg) for (let t = 0; t < 0.05; t += STEP) g.update(STEP);
         taxi.braking = true;
         let level = 0;
-        for (let t = 0; t < hold; t += STEP) { if (t >= back) aim(0); g.update(STEP); level = Math.max(level, taxi.slideLevel); }
-        taxi.braking = false;
         let kick = 0;
         const seen = taxi.plainDrifts ?? 0;
         const paid = taxi.drifts ?? 0;
+        // How long it slid for, whether it ever slid again under the same press, and the speed just after.
+        let slid = 0;
+        let again = false;
+        let ended = null;
+        let launched = 0;
+        for (let t = 0; t < hold; t += STEP) {
+          if (t >= back) aim(0);
+          g.update(STEP);
+          level = Math.max(level, taxi.slideLevel);
+          if (taxi.freeDrift) { slid += STEP; again ||= ended != null; } else if (slid && ended == null) ended = t;
+          if (ended != null) { kick = Math.max(kick, g.debug.kick); if (t - ended < 0.3) launched = Math.max(launched, taxi.v); }
+        }
+        const heldV = taxi.v;
+        taxi.braking = false;
         for (let t = 0; t < 0.1; t += STEP) { g.update(STEP); kick = Math.max(kick, g.debug.kick); }
-        return { level, kick, after: taxi.slideLevel, plain: (taxi.plainDrifts ?? 0) - seen, paid: (taxi.drifts ?? 0) - paid, sliding: Boolean(taxi.freeDrift), v: taxi.v };
+        return { level, kick, after: taxi.slideLevel, plain: (taxi.plainDrifts ?? 0) - seen, paid: (taxi.drifts ?? 0) - paid, sliding: Boolean(taxi.freeDrift), v: taxi.v, slid, again, launched, heldV, max: g.tune.driftHoldMax };
       };
       const holds = [0.3, 0.5, 0.8, 1.3];
       // The last swings the stick back the other way 0.6 s in: one corner alone is spent before the third step.
@@ -1100,6 +1112,15 @@ taxi.stickNudge = 0;
       check('chrome wheels: a slide held longer charges a longer kick, in three steps',
         wheels.every((w, i) => w.level === i && w.after === 0 && (i === 0 || w.kick > wheels[i - 1].kick * 1.2)),
         wheels.map((w, i) => `${holds[i]}s: step ${w.level}, ${w.kick.toFixed(2)}s`).join(' | '));
+      // (A kick out of a slide still carries a little of its sideways speed, up to 1.1 u/s here.)
+      check('...and every step kicks at the same speed, a fifth over Loco',
+        wheels.every((w) => Math.abs(w.v - FREE_TUNING.loco * DRIFT_KICK) < 1.3), wheels.map((w) => w.v.toFixed(1)).join(' | '));
+      // Held for ever, it ends by itself (`DRIFT_HOLD_MAX`).
+      const forever = [slide('tyres', 4), slide('stock', 4)];
+      check('a drift held for ever ends by itself, pays the wheels their kick under the same press, and does not start again',
+        forever.every((f) => Math.abs(f.slid - f.max) < 0.06 && !f.again) && forever[0].paid === 1 && forever[0].kick > 0.9
+          && forever[0].launched > FREE_TUNING.loco * 1.15 && forever[1].kick === 0 && forever.every((f) => f.heldV < 1),
+        forever.map((f) => `${f.slid.toFixed(2)}s, kick ${f.kick.toFixed(2)}s at ${f.launched.toFixed(1)}, then ${f.heldV.toFixed(1)} u/s`).join(' | '));
       check('...on stock or monster wheels a drift slides and ends on the gas, and pays no kick however long the hold',
         plain.every((p) => p.level === 0 && p.kick === 0 && p.paid === 0 && p.plain === 1 && !p.sliding && p.v > 8 && p.v < 24)
           && wheels.every((w) => w.paid === 1 && w.plain === 0),
