@@ -42,7 +42,8 @@ const SOON_WAIT = 2;              // ?ambulance=soon
 const NEAR_PARK = 42;
 /** ...and how long the session has to produce a bad one before it is let off. */
 const SLAM_WAIT = 45;
-const DISPATCH = 1.6;
+/** From the fall to the call. Long enough for the one on the deck to be seen waving: at 1.6 it could turn up two seconds after. */
+const DISPATCH = 5;
 const RESPONSE_MAX = 50;
 const HOME_MAX = 120;
 const RESPONSE_CHASE = 0.6;

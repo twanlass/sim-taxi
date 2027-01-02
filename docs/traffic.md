@@ -2943,7 +2943,7 @@ It pays nothing and asks nothing of the player.
   lane beside it is shut too while they cross it.
 - **Parked under the hospital's bridge between calls**, its lane shut. The one cheat: on a call it does not come from
   there. The two are at opposite ends of the map, half a minute apart, so it is taken off and comes on out of sight two to six
-  legs from the park. The drive back is real, about 35 s.
+  legs from the park. The drive back is real, about 35 s. The call waits 5 s after the fall, so the friend is seen waving first.
 - **It stops on the hospital's far side of the street with its back to the camera.** By the door, everything at its back doors was
   hidden behind the ambulance itself and the wing.
 - **The crew dive out of the taxi's way** ([scatter](city.md#out-of-the-taxis-way)). The stretcher cannot, so a hit rolls it
