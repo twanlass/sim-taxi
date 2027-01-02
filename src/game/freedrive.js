@@ -173,10 +173,13 @@ export const DRIFT_KICK = 1.2;
  * The longest one drift may be held, in seconds (Tyler, same day: "have a max drift hold. Right now you can
  * drift forever lol"). Then the tires bite by themselves and pay what the slide had earned, with the thumb
  * still on the brake. That press is spent: it does not brake the kick it just set off, and it cannot start
- * another slide. Once the kick is over it is a brake again. Long enough for the third step, which takes a
- * corner and a swing back (about 1.3s). A half turn (`UTURN_TIME`) starts the clock over.
+ * another slide. Once the kick is over it is a brake again. 1.5 was the first cut; "we should force it after
+ * something like 3.5s" (Tyler). A half turn (`UTURN_TIME`) starts the clock over.
+ *
+ * Short of that, letting go of the brake is what fires it, gas or no gas ("the boost needs to activate when
+ * you let go"). It used to wait for the gas.
  */
-const DRIFT_HOLD_MAX = 1.5;
+const DRIFT_HOLD_MAX = 3.5;
 const DRIFT_CHARGE_SLIP = 2;    // u/s sideways
 // The wheels carve while they are held, too: sideways grip in u/s², against `driftHoldGrip`'s 18. A stock
 // slide off a 24 u/s corner needs 16 units of road to come round, and filmed on a real street it was into
@@ -1723,6 +1726,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   // ran one out.
   let driftAge = 0;
   let pressSpent = false;
+  // When a drift last kicked on the brake's release with the gas up, -1 once the gas has been touched.
+  let paidLetGo = -1;
   // The U-turn: seconds of the half turn left, which way round (+1 left), and when the drift's
   // brake was last let go (-1 while it has not been).
   let uturnLeft = 0;
@@ -2784,7 +2789,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     // A drift kick in hand, or just spent, flies on either pedal (see `ARCH_ALIGN_SLIDE`).
     const kickInHand = () => kickLeft > 0
       || (kickSpentAt != null && taxi.travelled - kickSpentAt <= DRIFT_LAUNCH_GRACE);
-    const onPedal = loco || overheld || (gas && !held && gasHeld());
+    const onPedal = loco || (kickLeft > 0 && !held) || (gas && !held && gasHeld());
     // The stick aims the tail only while the car is meant to be backing. On the gas out of a reverse
     // the car is still rolling backwards for the third of a second the brake rate takes to stop it,
     // and aiming the tail then swung the nose away from where the stick was asking it to drive off.
@@ -3019,8 +3024,11 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         taxi.freeUturns = (taxi.freeUturns ?? 0) + 1;
         driftAge = 0;
       };
-      const secondTap = taxi.braking && !brakeWas && tapLetGo >= 0 && clock - tapLetGo <= UTURN_WINDOW
-        && Boolean(tune.uturn);
+      // A drift let go of has already kicked (below), so the press after it is the half turn only if the gas
+      // has not been touched since; on the gas it is the next drift of a chain.
+      if (paidLetGo >= 0 && onGas) paidLetGo = -1;
+      const secondTap = taxi.braking && !brakeWas && Boolean(tune.uturn)
+        && ((tapLetGo >= 0 && clock - tapLetGo <= UTURN_WINDOW) || (paidLetGo >= 0 && clock - paidLetGo <= UTURN_WINDOW));
       // The second tap need not be turning (the nose has usually caught the stick by then), nor at
       // `driftMinV`: the tap really brakes now, and with the hard turn's scrub and off the gas the
       // test's hairpin came to it at 7.6 u/s from 20. It asks only what a drift ends at.
@@ -3034,6 +3042,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
         // The corner so far counts: "gas into a turn, at least 30 degree".
         swept = Math.abs(cornerSwept);
         tapLetGo = -1;
+        paidLetGo = -1;
         driftPress = brakeDownAt;
         iceDir = 0;
         iceErr = target != null ? wrap(target - yaw) : 0;
@@ -3066,8 +3075,10 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       } else if (drifting && !taxi.braking) {
         if (driftLetGo < 0) driftLetGo = clock;
         unwind = asking ? 0 : unwind + dt;
-        if (onGas && tune.driftKick && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180 && !taxi.stun) {
+        // The release itself pays on the chrome wheels; without them, or short of the 30°, it takes the gas.
+        if ((onGas || (pays && brakeWas)) && tune.driftKick && swept >= (DRIFT_HOLD_KICK_DEG * Math.PI) / 180 && !taxi.stun) {
           drifting = false;
+          if (!onGas) paidLetGo = clock;
           payDrift();
         } else if (unwind > DRIFT_UNWIND) {
           drifting = false;
@@ -3750,7 +3761,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
      * keyframes (game/driverec.js) and tools/drivereplay.mjs, which re-runs a recording from them.
      * Nothing in the game calls either.
      */
-    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, driftAge, pressSpent, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, settledStick, pilotDeferred, through, against, squareOn, restAt, restT, pushSide, turnDir, turnStick, turnAge, flickT, carryOn, rollStick, rollYaw, rollErr, rollArc, rolled, cutting, pass, flicked }),
-    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; driftAge = st.driftAge ?? 0; pressSpent = st.pressSpent ?? false; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; settledStick = st.settledStick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; against = st.against ?? false; squareOn = st.squareOn ?? null; restAt = st.restAt ?? null; restT = st.restT ?? 0; pushSide = st.pushSide ?? 0; turnDir = st.turnDir ?? 0; turnStick = st.turnStick ?? null; turnAge = st.turnAge ?? 0; flickT = st.flickT ?? 0; carryOn = st.carryOn ?? 0; rollStick = st.rollStick ?? null; rollYaw = st.rollYaw ?? 0; rollErr = st.rollErr ?? 0; rollArc = st.rollArc ?? 0; rolled = st.rolled ?? 0; cutting = st.cutting ?? false; pass = st.pass ?? null; flicked = st.flicked ?? null; },
+    state: () => structuredClone({ smashing, active, x, z, yaw, lean, slip, spin, unstagedAt, wasStaged, reverseClock, reverseArmed, drifting, unwind, brakeDownAt, brakeWas, clock, swept, kickV, kickLeft, kickSpentAt, wallSlideAt, archLaunched, archV, chainTier, chainLapse, driftT, driftAge, pressSpent, paidLetGo, uturnLeft, uturnDir, uturnRest, detentAt, detentSign, detentStick, driftLetGo, cornerSwept, cornerQuiet, wallWas, pilotWant, pilotTurn, laneEase, pilotVeto, stickWas, pushYaw, pushPick, settledStick, pilotDeferred, through, against, squareOn, restAt, restT, pushSide, turnDir, turnStick, turnAge, flickT, carryOn, rollStick, rollYaw, rollErr, rollArc, rolled, cutting, pass, flicked }),
+    setState(st) { smashing = st.smashing; active = st.active; x = st.x; z = st.z; yaw = st.yaw; lean = st.lean; slip = st.slip; spin = st.spin; unstagedAt = st.unstagedAt; wasStaged = st.wasStaged; reverseClock = st.reverseClock; reverseArmed = st.reverseArmed; drifting = st.drifting; unwind = st.unwind; brakeDownAt = st.brakeDownAt; brakeWas = st.brakeWas; clock = st.clock; swept = st.swept; kickV = st.kickV; kickLeft = st.kickLeft; kickSpentAt = st.kickSpentAt; wallSlideAt = st.wallSlideAt; archLaunched = st.archLaunched; archV = st.archV; chainTier = st.chainTier; chainLapse = st.chainLapse; driftT = st.driftT; driftAge = st.driftAge ?? 0; pressSpent = st.pressSpent ?? false; paidLetGo = st.paidLetGo ?? -1; uturnLeft = st.uturnLeft; uturnDir = st.uturnDir; uturnRest = st.uturnRest; detentAt = st.detentAt; detentSign = st.detentSign; detentStick = st.detentStick; driftLetGo = st.driftLetGo; cornerSwept = st.cornerSwept; cornerQuiet = st.cornerQuiet; wallWas = st.wallWas; pilotWant = st.pilotWant; pilotTurn = st.pilotTurn; laneEase = st.laneEase; pilotVeto = st.pilotVeto ?? false; stickWas = st.stickWas ?? false; pushYaw = st.pushYaw ?? 0; pushPick = st.pushPick ?? null; settledStick = st.settledStick ?? null; pilotDeferred = st.pilotDeferred ?? null; through = st.through ?? null; against = st.against ?? false; squareOn = st.squareOn ?? null; restAt = st.restAt ?? null; restT = st.restT ?? 0; pushSide = st.pushSide ?? 0; turnDir = st.turnDir ?? 0; turnStick = st.turnStick ?? null; turnAge = st.turnAge ?? 0; flickT = st.flickT ?? 0; carryOn = st.carryOn ?? 0; rollStick = st.rollStick ?? null; rollYaw = st.rollYaw ?? 0; rollErr = st.rollErr ?? 0; rollArc = st.rollArc ?? 0; rolled = st.rolled ?? 0; cutting = st.cutting ?? false; pass = st.pass ?? null; flicked = st.flicked ?? null; },
   };
 }

@@ -25,7 +25,7 @@ import { findZFighting, describeZFighting } from './util/zfight.js';
 import { createScene, sinkShadowCaster, setHazeTop, HAZE_TOP } from './game/scene.js';
 import { createRain, GRIP } from './game/rain.js';
 import { createStorm } from './game/storm.js';
-import { createComboMeter, comboScope, comboValue, formatMult } from './game/combometer.js';
+import { createComboMeter, comboScope, comboValue, driftLevel, formatMult } from './game/combometer.js';
 import { createSquall, RAMP, RAMP_CLASSIC, CELL_EDGE } from './game/squall.js';
 import { createLightning } from './game/lightning.js';
 import { createSnow, GRIP as SNOW_GRIP, SNOW_DARK, SNOW_HAZE, SNOW_ROUTE_OPACITY } from './game/snow.js';
@@ -12798,7 +12798,7 @@ function tick() {
         onArrive: () => boost.topUp(fuel),
       });
       haptic('drift-kick');
-      landCombo('drift', car.driftTier);
+      landCombo('drift', driftLevel(car.driftTier, car.kickCharge));
       // Harder up a chain, as the plume is (`locoFlame` below): the tier has to be felt, since
       // nothing writes it on screen.
       controller.kickShake((0.5 + 0.12 * (car.kickCharge ?? 0)) * DRIFT_CHAIN.flame[tier]);

@@ -266,7 +266,7 @@ final class ShellWire {
         if taxi.drifts > driftsPaid {
             driftsPaid = taxi.drifts
             if !over {
-                landCombo("drift", taxi.driftTier)
+                landCombo("drift", max(1, taxi.driftTier, taxi.kickCharge + 1))  // combometer.js `driftLevel`: the sparks or the chain
                 game.parts?.driftKick()
                 game.fx?.flames.bark(taxi)
             }

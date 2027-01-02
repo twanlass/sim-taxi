@@ -10,7 +10,7 @@ struct ComboStep { let label: [String]; let step: [Double] }
 let COMBO_STEPS: [String: ComboStep] = [
     "overtake": ComboStep(label: ["Overtake"], step: [0.5]),
     "uturn": ComboStep(label: ["U-Turn"], step: [0.5]),
-    "drift": ComboStep(label: ["Drift", "Drift ×2", "Drift ×3"], step: [0.5, 1, 1.5]),
+    "drift": ComboStep(label: ["Drift", "Drift ×2", "Drift ×3", "Drift ×4"], step: [0.5, 1, 1.5, 2]),
     "launch": ComboStep(label: ["Big Air"], step: [2]),
     // Jumping the drawbridge while its leaves are rising: the rarest thing on this list.
     "megaair": ComboStep(label: ["Mega Air"], step: [3]),

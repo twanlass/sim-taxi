@@ -1064,11 +1064,11 @@ taxi.stickNudge = 0;
       // The chrome wheels' power slide (`DRIFT_CHARGE`): the longer the handbrake is held through a slide,
       // the longer the kick, at one speed, against no kick at all on stock wheels (Tyler, 2026-12-28); and a brake
       // held down a straight charges nothing.
-      const slide = (wearing, hold, deg = 90, back = Infinity) => {
+      const slide = (wearing, hold, deg = 90, back = Infinity, thenGas = true) => {
         let push = null;
         let gas = true;
         const g = createFreeDrive({ taxi, toScreen, live: () => true, stick: () => push, net,
-          gear: () => gearFor({ [wearing]: 1 }), locoSpeed: () => boostCruise(), locoHeld: () => gas && !taxi.braking });
+          gear: () => gearFor({ [wearing]: 1 }), locoSpeed: () => boostCruise(), locoHeld: () => gas && thenGas && !taxi.braking });
         g.tune.turnDetent = 0;
         g.update(STEP);
         g.place(lineX(0) + 6, lineZ(0), 0);
@@ -1115,8 +1115,13 @@ taxi.stickNudge = 0;
       // (A kick out of a slide still carries a little of its sideways speed, up to 1.1 u/s here.)
       check('...and every step kicks at the same speed, a fifth over Loco',
         wheels.every((w) => Math.abs(w.v - FREE_TUNING.loco * DRIFT_KICK) < 1.3), wheels.map((w) => w.v.toFixed(1)).join(' | '));
+      // Let go with no thumb on the gas.
+      const off = ['tyres', 'stock'].map((w) => slide(w, 0.5, 90, Infinity, false));
+      check('...and letting go of the brake is what fires it, with the gas up; stock wheels pay nothing',
+        off[0].paid === 1 && off[0].kick > 0.9 && off[0].v > FREE_TUNING.loco * 1.15 && off[1].paid === 0 && off[1].kick === 0,
+        off.map((o) => `${o.paid} paid, ${o.kick.toFixed(2)}s, ${o.v.toFixed(1)} u/s`).join(' | '));
       // Held for ever, it ends by itself (`DRIFT_HOLD_MAX`).
-      const forever = [slide('tyres', 4), slide('stock', 4)];
+      const forever = [slide('tyres', 7), slide('stock', 7)];
       check('a drift held for ever ends by itself, pays the wheels their kick under the same press, and does not start again',
         forever.every((f) => Math.abs(f.slid - f.max) < 0.06 && !f.again) && forever[0].paid === 1 && forever[0].kick > 0.9
           && forever[0].launched > FREE_TUNING.loco * 1.15 && forever[1].kick === 0 && forever.every((f) => f.heldV < 1),
