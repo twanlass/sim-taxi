@@ -400,7 +400,7 @@ final class Roadwork {
         if edge.lanes.count != 2 { return false }
         let lanes = edge.lanes.compactMap { net.laneById[$0] }
         if lanes.count != 2 { return false }
-        if lanes.contains(where: { $0.degenerate }) { return false }
+        if lanes.contains(where: { $0.degenerate || $0.bare }) { return false }   // nor the north row's
         if lanes.contains(where: { isRigLane($0.id) }) { return false }   // the ramp truck's street
         // The whole site is laid out square to a straight street, and the arcs of the Y and the V are not.
         if lanes.contains(where: { isCurvedLane($0) }) { return false }

@@ -456,6 +456,14 @@ final class Arrest {
             if a <= along || abs(laneAt(c) - laneAt(car)) >= 1.5 { continue }
             if c.v * c.v / (2 * hardBrake()) > a - along - CAR_LEN - 0.5 { return }
         }
+        // The same for one still coming round the corner onto this road: out in the turn it is off this
+        // lane's line, so the test above misses it.
+        let from = cityNet.nodeById[car.lane.from]!
+        func turningIn(_ c: Car) -> Bool {
+            c.state == "turn" && !c.crashed && !c.staged && !c.isTaxi && c.dOut == car.d && c.i == from.gi && c.j == from.gj
+        }
+        func roomTo(_ c: Car) -> Double { jsHypot(c.x - car.x, c.z - car.z) - CAR_LEN - 0.5 }
+        if traffic.cars.contains(where: { turningIn($0) && $0.v * $0.v / (2 * hardBrake()) > roomTo($0) }) { return }
         var run: (slot: Slot, path: Path)? = nil
         if !ahead && along < armHalf(arm) + STOP_SETBACK + 2 {
             if car.v > 3 { return }
@@ -489,8 +497,10 @@ final class Arrest {
         m.stuck = 0
         if let run { arrive(m, run) } else { m.mode = "in" }
         for c in traffic.cars {
-            if c === car || c.crashed || c.staged || c.lane !== car.lane || c.state != "drive" { continue }
-            if c.s < car.s && car.s - c.s < 14 { c.stun = max(c.stun, PULL_OUT) }
+            if c === car || c.crashed || c.staged { continue }
+            let behind = turningIn(c) ? roomTo(c) < 10
+                : c.lane === car.lane && c.state == "drive" && c.s < car.s && car.s - c.s < 14
+            if behind { c.stun = max(c.stun, PULL_OUT) }
         }
     }
     private func follow(_ m: Member, _ dt: Double, vmax: Double, decel: Double, stop: Bool) -> Bool {

@@ -5,7 +5,7 @@ import { SHADER_FLOWERS, fillMat, flowerMat, foliageMat, patchProc } from './pro
 import { PALETTE, jitterColor } from '../palette.js';
 import { makeRng } from '../util/rng.js';
 import { KERB_H, MEDIAN_EDGE, PARK_EDGE, roundedRectShape } from './ground.js';
-import { MEDIAN_W, medianRuns } from './grid.js';
+import { MEDIAN_W, edgeLots, medianRuns } from './grid.js';
 import { yJunctionSeed } from './yjunction.js';
 import { planPond, pondDist, pondParts, pondWaterMesh, rinkBoardParts, rinkIceMesh } from './pond.js';
 import { getPondClassic } from '../util/shot.js';
@@ -988,6 +988,13 @@ export function createProps(rng, blocks) {
     }
     for (const tree of point.planting.trees) add(treeParts(tree.x, tree.z, own, { crowns }), tree.x, tree.z);
   }
+
+  // The trees on the lots outside the grid (`EDGE_LOTS`, city/blockswaps.js), off a stream of their own.
+  edgeLots().flatMap((lot) => lot.trees ?? []).forEach(([x, z], k) => {
+    const built = treeParts(x, z, makeRng(8101 + k), { height: 4.2, crowns });
+    for (const part of built) stampEntry(part, x, z, hash01(x, z));
+    parts.push(...built);
+  });
 
   // The crowns and the bed mounds carry `aMat` (the foliage); everything else gets a zeroed one.
   const starts = [0];

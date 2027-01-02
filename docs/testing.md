@@ -52,6 +52,7 @@ south ring and a police car that froze the robber's arrest.
 | **eta** | `tools/eta.mjs 40 3` | Fits and grades the trip-time estimator every fare deadline is budgeted from. If it is red, the soak's numbers are a measurement of the drift |
 | **fares** | `tools/soak.mjs 25 4 9` | Auto-plays the fare loop over **9 situations** on the game's map with a fixed "player reaction" delay, and gates on a **band** around the median |
 | **roborun** | `tools/roborun.mjs` | The robo-taxis' depot: up the ramp and home down it through live traffic with nobody driven through and no jump at the hand-over, the scene that brings them in, and the taxi parked across the mouth |
+| **ambulance** | `tools/ambulance.mjs` | [The ambulance](traffic.md#the-ambulance) start to finish: the skater down, fetched, wheeled into the hospital and back with a cast, with no jumps and nothing driven into; the stretcher hit by the taxi; nobody able to come; and a second call after a wreck |
 | **northrow** | `tools/northrow.mjs` | The streets past the north ring road: traffic uses every lane, nobody gets stuck, cars pass through each other no more than round the rest of the ring, and the taxi can be routed there and back |
 | **signals** | `tools/signals.mjs` | Throughput, stationary fraction, green-wave hit rate. Informational — it reports rather than fails |
 | **nativedata** | `tools/nativedata.mjs` | The native app's `city.bin` and `kit.bin` against each other: one seed, the tree sway's runs count the meshes they move, and every mesh a holiday or snow city hides is in the bake |

@@ -82,6 +82,7 @@ import { createVetClinic, VET_CLASSIC } from './city/vetclinic.js';
 import { createDonutShop, DONUT_CLASSIC } from './city/donutshop.js';
 import { createChainlink } from './city/chainlink.js';
 import { createPoliceYard } from './city/policestation.js';
+import { createHospitalBridge } from './city/hospital.js';
 import { createRoboRun } from './game/roborun.js';
 import { createRoboDepot } from './city/robodepot.js';
 import { BASE as LOT_BASE } from './city/lots/kits.js';
@@ -177,6 +178,7 @@ import { createCarGhosts } from './game/carghosts.js';
 import { createRoadwork } from './game/roadwork.js';
 import { createStreetProps, planParkBenches, planStreetProps, planSquareProps, SQUARE_KINDS, STREETPROPS_MODE } from './game/streetprops.js';
 import { createFire } from './game/fire.js';
+import { createAmbulance } from './game/ambulance.js';
 import { createGarbage, planTrashPiles, PROP_KEEP_OUT } from './game/garbage.js';
 import {
   planRampTrucks, createRampTrucks, rampTruckLaunches, rampTruckCapsules, parkRampTrucks, underRampTruck,
@@ -1566,6 +1568,12 @@ if (roboDepot) {
 }
 const chainlink = createChainlink(LOT_BASE);   // across the alley beside it
 if (chainlink) scene.add(chainlink.mesh);
+// The hospital's bridge over the street and its lit signs (city/hospital.js); its two buildings are in the city's mesh.
+const hospital = createHospitalBridge({ y: LOT_BASE });
+if (hospital) {
+  scene.add(hospital.group);
+  markOccluder(hospital.mesh);
+}
 // The rooftop billboards: the robo-taxi company's and the action movie's, on the widest flat roofs (city/billboard.js).
 // Scenery only, and in the sightline field below, so no fare lands on a corner it hides. Null on
 // `?billboard=classic` or a city with no roof that fits.
@@ -2991,6 +2999,7 @@ if (vet) markEmissive(vet.glow, 'window');
 // ...and the donut shop's, which is the same sign.
 if (donut?.glow) markEmissive(donut.glow, 'window');
 if (policeYard) markEmissive(policeYard.glow, 'window');
+if (hospital) markEmissive(hospital.sign, 'window');
 if (roboDepot) for (const [mesh, kind] of roboDepot.glow) markEmissive(mesh, kind);
 // Dub Burger's three lamps, the same, and AUTO MATE's neon and face.
 for (const board of billboards) for (const [mesh, kind] of board.glow) markEmissive(mesh, kind);
@@ -3935,7 +3944,7 @@ const cityEntry = createCityEntry({
   // anchor, so it comes up as a building rather than as a building and a door.
   meshes: [city.mesh, ...city.glass, ...(city.frames ? [city.frames] : []), ...(city.domeMesh ? [city.domeMesh] : []), ...(westEdge ? [westEdge.towers, ...westEdge.glass] : []), ...(westEdge?.frames ? [westEdge.frames] : []), propsMesh, grass.mesh, canopyFuzz.mesh, ...(garage?.meshes ?? []),
     ...(burger?.meshes ?? []), ...(graveyard?.meshes ?? []), ...(roadside?.meshes ?? []),
-    ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...(policeYard ? [policeYard.glow] : []), ...(chainlink ? [chainlink.mesh] : []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []), ...(loft ? [loft.mesh] : []),
+    ...(vet?.meshes ?? []), ...(donut?.meshes ?? []), ...(policeYard ? [policeYard.glow] : []), ...(hospital ? [hospital.mesh, hospital.glass, hospital.sign] : []), ...(chainlink ? [chainlink.mesh] : []), ...billboards.flatMap((b) => b.meshes), ...(crane?.meshes ?? []), ...(loft ? [loft.mesh] : []),
     ...(lamps ? [lamps.posts, lamps.heads] : []),
     ...(props.courtMesh ? [props.courtMesh] : []), ...(props.skateMesh ? [props.skateMesh] : []),
     ...(props.pondMesh ? [props.pondMesh] : []), ...(graffiti ? [graffiti] : [])],
@@ -4725,6 +4734,18 @@ const fire = createFire({
 });
 // The engine's bar blooms at the cruiser's strength; the flames bloom on their own (`flame`).
 for (const mesh of fire.emissiveMeshes) markEmissive(mesh, 'siren');
+
+// A skater goes down at the skatepark and the hospital's ambulance comes for them — see game/ambulance.js. On
+// the fire engine's terms, and never while one is out. Only in a city with both the park and the hospital.
+// `?ambulance=classic` has none of it, `?ambulance=soon` has somebody fall over as soon as the taxi is near.
+const ambulanceParam = new URLSearchParams(window.location.search).get('ambulance');
+const ambulance = shot || ambulanceParam === 'classic' ? null : createAmbulance({
+  rng: makeRng(runSeed + 617), scene, traffic, skaters, hospital: hospital?.at, watch: scatterWatch,
+  blocked: () => traffic.taxi.staged || Boolean(robbery?.state.active) || fares.state.gameOver
+    || fire.active() || race?.state.phase === 'racing',
+  soon: ambulanceParam === 'soon',
+});
+if (ambulance?.plan) for (const mesh of ambulance.emissiveMeshes) markEmissive(mesh, 'siren');
 
 // The street race: with the cab empty, a violet racer turns up and tails the
 // taxi, calling out the stakes (game/race.js). Tap it and the screen cuts to the two of them side by
@@ -12925,6 +12946,7 @@ function tick() {
   // After the traffic step too: the engine's pose is written by it, and the ladder and the jet are
   // aimed off that pose.
   fire.update(dt);
+  ambulance?.update(dt);
   // After the traffic step for the same reason: the bags are aimed at the hopper where it now is.
   garbage.update(dt);
   plow.update(dt);
@@ -14970,6 +14992,8 @@ window.__taxi = {
   crush: crushLanding,
   /** The building fire and its engine. `fire.ignite()` starts one now; `state`, `engine`. */
   fire,
+  /** The ambulance and the hurt skater (game/ambulance.js). `ambulance.call()` starts one now; `state`. */
+  ambulance,
   /** The parked ramp trucks (game/ramptruck.js): `plan` is where they stand, `cones`. */
   rampTrucks,
   /** The bag piles and the garbage truck. `garbage.spawn()` brings the truck on now; `piles`, `state`. */

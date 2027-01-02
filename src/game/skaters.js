@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeColor, hash01, propMaterial } from '../util/geo.js';
 import { PALETTE } from '../palette.js';
-import { PERSON_SCALE, createPerson } from '../geometry/person.js';
+import { HIP_Y, PERSON_SCALE, createPerson } from '../geometry/person.js';
 import { VIEW_DIR } from './camera.js';
 import {
   SKATE_TOP_Y, LIP_H, TRANS_RUN, TRANS_R, RAIL_H, RAIL_R, RAIL_HALF, BOX_TOP_HALF, BOX_KICK,
@@ -198,6 +198,18 @@ const STIFF = {
   crouch: 0.1, load: 0.24, unload: 0, deep: 0.3, pop: 0.04,
   spread: 0.95, wide: 1.35, bow: 0.1, hinge: 0, elbow: 0.45,
 };
+
+// **The slam** (game/ambulance.js). Asked for from outside and never by chance: the next 50-50 down the rail
+// toward the street hangs up at its end, and the rider goes over the front and does not get up. They lie a
+// beat, roll over, and sit holding a shin until somebody comes: an ambulance (`takeAway`), or nobody
+// (`walkItOff`). Whoever is waiting on the deck waves for help meanwhile, and nobody drops in.
+const SLAM_FLY = 0.42;
+const SLAM_DOWN = 1.15;
+const SLAM_ROLL = 0.7;
+/** Where the feet land: this far short of the rail's end, and this far off the rail toward the middle. */
+const SLAM_SHORT = 0.3;
+const SLAM_IN = 1.1;
+const HURT = ['slam', 'down', 'roll', 'hurt'];
 
 const TAU = Math.PI * 2;
 const ease = (t) => t * t * (3 - 2 * t);
@@ -616,6 +628,14 @@ export function createSkaters(scene, rng, park, {
         : weighted(rng, liked(r.style,
           [['ollie', 0.2], ['kickflip', 0.24], ['shuv', 0.14], ['manual', 0.26], ['nosemanual', 0.16]]));
     r.midDone = false;
+    if (slamSide && !r.away && -Math.sign(r.u) === slamSide) {
+      const rail = laneOf('rail');
+      if (rail && next !== rail) {
+        r.carve = { from: r.v, to: rail.v, done: 0, len: Math.max(0.5, pathLen) };
+        r.lane = rail;
+      }
+      if (rail) r.mid = '5050';
+    }
   }
 
   /** How much transition path a pass out to `end` covers, there and back. */
@@ -798,6 +818,10 @@ export function createSkaters(scene, rng, park, {
   function stepGrind(r, h) {
     r.u += r.s * h;
     const out = Math.sign(r.s);
+    if (slamSide === out && r.u * out >= RAIL_HALF - 0.45) {
+      startSlam(r, out);
+      return;
+    }
     if (r.u * out >= RAIL_HALF - 0.15) {
       startHop(r, out * (RAIL_HALF + railRun()), 0, 'ride', r.slide ? 'slideOff' : 'pop');
       r.midDone = true;
@@ -892,7 +916,7 @@ export function createSkaters(scene, rng, park, {
   function landed(r, strength) {
     if (!deep) return;
     for (const q of riders) {
-      if (q === r || q.mode !== 'foot' || q.foot.phase !== 'wait' || q.cheer > 0) continue;
+      if (q === r || q.away || q.mode !== 'foot' || q.foot.phase !== 'wait' || q.cheer > 0) continue;
       if (rng.chance(CHEER_CHANCE * strength)) q.cheer = CHEER_TIME;
     }
   }
@@ -949,7 +973,7 @@ export function createSkaters(scene, rng, park, {
       st.spot = spotFor(st.side, sign);
       // Whoever is standing on the spot this rider is walking to goes first: they drop in from it
       // and are on the far deck before anyone gets there.
-      st.waitFor = riders.find((q) => q !== r && q.spot && q.spot.side === st.side
+      st.waitFor = riders.find((q) => q !== r && !q.away && q.spot && q.spot.side === st.side
         && Math.sign(q.spot.v) === sign) ?? null;
       if (st.waitFor) st.waitFor.go = true;
     }
@@ -1038,6 +1062,86 @@ export function createSkaters(scene, rng, park, {
     };
   }
 
+  // --- The slam ----------------------------------------------------------------------
+
+  /** Which end of the rail the next 50-50 comes off badly: -1, +1, or 0 for neither. */
+  let slamSide = 0;
+  let held = false;
+
+  function startSlam(r, out) {
+    slamSide = 0;
+    const y = r.grind.y;
+    const inward = -Math.sign(r.v) || 1;
+    const from = detach(r);
+    const v = r.v;
+    r.mode = 'foot';
+    r.grind = null;
+    r.sep = 0;
+    r.slide = 0;
+    r.tilt.x = 0;
+    r.carve = null;
+    r.push = null;
+    r.end = null;
+    r.sparkIn = 0;
+    const u = out * (RAIL_HALF - SLAM_SHORT);
+    const to = worldAt(u, v + inward * SLAM_IN, SKATE_TOP_Y);
+    r.foot = {
+      phase: 'slam', t: 0, pos: from.clone(), from, to, dirU: out, side: 1, cadence: 0,
+      // Over the front and off to the middle of the flat, clear of the rail.
+      yaw: Math.atan2(out * park.U.x + inward * 0.9 * park.V.x, out * park.U.z + inward * 0.9 * park.V.z),
+      // The board shoots out the other side, and drops off the rail as it goes.
+      board: 'ground', loose: true, fallY: y, fallV: [v, v - inward * 0.75],
+    };
+    r.s = out * 2.6;
+    for (const q of riders) q.go = false;
+  }
+
+  function stepSlam(r, h) {
+    const f = r.foot;
+    if (f.fallV) {
+      const k = Math.min(1, f.t / 0.3);
+      r.v = lerp(f.fallV[0], f.fallV[1], k);
+    }
+    if (f.phase === 'slam') {
+      const k = Math.min(1, f.t / SLAM_FLY);
+      f.pos.lerpVectors(f.from, f.to, k);
+      if (k >= 1) { f.phase = 'down'; f.t = 0; f.fallV = null; f.fallY = 0; }
+    } else if (f.phase === 'down') {
+      if (f.t >= SLAM_DOWN) { f.phase = 'roll'; f.t = 0; f.pose0 = null; f.yaw0 = f.yaw; }
+    } else if (f.phase === 'roll') {
+      if (f.t >= SLAM_ROLL) { f.phase = 'hurt'; f.t = 0; }
+    }
+  }
+
+  /** Sat on the concrete holding a shin, rocking. */
+  function hurtPose(person, t) {
+    const J = person.joints;
+    person.perch(0, 0, 0);
+    const rock = 0.5 + 0.5 * Math.sin(t * 2.6);
+    J.legL.rotation.set(-1.5, 0, -0.16);
+    J.legR.rotation.set(-2.25, 0, 0.1);
+    J.armL.rotation.set(-1.25, 0, 0.3);
+    J.armR.rotation.set(-1.25, 0, -0.16);
+    bendLimbs(person, 0.12, 1.95, -0.55, -0.5);
+    J.chest.rotation.set(0.1 + 0.22 * rock, 0, 0);
+    person.group.rotation.set(-0.12 + 0.1 * rock, 0, 0);
+    person.group.position.set(0, 0.3 - HIP_Y * PERSON_SCALE, 0);
+  }
+
+  function poseHurt(r) {
+    const f = r.foot;
+    const { person } = r;
+    if (f.phase === 'slam') person.dive('fly', clamp(f.t / SLAM_FLY, 0, 1));
+    else if (f.phase === 'down') person.dive('down', f.t);
+    else if (f.phase === 'hurt') hurtPose(person, clock);
+    else {
+      if (!f.pose0) { person.dive('down', SLAM_DOWN); f.pose0 = snapPose(person); }
+      hurtPose(person, clock);
+      // Sitting up where the hips were, rather than where the feet are.
+      blendPose(person, f.pose0, ease(clamp(f.t / SLAM_ROLL, 0, 1)));
+    }
+  }
+
   /** The board on its own: the lane's pendulum, with rolling friction and nobody pumping it. */
   function stepLoose(r, h) {
     const { slope } = surf(r, r.u);
@@ -1087,6 +1191,7 @@ export function createSkaters(scene, rng, park, {
     const f = r.foot;
     f.t += h;
     if (f.loose) stepLoose(r, h);
+    if (HURT.includes(f.phase)) { stepSlam(r, h); return; }
     if (f.phase === 'wait') {
       r.cheer = Math.max(0, r.cheer - h);
       if (r.go) beginStepOn(r);
@@ -1163,10 +1268,11 @@ export function createSkaters(scene, rng, park, {
     clock += dt;
     if (!deep) return;
     // Nobody drops in with a taxi on the slab or beside it, or with someone still out of its way.
-    if (riders.some(busy) || taxiNear() || riders.some((q) => q.dodging)) { idleFor = 0; return; }
+    if (held || hurtRider()) { idleFor = 0; return; }
+    if (riders.some((q) => !q.away && busy(q)) || taxiNear() || riders.some((q) => q.dodging)) { idleFor = 0; return; }
     idleFor += dt;
     if (idleFor < 0.7) return;
-    const next = riders.filter((q) => q.mode === 'foot' && q.foot.phase === 'wait')
+    const next = riders.filter((q) => !q.away && q.mode === 'foot' && q.foot.phase === 'wait')
       .sort((a, b) => a.waitedSince - b.waitedSince)[0];
     if (next) next.go = true;
     idleFor = 0;
@@ -1733,6 +1839,7 @@ export function createSkaters(scene, rng, park, {
     // The board.
     if (f.board === 'ground' || (f.phase === 'stepon' && f.t >= 0.28)) {
       poseBoardGround(r);
+      if (f.fallY) r.holder.position.y = Math.max(r.holder.position.y, SKATE_TOP_Y + f.fallY * (1 - (f.t / 0.3) ** 2));
     } else if (f.board === 'carry') {
       const lift = f.phase === 'wait' ? 0 : f.phase === 'turn' ? 0.18 * (1 - ease(clamp(f.t / 0.4, 0, 1))) : 0.18;
       boardCarry(r, lift, holder.position, holder.quaternion);
@@ -1771,20 +1878,23 @@ export function createSkaters(scene, rng, park, {
 
     // The figure.
     person.rest();
+    if (HURT.includes(f.phase)) { poseHurt(r); return; }
     if (f.phase === 'wait' || f.phase === 'turn' || (f.phase === 'stepon' && f.t < 0.28)) {
       // Watching whoever is up: the head and shoulders follow them, within reason.
       if (f.phase === 'wait') {
-        const up = riders.find((q) => q.mode !== 'foot');
+        const hurt = riders.find((q) => !q.away && q.mode === 'foot' && HURT.includes(q.foot.phase));
+        const up = hurt ?? riders.find((q) => q.mode !== 'foot');
         let want = 0;
         if (up) {
-          up.holder.getWorldPosition(tmpPos);
+          (hurt ? up.bodyRoot : up.holder).getWorldPosition(tmpPos);
           let d = norm(Math.atan2(tmpPos.x - f.pos.x, tmpPos.z - f.pos.z) - f.faceYaw);
           if (d > Math.PI) d -= TAU;
           want = clamp(d, -0.9, 0.9) * 0.7;
         }
         f.look = lerp(f.look || 0, want, 0.08);
       }
-      const cheer = r.cheer > 0 ? hump(1 - r.cheer / CHEER_TIME) : 0;
+      const flag = f.phase === 'wait' && riders.some((q) => !q.away && q.mode === 'foot' && ['roll', 'hurt'].includes(q.foot.phase));
+      const cheer = flag ? 0.78 + 0.22 * Math.sin(clock * 9) : r.cheer > 0 ? hump(1 - r.cheer / CHEER_TIME) : 0;
       person.stand(r.t + clock, { phase: r.style?.phase ?? 0, hold: 1, side: f.side, cheer });
     } else if (f.phase === 'stepoff') {
       person.stand(clock, { phase: r.style?.phase ?? 0, hold: clamp(f.t / 0.32, 0, 1), side: f.side });
@@ -1849,6 +1959,12 @@ export function createSkaters(scene, rng, park, {
     const f = r.foot;
     const was = r.dodgeFrom;
     r.dodgeFrom = null;
+    if (was && HURT.includes(was.phase)) {
+      // Out of the taxi's way on a bad leg, and straight back down.
+      Object.assign(f, { phase: 'hurt', t: 0, yaw, look: 0, board: 'ground', fallV: null, fallY: 0 });
+      f.pos.set(x, SKATE_TOP_Y, z);
+      return;
+    }
     if (!was || ['runout', 'stand', 'mount', 'walkboard'].includes(was.phase)) {
       f.pos.set(x, SKATE_TOP_Y, z);
       f.phase = 'stand';
@@ -1886,7 +2002,7 @@ export function createSkaters(scene, rng, park, {
 
   function update(dt) {
     for (const r of riders) {
-      if (!r.dodge) { r.dodging = false; continue; }
+      if (!r.dodge || r.away) { r.dodging = false; continue; }
       const at = riderAt(r);
       r.dodging = r.dodge.update(dt, at.x, at.z, at.yaw, watch, {
         free: freeSpot, reachable: () => reachable(r),
@@ -1898,6 +2014,7 @@ export function createSkaters(scene, rng, park, {
     const h = dt / Math.max(1, steps);
     for (let n = 0; n < steps; n++) {
       for (const r of riders) {
+        if (r.away) continue;
         if (!r.dodging) step(r, h);
         // The board a dodging rider left behind still rolls.
         else if (r.mode === 'foot' && r.foot.loose) stepLoose(r, h);
@@ -1905,6 +2022,7 @@ export function createSkaters(scene, rng, park, {
     }
     stepSession(dt);
     for (const r of riders) {
+      if (r.away) continue;
       if (!r.dodging) { pose(r, dt); continue; }
       const p = r.dodge.position();
       r.dodge.apply(r.bodyRoot, onSkatepark(park, p.x, p.z) ? SKATE_TOP_Y : SKATE_TOP_Y - 0.05);
@@ -1935,7 +2053,80 @@ export function createSkaters(scene, rng, park, {
   const entryObjects = [...riders.map((r) => r.holder), ...detachedAtStart.map((r) => r.bodyRoot)]
     .map((object) => ({ object, x: park.x, z: park.z, rand: hash01(park.x, park.z) }));
 
-  return { group, riders, entryObjects, park, update, U, V };
+  // --- For the ambulance (game/ambulance.js) ------------------------------------------
+
+  function hurtRider() {
+    return riders.find((r) => !r.away && r.mode === 'foot' && HURT.includes(r.foot.phase)) ?? null;
+  }
+  const care = {
+    /** Have the next 50-50 toward world direction (x, z) go wrong. False if there is no session to do it. */
+    request(x, z) {
+      if (!deep || riders.length < 2 || !laneOf('rail') || hurtRider() || riders.some((r) => r.away)) return false;
+      slamSide = Math.sign(x * park.U.x + z * park.U.z) || 1;
+      return true;
+    },
+    cancel() { slamSide = 0; },
+    /** Nobody drops in while there are people at work on the flat. */
+    hold(on) { held = on; },
+    /** Whoever is down, or null. `ready`: sat up and still, so they can be lifted. */
+    hurt() {
+      const r = hurtRider();
+      return r && { rider: r, x: r.bodyRoot.position.x, z: r.bodyRoot.position.z, ready: !r.dodging && r.foot.phase === 'hurt' };
+    },
+    /** Nobody came: up, over to the board and back on. */
+    walkItOff(r) {
+      Object.assign(r.foot, { phase: 'stand', t: 0.9, run: 0, look: 0, board: 'ground', fallV: null, fallY: 0 });
+    },
+    /** Hand the figure and the board over. Nothing here moves or poses them until `bringBack`. */
+    takeAway(r) {
+      r.away = true;
+      r.dodgeFrom = null;
+    },
+    /** Back on the deck waiting a turn, with a cast on the arm. */
+    bringBack(r) {
+      r.away = false;
+      group.attach(r.bodyRoot);
+      group.attach(r.holder);
+      for (const o of [r.bodyRoot, r.holder]) { o.visible = true; o.scale.setScalar(1); }
+      r.person.rest();
+      const other = riders.find((q) => q !== r && q.spot)?.spot;
+      const side = other ? -other.side : 1;
+      startWaiting(r, spotFor(side, other ? Math.sign(other.v) || 1 : 1));
+      if (!r.cast) {
+        const g = bakeColor(new THREE.BoxGeometry(0.36, 0.5, 0.36), new THREE.Color(PALETTE.castWhite));
+        r.cast = new THREE.Mesh(g, propMaterial());
+        r.cast.name = 'skater-cast';
+        r.cast.castShadow = true;
+        r.cast.position.y = -0.24;
+        r.person.joints.foreL.add(r.cast);
+      }
+      r.cast.visible = true;
+    },
+  };
+
+  return { group, riders, entryObjects, park, update, U, V, care };
+}
+
+const LIMBS = ['chest', 'legL', 'legR', 'shinL', 'shinR', 'armL', 'armR', 'foreL', 'foreR'];
+/** Knees and elbows, for a pose written here rather than in geometry/person.js. */
+export function bendLimbs({ joints: J }, kneeL, kneeR, elbowL, elbowR) {
+  J.shinL.rotation.set(kneeL, 0, 0);
+  J.shinR.rotation.set(kneeR, 0, 0);
+  J.foreL.rotation.set(elbowL, 0, 0);
+  J.foreR.rotation.set(elbowR, 0, 0);
+}
+/** Every joint a pose writes, as it stands, for `blendPose` to come from. */
+export function snapPose(person) {
+  return {
+    joints: LIMBS.map((n) => person.joints[n].quaternion.clone()),
+    quat: person.group.quaternion.clone(), pos: person.group.position.clone(),
+  };
+}
+/** The pose just written, brought `k` of the way to from `snap`. */
+export function blendPose(person, snap, k) {
+  LIMBS.forEach((n, i) => person.joints[n].quaternion.slerpQuaternions(snap.joints[i], person.joints[n].quaternion.clone(), k));
+  person.group.quaternion.slerpQuaternions(snap.quat, person.group.quaternion.clone(), k);
+  person.group.position.lerpVectors(snap.pos, person.group.position.clone(), k);
 }
 
 /** A skateboard along +X: deck with kicked nose and tail, two trucks, four wheels. */
