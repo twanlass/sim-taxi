@@ -352,6 +352,8 @@ final class Renderer {
         var order = 0
         /// A switched light's `aLitAt`/`aLitXZ` (vertex buffer 11): per vertex, or per instance for the pools.
         var lit: MTLBuffer? = nil
+        /// Its own vertex colours in place of the blob's, on a node with a `repaint` (KitNode).
+        var paint: MTLBuffer? = nil
         /// Its node's `castShadow` (KitNode), where the game sets it.
         var castOverride: Bool? = nil
         /// The kit's cities that replace this bake draw (`cityVariants`, one bit each in
@@ -1859,6 +1861,20 @@ final class Renderer {
     private var frameOpaque: [(Item, DrawU)] = []
     private var frameTransparent: [(Item, DrawU)] = []
 
+    private struct PaintKey: Hashable { let draw: Int; let r: Float, g: Float, b: Float }
+    private var paints: [PaintKey: MTLBuffer] = [:]
+    /// A kit mesh's vertex colours in another cab's paint, made the first time it is drawn.
+    private func paintBuffer(_ draw: Int, _ it: Item, _ to: SIMD3<Float>) -> MTLBuffer? {
+        let key = PaintKey(draw: draw, r: to.x, g: to.y, b: to.z)
+        if let b = paints[key] { return b }
+        let n = it.g.vertices * 3
+        let at = it.blob.contents().advanced(by: it.g.color).bindMemory(to: Float.self, capacity: n)
+        let colors = thievesRepaint(Array(UnsafeBufferPointer(start: at, count: n)), to: to)
+        let b = colors.withUnsafeBytes { device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared) }
+        paints[key] = b
+        return b
+    }
+
     /// This frame's draws: the standing ones, then one for every shown kit node that carries a mesh,
     /// with the node's world matrix and paint. Transparent ones in three's order: by renderOrder,
     /// then back to front by the object's own position, then as they stand in the scene.
@@ -1884,6 +1900,7 @@ final class Renderer {
                 if let top = it.d.top, hiddenTops.contains(top) { continue }
                 if n.opaque && it.d.transparent { it.d.transparent = false; it.d.depthWrite = nil }
                 it.castOverride = n.castShadow
+                if let to = n.repaint { it.paint = paintBuffer(di, it, to) }
                 var u = it.u
                 if let name = it.dynamic, let count = dynCounts[name] {
                     // A pool the game is filling: drawn with its own look even where the web's is a
@@ -2097,7 +2114,7 @@ final class Renderer {
         e.setVertexBuffer(blob, offset: it.g.wall ?? it.g.alpha ?? 0, index: 10)
         e.setVertexBuffer(blob, offset: it.g.position, index: 0)
         e.setVertexBuffer(blob, offset: it.g.normal, index: 1)
-        e.setVertexBuffer(blob, offset: it.g.color, index: 2)
+        if let p = it.paint { e.setVertexBuffer(p, offset: 0, index: 2) } else { e.setVertexBuffer(blob, offset: it.g.color, index: 2) }
         e.setVertexBytes(&uu, length: MemoryLayout<DrawU>.stride, index: 4)
         var instanceCount = max(1, it.d.instances)
         if let name = it.dynamic, let count = dynCounts[name] {

@@ -436,7 +436,7 @@ final class GameView: UIView {
         // A tap on the city skips the vignette (main.js skipVignette), and a repair visit unless it
         // lands on a rider or a package.
         if let game, game.skipOpening(at: touches.first.map { ndc($0.location(in: self)) }) { return }
-        guard let game, !game.shopOpen else { return }
+        guard let game, !game.shopOpen, game.thieves == nil else { return }
         let ours = controls()
         // `isPrimary`: the first finger down when no other is (anywhere: a thumb on the stick or a
         // pedal makes a map finger a second touch, and a second touch never pans).

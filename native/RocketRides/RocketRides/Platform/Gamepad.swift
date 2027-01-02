@@ -32,6 +32,9 @@ import UIKit
 // nothing. In a menu right picks and bottom goes back. A joined pair: A gas, B brake, L and R slide.
 // The system names them by Nintendo's labels: A is the right-hand one, B the bottom one.
 //
+// **Fare Thieves reads every pad at once** (`pollThieves`; Game/ThievesMode.swift), up to four, each by
+// its own id, with the solo game's buttons.
+//
 // The menus keep a selection of their own (`PadMenu`, Platform/TVCompat.swift) rather than tvOS's
 // focus, which put its white plate on the pause button and gave B to the system as "back": pressed on
 // a left Joy-Con's ◀, it left the app. `PadRoot` keeps those presses here.
@@ -42,7 +45,8 @@ import UIKit
 //
 // `-padscript` drives the same path from the command line, for the simulator, which has no pad of
 // its own unless one is paired to the Mac: `"gas:1-9;stick:0.6,0.8:1-9;brake:9-10;pause:12;cross:14"`
-// (also `top:t`; seconds after the pad starts; `stick:x,y` in the pad's own axes, y up; a single time is a press).
+// (also `top:t`; seconds after the pad starts; `stick:x,y` in the pad's own axes, y up; a single time is a press). In
+// Fare Thieves the script is a player of its own.
 final class Gamepad {
     static let shared = Gamepad()
 
@@ -83,6 +87,10 @@ final class Gamepad {
     private var stickOn = false
     private var script: [ScriptStep] = []
     private var engine: CHHapticEngine?
+    /// Fare Thieves' pads by id, as they were at the last poll.
+    private var thieves: [String: ThievesPad] = [:]
+    private struct ThievesPad { var held = ThievesHeld(), nav = 0, input = ThievesInput() }
+    private struct ThievesHeld { var go = false, back = false, menu = false }
 
     struct Buttons: Equatable {
         var cross = false, circle = false, options = false, top = false
@@ -237,6 +245,11 @@ final class Gamepad {
             }
         }
         if remote?.buttons[GCInputButtonMenu]?.isPressed == true { b.options = true }
+        scripted(&b)
+        return b
+    }
+
+    private func scripted(_ b: inout Buttons) {
         let t = CACurrentMediaTime() - started
         for s in script where s.covers(t) {
             switch s.kind {
@@ -249,7 +262,86 @@ final class Gamepad {
             case .stick(let x, let y): b.sx = x; b.sy = y
             }
         }
-        return b
+    }
+
+    /// gamepad.js `deadZone`, then the touch knob's units, y flipped to screen-down.
+    private static func push(_ x: Double, _ y: Double) -> StickVector? {
+        let m = (x * x + y * y).squareRoot()
+        guard m >= STICK_DEAD else { return nil }
+        let len = max(STICK_DEAD_ZONE, min(1, (m - STICK_DEAD) / (1 - STICK_DEAD)) * STICK_TRAVEL)
+        return StickVector(dx: x / m * len, dy: -y / m * len, len: len)
+    }
+
+    // MARK: Fare Thieves
+
+    func thievesInput(_ id: String) -> ThievesInput { thieves[id]?.input ?? ThievesInput() }
+
+    /// The pedals in the words of the pad in hand, for the lobby's small print.
+    var thievesControls: String {
+        switch make {
+        case .playstation: return "✕ or R2 gas  ·  □ or L2 brake  ·  L1 or R1 drift"
+        case .letters: return "A or RT gas  ·  X or LT brake  ·  LB or RB drift"
+        case .nintendo: return "A gas  ·  B brake  ·  L or R drift"
+        case .joycon: return "Right button gas  ·  Bottom button brake  ·  SL or SR drift"
+        case .remote: return "Each player needs a controller"
+        }
+    }
+
+    /// A left and a right Joy-Con that tvOS has joined into one pad, which it does by itself: the lobby
+    /// says how to part them (Tyler, 2026-12-26, with two players and one controller).
+    private(set) var joinedPair = false
+
+    private func pollThieves(_ mode: ThievesMode) {
+        var seen = Set<String>()
+        joinedPair = GCController.controllers().contains { $0.extendedGamepad != nil && ($0.productCategory + ($0.vendorName ?? "")).contains("Joy-Con") }
+        func take(_ id: String, _ held: ThievesHeld, _ way: Double, _ input: ThievesInput) {
+            seen.insert(id)
+            // A pad's first sight is what it is already holding: the ✕ that picked the title's row.
+            guard var p = thieves[id] else {
+                thieves[id] = ThievesPad(held: held, nav: abs(way) > 0.6 ? 1 : 0, input: input)
+                return
+            }
+            let was = p.held, wasNav = p.nav
+            p.held = held; p.input = input
+            p.nav = way > 0.6 ? 1 : way < -0.6 ? -1 : abs(way) < 0.35 ? 0 : wasNav
+            thieves[id] = p
+            if held.go && !was.go { print("[pad] \(id) go"); mode.press(id, .go) }
+            if held.back && !was.back { print("[pad] \(id) back"); mode.press(id, .back) }
+            if held.menu && !was.menu { print("[pad] \(id) menu"); mode.press(id, .menu) }
+            if p.nav != wasNav && p.nav != 0 { mode.press(id, p.nav > 0 ? .more : .less) }
+        }
+        for c in GCController.controllers() {
+            let id = "pad-\(UInt(bitPattern: ObjectIdentifier(c).hashValue))"
+            let q = c.physicalInputProfile
+            func down(_ names: String...) -> Bool { names.contains { q.buttons[$0]?.isPressed == true } }
+            let menu = down(GCInputButtonMenu, GCInputButtonOptions, GCInputButtonShare)
+            if let p = c.extendedGamepad {
+                let switchy = Gamepad.isNintendo(c)
+                let l2 = p.leftTrigger.value > Gamepad.TRIGGER_ON, r2 = p.rightTrigger.value > Gamepad.TRIGGER_ON
+                var i = ThievesInput(stick: Gamepad.push(Double(p.leftThumbstick.xAxis.value), Double(p.leftThumbstick.yAxis.value)))
+                i.loco = p.buttonA.isPressed || (!switchy && r2)
+                i.brake = l2 || p.leftShoulder.isPressed || p.rightShoulder.isPressed || (switchy ? p.buttonB.isPressed || r2 : p.buttonX.isPressed)
+                let pad = Double(p.dpad.xAxis.value)
+                take(id, .init(go: p.buttonA.isPressed, back: p.buttonB.isPressed, menu: menu), abs(pad) > 0.01 ? pad : Double(p.leftThumbstick.xAxis.value), i)
+                if p.buttonA.isPressed || p.buttonB.isPressed || p.buttonX.isPressed || p.buttonY.isPressed { faceDownAt = CACurrentMediaTime() }
+            } else if let d = Gamepad.stick(of: q) {
+                var i = ThievesInput(stick: Gamepad.push(Double(d.xAxis.value), Double(d.yAxis.value)))
+                i.loco = down(GCInputButtonA)
+                i.brake = down(GCInputButtonB, GCInputLeftShoulder, GCInputRightShoulder)
+                take(id, .init(go: i.loco, back: down(GCInputButtonB), menu: menu), Double(d.xAxis.value), i)
+                if down(GCInputButtonA, GCInputButtonB, GCInputButtonX, GCInputButtonY) { faceDownAt = CACurrentMediaTime() }
+            } else {
+                // The Siri Remote can close a sheet and never takes a seat.
+                take(id, .init(go: mode.screen != .lobby && down(GCInputButtonA), back: false, menu: menu), 0, ThievesInput())
+            }
+        }
+        if !script.isEmpty {
+            var b = Buttons()
+            scripted(&b)
+            take("script", .init(go: b.cross, back: b.circle, menu: b.options), 0,
+                 ThievesInput(stick: Gamepad.push(b.sx, b.sy), loco: b.gas, brake: b.brake))
+        }
+        for id in thieves.keys where !seen.contains(id) { thieves[id] = nil; print("[pad] \(id) gone"); mode.lost(id) }
     }
 
     private func poll() {
@@ -259,6 +351,14 @@ final class Gamepad {
         let actions = ui.actions
         let screen = ui.model.screen
         func edge(_ k: KeyPath<Buttons, Bool>) -> Bool { b[keyPath: k] && !prev[keyPath: k] }
+
+        if screen == .thieves {
+            release(actions)
+            setSystemBack(false)
+            if !ui.model.wipeCovering, let mode = ui.model.thieves.mode { pollThieves(mode) }
+            return
+        }
+        if !thieves.isEmpty { thieves = [:] }
 
         if let deck = ui.model.garage {
             release(actions)
@@ -290,12 +390,8 @@ final class Gamepad {
         askedAt = 0
 
         if screen == .playing {
-            // The stick: gamepad.js `deadZone`, then the touch knob's units, y flipped to screen-down.
-            let m = (b.sx * b.sx + b.sy * b.sy).squareRoot()
-            if m >= Gamepad.STICK_DEAD {
-                let mag = min(1, (m - Gamepad.STICK_DEAD) / (1 - Gamepad.STICK_DEAD))
-                let len = max(STICK_DEAD_ZONE, mag * STICK_TRAVEL)
-                actions.stick(StickVector(dx: b.sx / m * len, dy: -b.sy / m * len, len: len))
+            if let push = Gamepad.push(b.sx, b.sy) {
+                actions.stick(push)
                 stickOn = true
             } else if stickOn {
                 actions.stick(nil)

@@ -45,6 +45,8 @@ final class TaxiWatch {
     /// Every dive and every run started, for the probe.
     var dives = 0, runs = 0
     var lastGuard: String? = nil
+    /// The other players' cabs, in Fare Thieves: people get out of the way of all of them.
+    var others: [TaxiWatch] = []
     private var px: Double? = nil
     private var pz = 0.0
 
@@ -95,6 +97,13 @@ struct ScatterThreat {
 
 /// Is the taxi going to sweep over (px, pz) within the horizon, and which way is out?
 func assess(_ px: Double, _ pz: Double, _ w: TaxiWatch, _ horizon: Double = HORIZON) -> ScatterThreat? {
+    var soonest = assessOne(px, pz, w, horizon)
+    for o in w.others {
+        if let t = assessOne(px, pz, o, horizon), t.tc < soonest?.tc ?? .infinity { soonest = t }
+    }
+    return soonest
+}
+private func assessOne(_ px: Double, _ pz: Double, _ w: TaxiWatch, _ horizon: Double) -> ScatterThreat? {
     if !w.live || w.speed < STILL { return nil }
     let rx = px - w.x
     let rz = pz - w.z
@@ -135,6 +144,7 @@ func assess(_ px: Double, _ pz: Double, _ w: TaxiWatch, _ horizon: Double = HORI
 /// The guarantee: a point inside the drawn taxi's box (now, or where it will be next frame) is
 /// put outside it by the shortest way. Nil if it was never inside.
 func underTaxi(_ px: Double, _ pz: Double, _ w: TaxiWatch) -> (x: Double, z: Double)? {
+    for o in w.others { if let out = underTaxi(px, pz, o) { return out } }
     if !w.live || w.y > OVERHEAD { return nil }
     let hx = TAXI_HALF_L + BODY_R
     let hz = TAXI_HALF_W + BODY_R
@@ -259,6 +269,7 @@ final class Dodger {
     }
 
     private func isClear(_ w: TaxiWatch, _ env: DodgeEnv) -> Bool {
+        for o in w.others where !isClear(o, env) { return false }
         if !w.live { return true }
         if t3Hypot(w.x - d.x, w.z - d.z) < CLEAR { return false }
         if let h = env.home?(), t3Hypot(w.x - h.x, w.z - h.z) < CLEAR { return false }

@@ -1553,6 +1553,8 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
   boxes = [], posts = [], nudgePosts = [], capsules = [], ramps = [], locoSpeed = () => FREE_LOCO_SPEED, locoHeld = () => taxi.boost, gasHeld = () => false,
   drawbridge = () => null, breakables = null, onSmash = () => ({}), gear = () => STOCK, tune = { ...FREE_TUNING },
   groundAt = () => null,
+  // How far past the ring road the island's edge stands; Fare Thieves draws it in (src/thieves/match.js).
+  edgeReach,
   nearby = () => [] }) {
   // The drawbridge with its arms down is a wall across the road from arm to arm (`bridgeGate`).
   // Set while the taxi drives through arms it smashed with the leaves flat (`SMASH_FLAT`): the wall
@@ -1564,7 +1566,7 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
     const a = b.arms;
     return { cx: a.cx, cz: (a.z0 + a.z1) / 2, hx: a.half, hz: (a.z1 - a.z0) / 2 };
   };
-  const roads = createCollider(net, boxes, () => tune.wallSmooth, { posts, capsules, extra: gateBox, breakables, bridgeWall: () => Boolean(tune.bridgeWall) });
+  const roads = createCollider(net, boxes, () => tune.wallSmooth, { edgeReach, posts, capsules, extra: gateBox, breakables, bridgeWall: () => Boolean(tune.bridgeWall) });
   // Every read of the stick goes through here so the drive recorder (game/driverec.js) can log the
   // raw push the frame actually steered on: `debug.raw`, cleared at the top of each `update`.
   const stick = () => (debug.raw = stickIn());
@@ -3741,6 +3743,24 @@ export function createFreeDrive({ taxi, stick: stickIn, toScreen, live, assist =
       pilotTurn = null; pilotWant = null; laneEase = 1; pilotVeto = false; stickWas = false; pushPick = null; settledStick = null; pilotDeferred = null; through = null; against = false; squareOn = null; restAt = null; cutting = false; pass = null; flicked = null; rollStick = null; rolled = 0; endFlick();
       // On the ground: a body put down by hand is not still flying whatever arc it was on.
       taxi.hopFrom = null; taxi.hopBig = false; taxi.hopKind = null; taxi.airPlan = null; taxi.megaPlan = null; archLaunched = false;
+    },
+    /** How the body is moving over the ground, u/s: the nose's speed and the slide together. */
+    velocity() {
+      const v = taxi.v;
+      return { x: Math.cos(yaw) * v - Math.sin(yaw) * slip, z: -Math.sin(yaw) * v - Math.cos(yaw) * slip };
+    },
+    /**
+     * Another player's cab in the way (Fare Thieves, src/thieves/match.js): move the body by
+     * (dx, dz) and give it this velocity. The model keeps its own x/z, so writing `taxi.x` from
+     * outside is undone on the next frame; what is not along the nose becomes slide, and the walls
+     * have the last word when the next `update` moves it.
+     */
+    shove(dx, dz, vx, vz) {
+      x += dx; z += dz;
+      taxi.x = x; taxi.z = z;
+      taxi.v = Math.cos(yaw) * vx - Math.sin(yaw) * vz;
+      slip = -Math.sin(yaw) * vx - Math.cos(yaw) * vz;
+      drifting = false; kickLeft = 0; uturnLeft = 0;
     },
     /** Hand the car a drift kick, as if one had just paid out (the tools). */
     kick(seconds = DRIFT_CHAIN.carry[0], speed = 0) { kickLeft = seconds; kickV = speed; },

@@ -87,6 +87,10 @@ export const PALETTE = {
   shiftBarNotch: '#121318',
   shiftBarTaxi: '#F5C130',
   shiftBarInk: '#121318',
+  // Fare Thieves (src/thieves/): one paint a player, far enough apart in hue and in lightness to tell
+  // four cabs apart from a couch. The first is the taxi's own yellow.
+  thieves: ['#F5C130', '#E5483F', '#3E8BFF', '#5BC46A'],
+  thievesGoal: '#FFFFFF',
   // The shift meter (game/shiftmeter.js): taxi checkers in ink and the taxi's yellow for the fares made,
   // two greys for the ones to go, the same two in red while the clock is up, green once the quota is in.
   shiftMeterInk: '#121318',

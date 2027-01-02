@@ -42,6 +42,10 @@
 		17221173FE3B85D161E47626 /* Magnet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C21E6EE01CC48F3762AAC57 /* Magnet.swift */; };
 		94F012BA137862E594AA4E8D /* RiderFall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04CDD077DD790640B8427839 /* RiderFall.swift */; };
 		96490C25303B01E3D9B3B41A /* StreetParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA3951C743E023B6CDC0900 /* StreetParts.swift */; };
+		DD26BECF62A979CF5758949E /* ThievesMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BDBF447E729A4A6C032186D /* ThievesMode.swift */; };
+		82D612D3B34C7B36429A12ED /* ThievesFraming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33F3FEF08BCE79D80EDA06C9 /* ThievesFraming.swift */; };
+		65A998271ED3891B4B9217FD /* ThievesBots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 830D59B257D834F2A4CAEDBA /* ThievesBots.swift */; };
+		DC43631A5EF05C3DD4125F8E /* ThievesMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA411827BA241BA29EFBF35A /* ThievesMatch.swift */; };
 		A1B2E71FE00000000000E001 /* ExtraLife.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2E71FE00000000000E003 /* ExtraLife.swift */; };
 		82B9CBE4778EF1A453521795 /* PartsRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C288 /* PartsRig.swift */; };
 		82B9CBE4778EF1A4535217A5 /* PartLoss.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C298 /* PartLoss.swift */; };
@@ -55,6 +59,7 @@
 		06B96BBF230ACECB40F05511 /* Haptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = E76A989A8C2EA02282833DFE /* Haptics.swift */; };
 		07226B77B54475FAAA5B8DF0 /* SelectPop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A2E63DA6BB6B76569E243F6 /* SelectPop.swift */; };
 		07893CFBD313117AE01B2656 /* TitleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451543F86A9FB0330E85D371 /* TitleView.swift */; };
+		6EEA0DA58F73B1A97ABEB800 /* ThievesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46604592EBDD9A7D9294F28A /* ThievesView.swift */; };
 		0946BB5C64640FE1A6E2DEF5 /* GameUIActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC264ADA53E26CAA83E000AF /* GameUIActions.swift */; };
 		09EE782295BEFE96F0A7D6B9 /* Clouds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93655935F0B8102890ED71F6 /* Clouds.swift */; };
 		0ADA62BE80EDB599288B70D6 /* Flyover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 50EA23DD73AB4D5A4A865DA0 /* Flyover.swift */; };
@@ -577,6 +582,7 @@
 		C77B8671657AA4A275330693 /* UIPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97F9EB42F8D7742282D148AF /* UIPreview.swift */; };
 		C7832C696B243CF284465A13 /* RunEndView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBBA589A6E7291049A1CDE9A /* RunEndView.swift */; };
 		C7F561567BFB23374471AA03 /* TitleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451543F86A9FB0330E85D371 /* TitleView.swift */; };
+		5D9AA7A60163AD30A3A1F17F /* ThievesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46604592EBDD9A7D9294F28A /* ThievesView.swift */; };
 		C863BBA8F183178853BE57CB /* Ejection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7336578B3D2D1378063DFAC1 /* Ejection.swift */; };
 		C8AFC67FCDA86FCE8A1C427B /* StreetRubber.swift in Sources */ = {isa = PBXBuildFile; fileRef = E181F87BAA280CDF39C23D51 /* StreetRubber.swift */; };
 		C8F660AD18F8FFC4B6AB6468 /* CrashMath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F15D706192ADC393E52AB7B /* CrashMath.swift */; };
@@ -743,6 +749,10 @@
 		E372095521B94D906590E430 /* Magnet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C21E6EE01CC48F3762AAC57 /* Magnet.swift */; };
 		1139AF6697B185501FA97881 /* RiderFall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04CDD077DD790640B8427839 /* RiderFall.swift */; };
 		4CA13FC38ADFDEF971BFB246 /* StreetParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BA3951C743E023B6CDC0900 /* StreetParts.swift */; };
+		6A6F4EB19C623C25FA579FD0 /* ThievesMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BDBF447E729A4A6C032186D /* ThievesMode.swift */; };
+		9EF13327E65F7F81C5FE476F /* ThievesFraming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33F3FEF08BCE79D80EDA06C9 /* ThievesFraming.swift */; };
+		F8A2FCBF0FD0438E7FB19A7B /* ThievesBots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 830D59B257D834F2A4CAEDBA /* ThievesBots.swift */; };
+		6157F4EAC37D52CD6F2BF50B /* ThievesMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA411827BA241BA29EFBF35A /* ThievesMatch.swift */; };
 		A1B2E71FE00000000000E002 /* ExtraLife.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2E71FE00000000000E003 /* ExtraLife.swift */; };
 		3DD3063A0C8CEE92C8298E23 /* PartsRig.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C288 /* PartsRig.swift */; };
 		3DD3063A0C8CEE92C8298E33 /* PartLoss.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF4BA10962367D2CAF81C298 /* PartLoss.swift */; };
@@ -868,6 +878,7 @@
 		43BF1831D7EBE75B7FCD8D96 /* TitleScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleScreen.swift; sourceTree = "<group>"; };
 		43C63CB84CF5B64298468279 /* NewMove.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewMove.swift; sourceTree = "<group>"; };
 		451543F86A9FB0330E85D371 /* TitleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleView.swift; sourceTree = "<group>"; };
+		46604592EBDD9A7D9294F28A /* ThievesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThievesView.swift; sourceTree = "<group>"; };
 		4548464803694DBA7DBCEB87 /* TaxiMarker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxiMarker.swift; sourceTree = "<group>"; };
 		468288C53CAD8BF3D76AABF4 /* Arrest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Arrest.swift; sourceTree = "<group>"; };
 		47850F617787BED528CD1303 /* SfxEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SfxEngine.swift; sourceTree = "<group>"; };
@@ -906,6 +917,10 @@
 		6C21E6EE01CC48F3762AAC57 /* Magnet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Magnet.swift; sourceTree = "<group>"; };
 		04CDD077DD790640B8427839 /* RiderFall.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RiderFall.swift; sourceTree = "<group>"; };
 		3BA3951C743E023B6CDC0900 /* StreetParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreetParts.swift; sourceTree = "<group>"; };
+		9BDBF447E729A4A6C032186D /* ThievesMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThievesMode.swift; sourceTree = "<group>"; };
+		33F3FEF08BCE79D80EDA06C9 /* ThievesFraming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThievesFraming.swift; sourceTree = "<group>"; };
+		830D59B257D834F2A4CAEDBA /* ThievesBots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThievesBots.swift; sourceTree = "<group>"; };
+		DA411827BA241BA29EFBF35A /* ThievesMatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThievesMatch.swift; sourceTree = "<group>"; };
 		A1B2E71FE00000000000E003 /* ExtraLife.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExtraLife.swift; sourceTree = "<group>"; };
 		CF4BA10962367D2CAF81C288 /* PartsRig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartsRig.swift; sourceTree = "<group>"; };
 		CF4BA10962367D2CAF81C298 /* PartLoss.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartLoss.swift; sourceTree = "<group>"; };
@@ -1309,6 +1324,10 @@
 				6C21E6EE01CC48F3762AAC57 /* Magnet.swift */,
 				04CDD077DD790640B8427839 /* RiderFall.swift */,
 				3BA3951C743E023B6CDC0900 /* StreetParts.swift */,
+				9BDBF447E729A4A6C032186D /* ThievesMode.swift */,
+				33F3FEF08BCE79D80EDA06C9 /* ThievesFraming.swift */,
+				830D59B257D834F2A4CAEDBA /* ThievesBots.swift */,
+				DA411827BA241BA29EFBF35A /* ThievesMatch.swift */,
 				A1B2E71FE00000000000E003 /* ExtraLife.swift */,
 				CF4BA10962367D2CAF81C288 /* PartsRig.swift */,
 				CF4BA10962367D2CAF81C298 /* PartLoss.swift */,
@@ -1649,6 +1668,7 @@
 				205A1E182D0659F940D6F8E3 /* StoryBridge.swift */,
 				6DB5BBDCF3436FB6A910EDE3 /* StrokedText.swift */,
 				451543F86A9FB0330E85D371 /* TitleView.swift */,
+				46604592EBDD9A7D9294F28A /* ThievesView.swift */,
 				97F9EB42F8D7742282D148AF /* UIPreview.swift */,
 				4AF03B9DF7734E82CCE6AB1E /* WorldPins.swift */,
 				44E46BD8A77CFB482237774C /* Fonts */,
@@ -2006,6 +2026,10 @@
 				17221173FE3B85D161E47626 /* Magnet.swift in Sources */,
 				94F012BA137862E594AA4E8D /* RiderFall.swift in Sources */,
 				96490C25303B01E3D9B3B41A /* StreetParts.swift in Sources */,
+				DD26BECF62A979CF5758949E /* ThievesMode.swift in Sources */,
+				82D612D3B34C7B36429A12ED /* ThievesFraming.swift in Sources */,
+				65A998271ED3891B4B9217FD /* ThievesBots.swift in Sources */,
+				DC43631A5EF05C3DD4125F8E /* ThievesMatch.swift in Sources */,
 				A1B2E71FE00000000000E001 /* ExtraLife.swift in Sources */,
 				82B9CBE4778EF1A453521795 /* PartsRig.swift in Sources */,
 				82B9CBE4778EF1A4535217A5 /* PartLoss.swift in Sources */,
@@ -2201,6 +2225,7 @@
 				C3878129DA69663F22B8E11A /* TitleCam.swift in Sources */,
 				7F300489A85116B8F650C679 /* TitleScreen.swift in Sources */,
 				07893CFBD313117AE01B2656 /* TitleView.swift in Sources */,
+				6EEA0DA58F73B1A97ABEB800 /* ThievesView.swift in Sources */,
 				1B24528CFFB9FF9BFA8C97F7 /* Traffic.swift in Sources */,
 				64219839CE7807592528F781 /* TrafficFleet.swift in Sources */,
 				E216E55A0EAF955C491B24E3 /* TrafficMoves.swift in Sources */,
@@ -2362,6 +2387,10 @@
 				E372095521B94D906590E430 /* Magnet.swift in Sources */,
 				1139AF6697B185501FA97881 /* RiderFall.swift in Sources */,
 				4CA13FC38ADFDEF971BFB246 /* StreetParts.swift in Sources */,
+				6A6F4EB19C623C25FA579FD0 /* ThievesMode.swift in Sources */,
+				9EF13327E65F7F81C5FE476F /* ThievesFraming.swift in Sources */,
+				F8A2FCBF0FD0438E7FB19A7B /* ThievesBots.swift in Sources */,
+				6157F4EAC37D52CD6F2BF50B /* ThievesMatch.swift in Sources */,
 				A1B2E71FE00000000000E002 /* ExtraLife.swift in Sources */,
 				3DD3063A0C8CEE92C8298E23 /* PartsRig.swift in Sources */,
 				3DD3063A0C8CEE92C8298E33 /* PartLoss.swift in Sources */,
@@ -2557,6 +2586,7 @@
 				18A09620E048879AC7DEFC0A /* TitleCam.swift in Sources */,
 				9A5B3E9930E2B595D659E211 /* TitleScreen.swift in Sources */,
 				C7F561567BFB23374471AA03 /* TitleView.swift in Sources */,
+				5D9AA7A60163AD30A3A1F17F /* ThievesView.swift in Sources */,
 				05C8F08BDBA21A10196FC91E /* Traffic.swift in Sources */,
 				CF97F28DF6F42E7B7ADCDB55 /* TrafficFleet.swift in Sources */,
 				4A97626DE804079224888A38 /* TrafficMoves.swift in Sources */,

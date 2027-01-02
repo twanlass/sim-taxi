@@ -232,6 +232,9 @@ final class CarGhosts {
         return live
     }
 
+    /// Fare Thieves: no one cab's traffic is worth warning about on a shared screen.
+    var off = false
+
     /// Must run after `traffic.update` (it reads the matrices composed this frame), after the
     /// collisions (a car wrecked this frame is already flagged) and after the cruisers have written
     /// their slots.
@@ -239,7 +242,7 @@ final class CarGhosts {
         let taxi = traffic.taxi
         // Not gated on the boost: a warning has to inform the press, not accompany it. Off on a
         // wrecked taxi, and while it is shut in the garage for the opening (`staged`).
-        let want = !taxi.crashed && !taxi.staged ? 1.0 : 0.0
+        let want = !taxi.crashed && !taxi.staged && !off ? 1.0 : 0.0
         let step = dt / CarGhostK.FADE
         state.strength += jsSign(want - state.strength) * min(abs(want - state.strength), step)
 

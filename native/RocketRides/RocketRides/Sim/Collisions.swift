@@ -152,9 +152,13 @@ final class Collisions {
     /// Where the ram bar can shove a car: not into a shop front, or the river.
     private let room: (Double, Double) -> Bool
 
-    init(_ traffic: Traffic, lethalPolice: Bool = false, bumpStop: Bool = false, hitType: Bool = false,
-         room: @escaping (Double, Double) -> Bool = { _, _ in true }) {
-        self.traffic = traffic; taxi = traffic.taxi; self.room = room
+    /// Who the taxi can hit. Fare Thieves' cabs settle hits on each other themselves (ThievesMatch.swift).
+    private let against: (Car) -> Bool
+
+    /// `taxi`: another player's cab, in Fare Thieves; the traffic's own otherwise.
+    init(_ traffic: Traffic, taxi: Car? = nil, lethalPolice: Bool = false, bumpStop: Bool = false, hitType: Bool = false,
+         room: @escaping (Double, Double) -> Bool = { _, _ in true }, against: @escaping (Car) -> Bool = { _ in true }) {
+        self.traffic = traffic; self.taxi = taxi ?? traffic.taxi; self.room = room; self.against = against
         self.lethalPolice = lethalPolice; self.bumpStop = bumpStop; self.hitType = hitType
     }
     func onImpact(_ cb: @escaping (ImpactEvent) -> Void) { listeners.append(cb) }
@@ -181,7 +185,7 @@ final class Collisions {
         var stillOn = false
         for other in traffic.cars {
             if other === taxi { continue }
-            if other.crashed { continue }
+            if other.crashed || !against(other) { continue }
             let reach = (CAR_LEN + TRUCK_LEN) / 2 + CIRCLE_R
             if abs(other.x - taxi.x) > reach || abs(other.z - taxi.z) > reach { continue }
             guard let pen = penetration(taxi, other) else { continue }

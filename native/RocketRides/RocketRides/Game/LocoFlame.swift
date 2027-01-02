@@ -78,6 +78,8 @@ final class LocoFlame {
         var gas = 0.0       // 1 on the gas station's boost: longer, and blue
     }
     let name: String
+    /// The plume's own group, where it is a copy of the kit's (Game/ThievesMode.swift); found by `name` otherwise.
+    var node: KitNode?
     private let tailBack: Double, tailHeight: Double
     private(set) var state = State()
     private var clock = 0.0
@@ -220,7 +222,7 @@ final class LocoFlame {
 
     /// Writes the plume onto the kit's nodes, as the web leaves its group each frame.
     func pose(kit: Kit) {
-        guard let group = kit.node(name) else { return }
+        guard let group = node ?? kit.node(name) else { return }
         group.visible = groupVisible
         group.setPosition(groupPosition.x, groupPosition.y, groupPosition.z)
         group.quaternion = simd_quatf(ix: Float(groupQuaternion.x), iy: Float(groupQuaternion.y), iz: Float(groupQuaternion.z), r: Float(groupQuaternion.w))

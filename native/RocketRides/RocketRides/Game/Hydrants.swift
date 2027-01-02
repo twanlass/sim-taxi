@@ -326,6 +326,12 @@ final class Hydrants {
         for k in patches.indices { paintPatch(k) }
     }
 
+    /// Another player's cab (Fare Thieves), against the same hydrants as this frame's taxi.
+    func alsoHit(_ taxi: HydrantTaxi) {
+        guard abs(taxi.v) >= SMASH_V && taxi.air < CLEAR_Y else { return }
+        for h in list where h.state == .up && covers(taxi, h, HYDRANT_R * 0.7) { smash(h, taxi) }
+    }
+
     /// All bolted back on, and the street dry.
     func restore() {
         if live == 0 && list.allSatisfy({ $0.state == .up }) { return }

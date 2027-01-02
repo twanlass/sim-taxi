@@ -9,12 +9,12 @@
  *
  * See docs/rendering.md, "The WebGPU port".
  */
-// The model workshop and the passing lab draw with a WebGLRenderer of their own, so they need the
+// The model workshop, the passing lab and Fare Thieves draw with a WebGLRenderer of their own, so they need the
 // GLSL materials whatever the browser supports. Left on the WebGPU default, the workshop built the
 // taxi from node materials, its WebGLRenderer compiled one, and the chip patch's `onBeforeCompile`
 // threw on the missing `shader.uniforms` (geometry/taxiscratches.js) — the error the fallback then
 // reloaded the page over, with a red strip.
-const WEBGL_ONLY_PAGE = /^\/(workshop|lab)(\/|$)/;
+const WEBGL_ONLY_PAGE = /^\/(workshop|lab|thieves)(\/|$)/;
 
 export const GPU = typeof location !== 'undefined'
   && typeof navigator !== 'undefined'

@@ -684,15 +684,19 @@ final class CrashWire {
         struckGlass.update(dt)
     }
 
+    /// The traffic's pose into the taxi's group, unless the group is a wreck's by now.
+    func followTaxi() {
+        guard !game.traffic.taxi.crashed else { return }
+        taxiGroup.position = game.traffic.taxiPose.position
+        taxiGroup.quaternion = game.traffic.taxiPose.quaternion
+    }
+
     /// After `traffic.update` (L9535-9644): the traffic's pose into the taxi's group, the collision
     /// check, then the two damage rigs on top of the poses the traffic wrote. Then the shells, over
     /// the instances the traffic's render pass left.
     func afterTraffic(_ dt: Double) {
         let traffic = game.traffic
-        if !traffic.taxi.crashed {
-            taxiGroup.position = traffic.taxiPose.position
-            taxiGroup.quaternion = traffic.taxiPose.quaternion
-        }
+        followTaxi()
         // On the wall clock, whatever the crash has done to the sim's.
         extraLife.update(game.wallStep)
         traffic.taxi.untouchable = extraLife.safe

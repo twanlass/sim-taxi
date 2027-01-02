@@ -201,6 +201,7 @@ The app reads these through `UserDefaults` (`-name value`), as the spike does:
 | `-splash <t\|off>` | The startup screen ([below](#the-startup-screen-native-splash)): `t` holds it at timeline time t once the game is ready (stepped at 1/60, as the web's `?splashat=<t>`; the word stands at 1.05, the car lands at 1.77), with no fade; `off` launches without it. `tools/macstill` takes `-splash <t>` too and writes the splash alone at `-stillw`×`-stillh` (default 1704×786); a t under 1.05 (`0`) is the word standing through the load. |
 | `-splashpart <id\|classic>` | The shop part the startup screen's taxi comes down wearing, or none (the web's `?splashpart=`). Random otherwise, never the last launch's. `tools/macstill` takes it too. |
 | `-shiftclear <s>` | Test aid (Game/ShiftDone.swift): the first shift to start is `s` seconds long with its quota in and $400 in the till, so a shift's end, the Shop button and a real visit can be had without driving one. With `-breakevent`, each event too. A device that has never finished a ride wants `-simTaxi.firstRideDone 1`. |
+| `-thieves lobby\|<n>` | [Rider Fumble](#rider-fumble-two-to-four-taxis) from the title: its lobby, or a round of `n` robots. `-padscript` is a player of its own there. |
 | `-padscript <steps>` | tvOS only ([tvOS](#tvos-the-apple-tv)): a game controller's buttons held from the command line, for a simulator with no pad, through the same path a pad takes. `;`-separated, seconds after the pad starts: `gas:1-9`, `brake:9-10`, `stick:x,y:1-9` (the pad's own axes, y up), and presses `pause:12`, `cross:14`, `back:3`, `top:24` (△). A `stick` held 0.2 s moves a menu one row. |
 
 ## What the app adds that the web lacks
@@ -2649,7 +2650,7 @@ compiled there. Not ported: `?firstpickup=classic`.
 A second target, `RocketRidesTV` in `project.yml`: the same sources and the same baked `Data/` as
 the phone, tvOS 17. It ships as the phone does, on `Config/Base.xcconfig`: the App Store id, one
 universal purchase, Game Center on, 2.0 ([TestFlight on the Apple TV](#testflight-on-the-apple-tv)).
-Solo, played with a PS4 controller or a single Joy-Con; no multiplayer.
+Solo with a PS4 controller or a single Joy-Con, and [Rider Fumble](#rider-fumble-two-to-four-taxis) for two to four.
 
 **Xcode's own Run button on `RocketRidesTV` installs the real id** (`com.twanlass.rocketrides`): over a
 TestFlight copy, and its scores go to the real leaderboard. Every build made on the Mac passes
@@ -3882,6 +3883,67 @@ wrecked driver and Santa. The neighbors ([city.md](city.md#the-neighbors)) walk,
 **Proof**: `tools/blocktrace.mjs` puts 86 people through 234 poses, 35 million numbers, worst 9e-7.
 `tools/neighborstrace.mjs` runs 40 seconds of six crowds with a taxi driven at them, 233 people and 289 dodges, 2
 million numbers, worst 1.6e-5. The older traces compare the old figure unless both sides are given `PEOPLE=block`.
+
+## Rider Fumble, two to four taxis
+
+On the title of the Apple TV (Tyler, 2026-12-26: "Treat as a new game mode and port to native") and of the
+iPhone, where it is [one player against robots](#rider-fumble-on-a-phone).
+[thieves.md](thieves.md) has the rules and why they are what they are; this is what the app does with them.
+
+| File | Owns |
+|---|---|
+| `Game/ThievesMatch.swift`, `ThievesBots.swift`, `ThievesFraming.swift` | match.js, bots.js and framing.js, name for name; nothing drawn |
+| `Game/ThievesMode.swift` | The lobby, the round and the results as states, the noise, the other cabs and the riders on screen |
+| `UI/ThievesView.swift` | hud.js: cards, clock, tags, sheets |
+| `Platform/Gamepad.swift` (`pollThieves`) | Every controller at once, each by its own id |
+
+**The solo run is parked, never ended.** `Game.enterThieves` only answers on the title, where no run has
+begun, and `advance` then steps `thieves` in place of `tick`; `thievesTick` is `tick`'s city without the
+fares, the shifts and the repairs. `leaveThieves` is the run's own reset to the title.
+
+**The other cabs are clones of the taxi's kit nodes, repainted at the draw** (`KitNode.repaint`): the
+renderer binds a second colour buffer where the taxi's yellow is replaced, so there is no bake and no
+shader change, and the 2017 Apple TV's packed pipelines stay good. The clones are made on the first
+visit and kept with the kit.
+
+A cab's coat is its paint with the saturation up (`ThievesLook.coat`): flat, the gloss and the sun
+washed the yellow one out to cream. The holiday hat stays off (`TaxiMesh.bare`), being where a rider stands.
+The shade is violet and still takes the yellow one near to white, so every cab has its colour over it: a
+player's P-tag, a robot's bare arrow.
+
+**The pedals are the solo game's**, the gas being Loco itself, flames and all:
+
+| | Gas, join, pick | Brake / drift, leave |
+|---|---|---|
+| PlayStation | ✕ or R2 | □, L1, R1 or L2 (○ leaves) |
+| Xbox | A or RT | X, LB, RB or LT (B leaves) |
+| Switch Pro, Joy-Con pair | A | B, L, R, ZL or ZR |
+| One Joy-Con, sideways | right button | bottom button, SL or SR (bottom leaves) |
+
+tvOS joins a left and a right Joy-Con into one pad by itself. Holding Capture and Home for a few seconds
+parts them, and the lobby says so while a joined pair is connected.
+
+Options pauses for everybody. A controller that drops out pauses the round, and the next one to press a
+button takes its seat.
+
+`LINUX=1 tools/thievestrace/build.sh` plays robot rounds headless and asserts what `tools/thieves.mjs`
+does on the web.
+
+### Rider Fumble on a phone
+
+One player against one to three robots (Tyler, 2026-12-29: "We'd need some AI taxis to play against").
+`ThievesMode.solo` is the whole switch; the rules are the couch's.
+
+- **The controls** are the solo game's stick, gas and brake (`ControlsView`), whose touches go to
+  `ThievesMode.touch` while the mode is up. The sheets have buttons, and the title a button in its corner,
+  since the kit has no 3D letters for this word.
+- **The camera follows the player's taxi** (`ThievesFraming.follow`): a half-height of 20, and 24 flat out.
+  Everybody in one frame would leave a taxi 12 points long on a phone; the lobby's robots are still shown that way.
+- **What is off the screen is an arrow on its edge**, clear of the thumbs: riders and the player's drop-off, and
+  each rival in its own colour, with what its rider is worth when it has one.
+- **The robots' hands lag their eyes** by 0.30 to 0.46 s (`LATE`). At 0, one of them beat a stand-in for a thumb 17
+  rounds of 20; three as shipped lose about 6 of 10. `thievestrace --solo 0.6,0.75,0.45 --late 0.38` measures it.
+- `-thieves <n>` has a robot at the player's wheel too, for a clip.
 
 ## The sandbar river, the benches and the hydrants (port of #1094 and #1088)
 

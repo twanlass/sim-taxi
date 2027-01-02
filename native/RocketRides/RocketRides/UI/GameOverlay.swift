@@ -107,6 +107,7 @@ struct GameOverlay: View {
                         TitleView(model: model, layout: layout, actions: actions, settings: ui.settings)
                             .transition(.opacity.animation(.cssEaseIn(TitleScreen.LEAVE_MS / 1000)))
                     }
+                    if model.screen == .thieves { ThievesView(live: model.thieves, layout: layout) }
                     PauseView(model: model, layout: layout, actions: actions, settings: ui.settings)
                     PauseButton(model: model, layout: layout, actions: actions).away(model.stripsUp && !model.paused)
                     NearMissView(feet: model.nearMissFeet, layout: layout)
@@ -140,7 +141,7 @@ struct GameOverlay: View {
 
     /// main.js `pedalsLive()` as far as the UI can see it: in a run, on screen, nothing over them.
     private var controlsLive: Bool {
-        model.screen == .playing && (model.pedalsReady || model.hudReady) && !model.hudAway && !model.replaying
+        (model.screen == .playing || model.screen == .thieves) && (model.pedalsReady || model.hudReady) && !model.hudAway && !model.replaying
             && model.newMove == nil && !model.wipeCovering && model.garage == nil
     }
 }
